@@ -81,6 +81,8 @@
     wa: '<path d="M20.5 3.5A11 11 0 0 0 3.2 17.3L2 22l4.8-1.3A11 11 0 0 0 20.5 3.5z"/><path d="M8.5 7.5c.3-.6.6-.6 1-.6h.6c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .6l-.6.8c-.1.2-.2.3 0 .6a8 8 0 0 0 3.6 3.2c.3.1.4.1.6-.1l.8-.9c.2-.2.4-.2.6-.1l1.9.9c.3.1.4.2.4.4 0 .6-.2 1.4-.9 1.8-.7.4-1.6.6-3.6-.2a11.6 11.6 0 0 1-5.2-4.6c-.8-1.3-.9-2.5-.2-3.9z"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
     flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
+    house: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   };
   const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24">${P[n] || ""}</svg>`;
 
@@ -476,8 +478,9 @@
 
   // ---------------- data ----------------
   async function loadProfile() {
-    const { data, error } = await sb.from("profiles").select("*").eq("id", S.session.user.id).single();
+    const { data, error } = await sb.rpc("my_profile");
     if (error) throw error;
+    if (!data || !data.id) throw new Error(t("e_activate"));
     S.profile = data;
   }
   async function loadSettings() {
@@ -515,11 +518,23 @@
   async function profilesMap(ids) {
     ids = [...new Set(ids.filter(Boolean))];
     if (!ids.length) return {};
-    const { data } = await sb.from("profiles").select("id,role,status,full_name,phone,rating_avg,rating_count,jobs_count,lat,lng,avatar_url,years_exp,area,services,bio,created_at").in("id", ids);
+    const { data } = await sb.from("profiles").select("id,role,status,full_name,rating_avg,rating_count,jobs_count,lat,lng,avatar_url,years_exp,area,services,bio,created_at").in("id", ids);
     const map = {};
     (data || []).forEach((p) => (map[p.id] = p));
     return map;
   }
+
+  // ---------------- contacts (numbers stay private until the job is live) ----------------
+  async function getContact(reqId, status) {
+    if (!["on_the_way", "arrived", "working", "review"].includes(status)) return null;
+    const { data } = await sb.rpc("get_contact", { p_request: reqId });
+    return data || null;
+  }
+  const callBtn = (phone, label) => phone
+    ? `<a class="btn dark small grow" href="tel:${esc(phone)}">${ic("phone", "sm")} ${label}</a>`
+    : `<button class="btn dark small grow locked" disabled title="${t("phone_locked")}">${ic("shield", "sm")} ${label}</button>`;
+  const PHONE_RX = /(\+?\s*2?0?\s*)?0?1[0-9]([\s.\-]*[0-9]){8,}|[0-9]([\s.\-]*[0-9]){9,}/;
+  const hasPhone = (s) => PHONE_RX.test(String(s).replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)));
 
   // ---------------- suppliers near the customer ----------------
   // 1) verified branches sorted by distance from the job location
@@ -646,7 +661,7 @@
     }
     const r = S.profile.role;
     let items = [];
-    if (r === "customer") items = [["#/", "home", "nav_home"], ["#/my", "list", "nav_my"], ["#/profile", "user", "nav_profile"]];
+    if (r === "customer") items = [["#/", "pin", "nav_home"], ["#/my", "list", "nav_my"], ["#/home", "house", "nav_house"], ["#/profile", "user", "nav_profile"]];
     if (r === "technician") items = [["#/", "radar", "nav_requests"], ["#/myjobs", "chart", "nav_earn"], ["#/wallet", "wallet", "nav_wallet"], ["#/profile", "user", "nav_profile"]];
     if (r === "admin") items = [["#/admin/techs", "workers", "nav_techs"], ["#/admin/topups", "cash", "nav_topups"], ["#/admin/requests", "list", "nav_all"], ["#/admin/more", "more", "nav_more"]];
     const h = location.hash || "#/";
@@ -688,6 +703,7 @@
         if (parts[0] === "new" && parts[1]) return viewNewRequest(parts[1], parts[2] === "tech" ? parts[3] : null);
         if (parts[0] === "req" && parts[1]) return viewCustomerRequest(parts[1]);
         if (parts[0] === "my") return viewMyRequests();
+        if (parts[0] === "home") return viewHomeFile();
         return viewCustomerHome();
       }
       if (role === "technician") {
@@ -1020,8 +1036,10 @@
     };
     if (S.lastLoc) showMe(S.lastLoc);
     getPosition().then(showMe).catch(() => {});
-    const { data } = await sb.from("requests").select("*").eq("customer_id", S.profile.id)
-      .in("status", ["open", "assigned", "on_the_way", "arrived", "working", "review"]).order("created_at", { ascending: false }).limit(3);
+    const { data: all } = await sb.from("requests").select("*").eq("customer_id", S.profile.id).order("created_at", { ascending: false }).limit(200);
+    const data = (all || []).filter((r) => ["open", "assigned", "on_the_way", "arrived", "working", "review"].includes(r.status)).slice(0, 3);
+    const soon = dueMaintenance(all || []).filter((m) => m.due - new Date() < 21 * 864e5)[0];
+    if (soon && $("#active")) $("#active").insertAdjacentHTML("beforebegin", `<a class="maint-nudge" href="#/home">${ic("calendar", "sm")}<div class="grow"><b>${esc(jtName(soon.jt))}</b><div class="small">${soon.due <= new Date() ? t("maint_due_now") : t("maint_due_on", { d: fmtDate(soon.due) })}</div></div>${ic("chev", "rtl-flip sm")}</a>`);
     if (data && data.length && $("#active")) {
       $("#active").innerHTML = data.map((r) => `
         <a class="active-card" href="#/req/${r.id}">
@@ -1238,14 +1256,15 @@
     chs.push(sb.channel("track-" + r.id, { config: { broadcast: { self: false } } })
       .on("broadcast", { event: "pos" }, ({ payload }) => { if (payload && payload.lat != null) update([payload.lat, payload.lng], payload.ts).catch(console.error); })
       .subscribe());
-    // fallback: DB position (every ~20 s)
-    chs.push(sb.channel("techpos-" + Math.random().toString(36).slice(2))
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "profiles", filter: `id=eq.${tp.id}` }, (p) => {
-        const n = p.new; if (n && n.lat != null && (!lastPos || dKm(lastPos, [n.lat, n.lng]) > 0.03)) update([n.lat, n.lng]).catch(console.error);
-      }).subscribe());
     chs.forEach((c) => S.channels.push(c));
+    // fallback: DB position (saved every ~20 s), in case the live stream drops
+    const poll = setInterval(async () => {
+      const n = (await profilesMap([tp.id]))[tp.id];
+      if (n && n.lat != null && (!lastPos || dKm(lastPos, [n.lat, n.lng]) > 0.03)) update([n.lat, n.lng]).catch(console.error);
+    }, 20000);
+    S.timers.push(poll);
     $("#recenter") && ($("#recenter").onclick = () => { if (lastPos) map.fitBounds(L.latLngBounds([lastPos, home]), { padding: [50, 50] }); });
-    return () => { chs.forEach((c) => { sb.removeChannel(c); S.channels = S.channels.filter((x) => x !== c); }); if (car && car._glide) cancelAnimationFrame(car._glide); };
+    return () => { clearInterval(poll); chs.forEach((c) => { sb.removeChannel(c); S.channels = S.channels.filter((x) => x !== c); }); if (car && car._glide) cancelAnimationFrame(car._glide); };
   }
 
   async function chatBadge(reqId) {
@@ -1344,7 +1363,8 @@
           body += `<button class="btn link" id="cancel">${t("cancel_req")}</button>`;
           render(body);
         } else if (r.status !== "cancelled") {
-          const tp = (await profilesMap([r.technician_id]))[r.technician_id] || {};
+          const [tpm, tPhone] = await Promise.all([profilesMap([r.technician_id]), getContact(r.id, r.status)]);
+          const tp = tpm[r.technician_id] || {};
           const live = LIVE.includes(r.status);
           const gEnd = guaranteeEnd(r);
           const cash = Number(r.final_price) - Number(r.credit_used || 0);
@@ -1368,8 +1388,8 @@
                   ${Number(r.credit_used) > 0 ? `<div class="muted xsmall">${t("pay_cash")}: <b>${money(cash)}</b></div>` : ""}</div>
               </div>
               ${trackStepper(r.status)}
-              ${CHAT_OPEN.includes(r.status) ? `<div class="row">
-                <a class="btn dark small grow" href="tel:${esc(tp.phone)}">${ic("phone", "sm")} ${t("call_tech")}</a>
+              ${CHAT_OPEN.includes(r.status) ? `${!tPhone ? `<div class="lock-note">${ic("shield", "xs")} ${t("phone_locked")}</div>` : ""}<div class="row">
+                ${callBtn(tPhone, t("call_tech"))}
                 <a class="btn light small grow chat-btn" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("chat")} <span class="dot-n hidden" id="chatN"></span></a>
               </div>` : ""}
             </div>`;
@@ -1493,6 +1513,97 @@
     every(30000, () => draw().catch(console.error));
   }
 
+
+  // ======================= HOME FILE (customer) =======================
+  // Every job done in the home, its guarantee, and the maintenance that comes next.
+  function dueMaintenance(reqs) {
+    const done = reqs.filter((r) => r.status === "done" && r.done_at);
+    const out = [];
+    done.forEach((r) => {
+      const jt = jobType(r.job_type_id);
+      if (!jt || !jt.remind_months) return;
+      const later = reqs.find((z) => z.job_type_id === r.job_type_id && new Date(z.created_at) > new Date(r.done_at));
+      if (later) return;
+      const due = new Date(r.done_at); due.setMonth(due.getMonth() + jt.remind_months);
+      out.push({ r, jt, due, total: jt.remind_months * 30 * 864e5 });
+    });
+    return out.sort((x, y) => x.due - y.due);
+  }
+  const maintCard = (m, techs) => {
+    const tp = techs[m.r.technician_id] || {};
+    const overdue = m.due <= new Date();
+    return `<div class="card maint ${overdue ? "due" : ""}" data-deadline="${m.due.getTime()}" data-total="${m.total}">
+      <div class="row">${svcIcon(m.r.service, "li-ic")}<div class="grow"><b>${esc(jtName(m.jt))}</b>
+        <div class="muted small">${overdue ? t("maint_due_now") : t("maint_due_on", { d: fmtDate(m.due) })}</div></div>
+        ${overdue ? `<span class="badge amber">${t("maint_due")}</span>` : `<span class="badge">${t("maint_in", { n: num(Math.max(1, Math.ceil((m.due - new Date()) / 864e5))) })}</span>`}</div>
+      <a class="btn small ${overdue ? "" : "light"}" style="width:100%;margin-top:12px" href="#/new/${m.r.service}${m.r.technician_id ? "/tech/" + m.r.technician_id : ""}">${ic("refresh", "xs")} ${tp.full_name ? t("maint_book_with", { n: firstName(tp.full_name) }) : t("maint_book")}</a>
+      <div class="cd-track"></div><div class="cd-bar"></div>
+    </div>`;
+  };
+
+  async function viewHomeFile() {
+    render(`<div class="loading"><div class="spinner"></div></div>`);
+    const { data, error } = await sb.from("requests").select("*").eq("customer_id", S.profile.id).order("created_at", { ascending: false }).limit(300);
+    if (error) throw error;
+    const reqs = data || [];
+    const done = reqs.filter((r) => r.status === "done");
+    const techs = await profilesMap(done.map((r) => r.technician_id));
+    const spent = done.reduce((s, r) => s + Number(r.final_price || 0), 0);
+    const saved = done.reduce((s, r) => s + Math.max(0, Number(r.market_price || 0) - Number(r.final_price || 0)), 0);
+    const now = new Date();
+    const activeG = done.filter((r) => guaranteeEnd(r) && guaranteeEnd(r) > now);
+    const maint = dueMaintenance(reqs);
+    const addrs = [...new Set(done.map((r) => (r.address || "").split("،")[0].trim()).filter(Boolean))];
+    let filter = "";
+    const timeline = () => {
+      const list = done.filter((r) => !filter || (r.address || "").startsWith(filter));
+      let lastKey = "";
+      return list.map((r) => {
+        const d = new Date(r.done_at || r.created_at);
+        const key = d.toLocaleDateString(LANG === "ar" ? "ar-EG" : "en-GB", { month: "long", year: "numeric" });
+        const head = key !== lastKey ? `<div class="tl-month">${key}</div>` : "";
+        lastKey = key;
+        const tp = techs[r.technician_id] || {};
+        const g = guaranteeEnd(r);
+        const gOn = g && g > now;
+        return `${head}<div class="tl-item">
+          <div class="tl-dot svc-${r.service}">${ic(SERVICES[r.service] || "tools")}</div>
+          <div class="card tl-card">
+            <div class="row between"><b>${esc(jobName(r))}</b><b>${money(r.final_price)}</b></div>
+            <div class="muted small">${fmtDate(d)}${qtyText(r) ? " • " + qtyText(r) : ""}${tp.full_name ? " • " + esc(tp.full_name) : ""}</div>
+            <div style="margin-top:6px">${gOn ? `<span class="g-chip">${ic("shieldok", "xs")} ${t("guarantee_until", { d: fmtDate(g) })}</span>` : `<span class="badge">${t("guarantee_ended")}</span>`}</div>
+            <div class="tl-actions">
+              <a class="chip-btn" href="#/receipt/${r.id}">${ic("receipt", "xs")} ${t("view_receipt")}</a>
+              ${gOn ? `<a class="chip-btn" href="#/req/${r.id}">${ic("shieldok", "xs")} ${t("claim_guarantee")}</a>` : ""}
+              ${r.technician_id ? `<a class="chip-btn brand" href="#/new/${r.service}/tech/${r.technician_id}">${ic("refresh", "xs")} ${t("rebook_short")}</a>` : ""}
+            </div>
+          </div>
+        </div>`;
+      }).join("");
+    };
+    const paint = () => {
+      cleanup();
+      render(`
+        <div class="house-hero">
+          <div class="row between"><div><div class="small" style="color:#AEB7C6">${t("house_t")}</div><h1 style="color:#fff;margin:2px 0 0">${t("house_sub")}</h1></div><div class="house-ic">${ic("house")}</div></div>
+          <div class="house-stats">
+            <div><b>${num(done.length)}</b><span>${t("house_jobs")}</span></div>
+            <div><b>${money(spent)}</b><span>${t("house_spent")}</span></div>
+            <div><b class="mint">${money(saved)}</b><span>${t("house_saved")}</span></div>
+            <div><b>${num(activeG.length)}</b><span>${t("house_guar")}</span></div>
+          </div>
+        </div>
+        ${maint.length ? `<h2>${t("maint_t")}</h2><div class="muted small" style="margin:-6px 0 10px">${t("maint_sub")}</div>${maint.slice(0, 4).map((m) => maintCard(m, techs)).join("")}` : ""}
+        <h2>${t("house_history")}</h2>
+        ${addrs.length > 1 ? `<div class="addr-chips"><button class="chip addr ${!filter ? "on" : ""}" data-a="">${t("all")}</button>${addrs.map((x) => `<button class="chip addr ${filter === x ? "on" : ""}" data-a="${esc(x)}">${ic("house", "xs")} ${esc(x)}</button>`).join("")}</div>` : ""}
+        ${done.length ? `<div class="timeline">${timeline()}</div>` : `<div class="empty">${ic("house")}<div>${t("house_empty")}</div><a class="btn" href="#/">${t("order_tech")}</a></div>`}
+        <div class="card flat row" style="margin-top:8px">${ic("shieldok")}<div class="muted small">${t("house_note")}</div></div>`);
+      $$(".addr-chips .chip").forEach((b) => (b.onclick = () => { filter = b.dataset.a; paint(); }));
+      startTicker();
+    };
+    paint();
+  }
+
   // ======================= TECHNICIAN PUBLIC PROFILE =======================
   async function viewTechProfile(techId) {
     render(`<div class="loading"><div class="spinner"></div></div>`);
@@ -1589,13 +1700,15 @@
     const { data: r, error } = await sb.from("requests").select("*").eq("id", id).single();
     if (error) throw error;
     const otherId = r.customer_id === S.profile.id ? r.technician_id : r.customer_id;
-    const other = (await profilesMap([otherId]))[otherId] || {};
+    const [opm, oPhone] = await Promise.all([profilesMap([otherId]), getContact(id, r.status)]);
+    const other = opm[otherId] || {};
     const open = CHAT_OPEN.includes(r.status);
     const backTo = S.profile.role === "customer" ? "#/req/" + id : "#/job/" + id;
     render(`
       <div class="chat">
         <div class="chat-head">${backBtn(backTo)}${avatar(other)}<div class="grow"><b>${esc(other.full_name || "")}</b> ${verifiedTag(other)}<div class="muted xsmall">${esc(jobName(r))}</div></div>
-          ${other.phone && open ? `<a class="icon-btn" href="tel:${esc(other.phone)}">${ic("phone", "sm")}</a>` : ""}</div>
+          ${oPhone ? `<a class="icon-btn" href="tel:${esc(oPhone)}">${ic("phone", "sm")}</a>` : ""}</div>
+        <div class="chat-guard">${ic("shieldok", "xs")} ${t("chat_guard")}</div>
         <div class="chat-body" id="cb"><div class="loading"><div class="spinner"></div></div></div>
         ${open ? `<form class="chat-input" id="cf"><input id="ci" autocomplete="off" placeholder="${t("type_msg")}" maxlength="1000"/><button class="send-btn" type="submit">${ic("send", "rtl-flip")}</button></form>`
           : `<div class="chat-closed muted small">${t("chat_closed")}</div>`}
@@ -1618,8 +1731,9 @@
       e.preventDefault();
       const body = $("#ci").value.trim();
       if (!body) return;
-      $("#ci").value = "";
       run(null, async () => {
+        if (hasPhone(body) && !(await confirmBox(t("no_numbers_t"), t("no_numbers_sub"), t("send_anyway")))) return;
+        $("#ci").value = "";
         const { data: m, error: e2 } = await sb.from("messages").insert({ request_id: id, sender_id: S.profile.id, body }).select().single();
         if (e2) throw e2;
         if (!msgs.find((x) => x.id === m.id)) { msgs.push(m); paint(); }
@@ -1675,8 +1789,9 @@
       </div>
       <button class="btn ghost" id="out">${ic("logout", "sm")} ${t("logout")}</button>`);
     $("#out").onclick = async () => { await sb.auth.signOut(); };
-    listen("me", "profiles", `id=eq.${p.id}`, (x) => {
-      if (x.new && x.new.status === "approved") { Object.assign(S.profile, x.new); toast(t("activated")); router(); }
+    every(15000, async () => {
+      const { data } = await sb.rpc("my_profile");
+      if (data && data.status === "approved") { Object.assign(S.profile, data); toast(t("activated")); router(); }
     });
   }
 
@@ -1688,6 +1803,7 @@
     const skipped = new Set(JSON.parse(sessionStorage.getItem("skipped") || "[]"));
     const saveSkipped = () => sessionStorage.setItem("skipped", JSON.stringify([...skipped]));
     let eta = 30, known = null, busy = false, lastMine = {};
+    const repeatCache = new Map();
 
     // an active job always comes first
     const { data: act } = await sb.from("requests").select("*").eq("technician_id", p.id).in("status", ["assigned", "on_the_way", "arrived", "working", "review"]).order("created_at", { ascending: false }).limit(1);
@@ -1773,13 +1889,20 @@
               ${S.profile.lat == null ? `<div class="guide">${t("no_loc")}</div>` : ""}`;
           } else {
             const r = queue[0];
+            if (!repeatCache.has(r.customer_id)) {
+              const { count: prev } = await sb.from("requests").select("id", { count: "exact", head: true }).eq("technician_id", p.id).eq("customer_id", r.customer_id).eq("status", "done");
+              repeatCache.set(r.customer_id, (prev || 0) > 0);
+            }
+            const isRepeat = repeatCache.get(r.customer_id);
+            const pctNow = isRepeat ? Number(S.settings.repeat_commission_pct ?? S.settings.commission_pct) : Number(S.settings.commission_pct);
             const max = r.market_price ? Number(r.market_price) : Number(r.offered_price) + 100;
             const stepN = Number(r.offered_price) >= 2000 ? 50 : 10;
             const quick = [1, 2, 3].map((n) => Number(r.offered_price) + n * stepN).filter((v) => v <= max);
-            const fee = (Number(r.offered_price) * S.settings.commission_pct) / 100;
+            const fee = (Number(r.offered_price) * pctNow) / 100;
             stage.innerHTML = `
               <div class="incoming ${r.mine ? "mine" : ""}">
                 ${r.mine ? `<div class="mine-tag">${ic("star", "xs")} ${t("rebook_tag")}</div>` : ""}
+                ${isRepeat ? `<div class="repeat-tag">${ic("refresh", "xs")} ${t("repeat_tag", { n: num(pctNow), m: num(S.settings.commission_pct) })}</div>` : ""}
                 <div class="inc-head">
                   ${ring(searchDeadline(r), SEARCH_SEC * 1000, "", "sm")}
                   <div class="grow"><div class="small" style="color:#AEB7C6">${t("new_request")}</div><b style="font-size:18px">${esc(jobName(r))}</b>
@@ -1812,7 +1935,7 @@
             }
             $$("#eta button").forEach((b) => (b.onclick = () => { eta = Number(b.dataset.m); $$("#eta button").forEach((x) => x.classList.toggle("on", x === b)); }));
             const send = (price) => run(null, async () => {
-              const fee2 = (price * S.settings.commission_pct) / 100;
+              const fee2 = (price * pctNow) / 100;
               if (Number(S.profile.wallet_balance) < fee2) throw new Error(t("e_balance", { n: money(fee2) }));
               const { error } = await sb.from("offers").insert({ request_id: r.id, technician_id: p.id, price, eta_minutes: eta });
               if (error) throw error;
@@ -1902,7 +2025,8 @@
         const { data: r, error } = await sb.from("requests").select("*").eq("id", id).single();
         if (error) throw error;
         if (disposeLive) { disposeLive(); disposeLive = null; }
-        const cust = (await profilesMap([r.customer_id]))[r.customer_id] || {};
+        const [cpm, cPhone] = await Promise.all([profilesMap([r.customer_id]), getContact(r.id, r.status)]);
+        const cust = cpm[r.customer_id] || {};
         const next = NEXT_STEP[r.status];
         const jt = jobType(r.job_type_id);
         const live = LIVE.includes(r.status);
@@ -1932,8 +2056,9 @@
             <div style="margin-top:10px">${esc(r.description)}</div>
             ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
             ${trackStepper(r.status)}
-            ${CHAT_OPEN.includes(r.status) ? `<div class="row">
-              <a class="btn dark small grow" href="tel:${esc(cust.phone)}">${ic("phone", "sm")} ${t("call")}</a>
+            ${r.repeat_customer ? `<div class="repeat-note">${ic("refresh", "xs")} ${t("repeat_job", { n: num(S.settings.repeat_commission_pct) })}</div>` : ""}
+            ${CHAT_OPEN.includes(r.status) ? `${!cPhone ? `<div class="lock-note">${ic("shield", "xs")} ${t("phone_locked_t")}</div>` : ""}<div class="row">
+              ${callBtn(cPhone, t("call"))}
               <a class="btn light small grow chat-btn" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("chat")} <span class="dot-n hidden" id="chatN"></span></a>
             </div>` : ""}
           </div>
@@ -2147,7 +2272,7 @@
       toast(t("topup_sent"));
       await draw();
     });
-    listen("me", "profiles", `id=eq.${p.id}`, () => draw().catch(console.error));
+    every(20000, () => draw().catch(console.error));
   }
   // ======================= ADMIN =======================
   async function viewAdmin(tab) {
@@ -2176,7 +2301,7 @@
 
   async function adminTechs() {
     render(`<h1>${t("techs")}</h1><div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
-    const { data, error } = await sb.from("profiles").select("*").eq("role", "technician").order("created_at", { ascending: false });
+    const { data, error } = await sb.rpc("admin_profiles", { p_role: "technician" });
     if (error) throw error;
     const order = { pending: 0, approved: 1, blocked: 2 };
     data.sort((a, b) => order[a.status] - order[b.status]);
@@ -2257,6 +2382,7 @@
     const { data, error } = await sb.from("reports").select("*").order("created_at", { ascending: false }).limit(50);
     if (error) throw error;
     const ppl = await profilesMap(data.map((r) => r.reporter_id));
+    await Promise.all(Object.keys(ppl).map(async (uid) => { const { data: ph } = await sb.rpc("admin_phone", { p_user: uid }); ppl[uid].phone = ph || ""; }));
     $("#list").innerHTML = data.map((r) => `<div class="card">
       <div class="row between"><h3>${esc((ppl[r.reporter_id] || {}).full_name || "")}</h3><span>${r.kind === "warranty" ? `<span class="badge violet">${t("k_warranty")}</span> ` : ""}<span class="badge ${r.status === "open" ? "amber" : "ok"}">${t(r.status === "open" ? "r_open" : "r_closed")}</span></span></div>
       <div>${esc(r.body)}</div>
@@ -2282,6 +2408,7 @@
         <label style="margin-top:0">${t("commission_pct")}</label><input id="pct" type="number" value="${st.commission_pct}" />
         <label>${t("discount_pct")}</label><input id="disc" type="number" value="${st.discount_pct}" />
         <label>${t("min_pct")}</label><input id="minp" type="number" value="${st.min_offer_pct}" />
+        <label>${t("repeat_pct")}</label><input id="reppct" type="number" value="${st.repeat_commission_pct ?? 5}" />
         <label>${t("referral_reward")}</label><input id="refr" type="number" value="${st.referral_reward ?? 50}" />
         <div class="guide">${t("pricing_example")}</div>
       </div>
@@ -2313,7 +2440,7 @@
     })));
     $("#save").onclick = (e) => run(e.currentTarget, async () => {
       const { error } = await sb.from("settings").update({
-        commission_pct: Number($("#pct").value), discount_pct: Number($("#disc").value), min_offer_pct: Number($("#minp").value), referral_reward: Number($("#refr").value),
+        commission_pct: Number($("#pct").value), discount_pct: Number($("#disc").value), min_offer_pct: Number($("#minp").value), referral_reward: Number($("#refr").value), repeat_commission_pct: Number($("#reppct").value),
       }).eq("id", 1);
       if (error) throw error;
       for (const inp of $$(".mp")) {
