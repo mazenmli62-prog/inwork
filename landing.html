@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#0B1526" />
+<title>inwork — فني موثوق بسعر أقل من السوق</title>
+<meta name="description" content="inwork: اطلب فنيًا موثوقًا للصيانة والتشطيبات في مصر. أنت تحدد السعر، وتتابع الفني مباشرة، وتستلم العمل بدليل فحص وضمان 30 يومًا." />
+<meta property="og:title" content="inwork — فني موثوق بسعر أقل من السوق" />
+<meta property="og:description" content="أنت تحدد السعر • تتبع مباشر • ضمان 30 يومًا" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root { --ink:#0B1526; --ink2:#13304A; --brand:#0EA371; --mint:#19C98A; --violet:#5B3CC4; --bg:#F3F5F8; --muted:#6B7280; --line:#E7E9EE; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"IBM Plex Sans Arabic",system-ui,sans-serif; color:#0E1726; background:#fff; line-height:1.6; }
+  html[dir="ltr"] body { font-family:"Inter","IBM Plex Sans Arabic",system-ui,sans-serif; }
+  a { color:inherit; text-decoration:none; }
+  .wrap { max-width:1120px; margin:0 auto; padding:0 22px; }
+  nav.top { position:sticky; top:0; z-index:50; background:rgba(11,21,38,.86); backdrop-filter:blur(12px); }
+  nav.top .wrap { display:flex; align-items:center; justify-content:space-between; height:66px; }
+  .brand { display:flex; gap:10px; align-items:center; color:#fff; font-family:Inter,sans-serif; font-weight:700; font-size:24px; letter-spacing:-.5px; direction:ltr; }
+  .brand i { color:var(--mint); font-style:normal; }
+  .logo { width:34px; height:34px; border-radius:10px; background:url(icon.svg) center/cover; }
+  .nav-r { display:flex; gap:10px; align-items:center; }
+  .lang { background:rgba(255,255,255,.1); color:#fff; border:0; padding:8px 14px; border-radius:999px; font:inherit; font-weight:600; cursor:pointer; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; background:var(--brand); color:#fff; font-weight:700; padding:14px 22px; border-radius:16px; font-size:16px; border:0; cursor:pointer; transition:transform .15s, box-shadow .15s; }
+  .btn:hover { transform:translateY(-2px); box-shadow:0 12px 30px rgba(14,163,113,.35); }
+  .btn.ghost { background:rgba(255,255,255,.08); border:1.5px solid rgba(255,255,255,.2); }
+  .btn.dark { background:var(--ink); }
+  header.hero { background:radial-gradient(120% 90% at 80% 0%, #17406a 0%, var(--ink) 55%); color:#fff; overflow:hidden; }
+  .hero-grid { display:grid; grid-template-columns:1.1fr .9fr; gap:40px; align-items:center; padding:70px 0 90px; }
+  .pill { display:inline-flex; gap:8px; align-items:center; background:rgba(25,201,138,.14); color:#7FE0B8; padding:6px 14px; border-radius:999px; font-weight:600; font-size:14px; }
+  .pill::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--mint); box-shadow:0 0 0 4px rgba(25,201,138,.25); }
+  h1 { font-size:54px; line-height:1.15; margin:18px 0 16px; letter-spacing:-.5px; }
+  h1 em { font-style:normal; color:var(--mint); }
+  .lead { color:#C3C9D4; font-size:19px; max-width:540px; margin:0 0 28px; }
+  .cta { display:flex; gap:12px; flex-wrap:wrap; }
+  .stats { display:flex; gap:30px; margin-top:38px; flex-wrap:wrap; }
+  .stats b { display:block; font-size:28px; font-family:Inter,sans-serif; }
+  .stats span { color:#8A97AB; font-size:14px; }
+  .phone { position:relative; width:300px; height:610px; margin:0 auto; border-radius:46px; background:#05090F; padding:12px; box-shadow:0 40px 90px rgba(0,0,0,.5), inset 0 0 0 2px #1f2a3a; }
+  .screen { width:100%; height:100%; border-radius:36px; background:#F3F5F8; overflow:hidden; position:relative; }
+  .scr-top { background:var(--ink); color:#fff; padding:18px 16px 14px; font-family:Inter; font-weight:700; direction:ltr; display:flex; gap:8px; align-items:center; }
+  .scr-top .logo { width:24px; height:24px; border-radius:7px; }
+  .scr-map { height:180px; background:linear-gradient(135deg,#dfe7ef 25%,#e9eef3 25%,#e9eef3 50%,#dfe7ef 50%,#dfe7ef 75%,#e9eef3 75%); background-size:28px 28px; position:relative; }
+  .scr-map svg { position:absolute; inset:0; }
+  .eta { position:absolute; bottom:10px; inset-inline-start:10px; background:#fff; border-radius:12px; padding:6px 12px; font-weight:800; box-shadow:0 6px 16px rgba(0,0,0,.15); font-size:20px; }
+  .eta small { font-size:11px; color:var(--muted); }
+  .offer { margin:12px; background:#fff; border-radius:18px; padding:12px; box-shadow:0 6px 20px rgba(11,21,38,.08); border:1.5px solid var(--brand); position:relative; overflow:hidden; animation:float 4s ease-in-out infinite; }
+  .offer:nth-of-type(2) { border-color:transparent; animation-delay:.6s; }
+  .o-row { display:flex; gap:10px; align-items:center; }
+  .av { width:38px; height:38px; border-radius:50%; background:var(--ink); color:#fff; display:grid; place-items:center; font-weight:700; }
+  .vf { font-size:10px; color:#1D6FE0; background:#EAF2FF; padding:1px 7px; border-radius:99px; font-weight:700; }
+  .o-price { margin-inline-start:auto; font-weight:800; font-size:18px; }
+  .o-bar { position:absolute; bottom:0; inset-inline-start:0; height:4px; background:var(--brand); animation:shrink 6s linear infinite; }
+  .o-act { display:grid; grid-template-columns:1fr 1.6fr; gap:8px; margin-top:10px; }
+  .o-act span { text-align:center; padding:8px; border-radius:10px; font-weight:700; font-size:13px; background:#EEF0F4; }
+  .o-act span + span { background:var(--brand); color:#fff; }
+  @keyframes shrink { from { width:100%; } to { width:0; } }
+  @keyframes float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-4px); } }
+  section { padding:84px 0; }
+  .sec-h { text-align:center; max-width:640px; margin:0 auto 44px; }
+  .sec-h h2 { font-size:38px; margin:0 0 10px; line-height:1.25; }
+  .sec-h p { color:var(--muted); font-size:17px; margin:0; }
+  .kicker { color:var(--brand); font-weight:700; font-size:14px; letter-spacing:.5px; }
+  .steps { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; }
+  .step { background:var(--bg); border-radius:26px; padding:28px; position:relative; }
+  .step .n { width:46px; height:46px; border-radius:14px; background:var(--ink); color:#fff; display:grid; place-items:center; font-weight:800; font-family:Inter; font-size:20px; margin-bottom:16px; }
+  .step h3 { margin:0 0 6px; font-size:20px; }
+  .step p { margin:0; color:var(--muted); }
+  .svc-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:14px; }
+  .svc { background:#fff; border:1.5px solid var(--line); border-radius:22px; padding:20px 10px; text-align:center; font-weight:700; transition:transform .15s, box-shadow .15s; }
+  .svc:hover { transform:translateY(-3px); box-shadow:0 14px 30px rgba(11,21,38,.08); }
+  .svc .ic { width:52px; height:52px; border-radius:16px; display:grid; place-items:center; margin:0 auto 10px; color:#fff; font-size:24px; }
+  .svc small { display:block; color:var(--muted); font-weight:500; font-size:12px; }
+  .grp { text-align:center; margin:0 0 16px; color:var(--muted); font-weight:700; }
+  .trust { background:var(--ink); color:#fff; }
+  .trust .sec-h p { color:#AEB7C6; }
+  .t-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:18px; }
+  .t-card { background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08); border-radius:24px; padding:26px; }
+  .t-card .ic { width:50px; height:50px; border-radius:15px; display:grid; place-items:center; margin-bottom:14px; font-size:24px; }
+  .t-card h3 { margin:0 0 6px; }
+  .t-card p { margin:0; color:#AEB7C6; font-size:15px; }
+  .split { display:grid; grid-template-columns:1fr 1fr; gap:40px; align-items:center; }
+  .check { list-style:none; padding:0; margin:20px 0 0; display:grid; gap:12px; }
+  .check li { display:flex; gap:12px; align-items:flex-start; font-size:16px; }
+  .check li::before { content:"✓"; flex:none; width:26px; height:26px; border-radius:9px; background:#E7F6EF; color:var(--brand); display:grid; place-items:center; font-weight:800; }
+  .card-demo { background:var(--bg); border-radius:28px; padding:24px; }
+  .chk { display:flex; gap:10px; align-items:center; background:#fff; border-radius:14px; padding:12px 14px; margin-bottom:8px; font-size:14.5px; }
+  .chk b { width:22px; height:22px; border-radius:7px; background:var(--brand); color:#fff; display:grid; place-items:center; font-size:12px; flex:none; }
+  .earn { display:flex; align-items:flex-end; gap:10px; height:150px; margin-top:18px; }
+  .earn i { flex:1; background:linear-gradient(to top, var(--brand), var(--mint)); border-radius:10px 10px 4px 4px; }
+  .pros { background:linear-gradient(160deg,#F7FBF9,#EEF5FF); }
+  .final { text-align:center; background:radial-gradient(100% 120% at 50% 0%, #17406a, var(--ink)); color:#fff; border-radius:36px; padding:60px 26px; margin:0 22px; }
+  .final h2 { font-size:40px; margin:0 0 12px; }
+  .final p { color:#C3C9D4; margin:0 0 26px; font-size:18px; }
+  footer { padding:44px 0; color:var(--muted); font-size:14px; }
+  footer .wrap { display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap; align-items:center; }
+  footer a { margin-inline-start:18px; font-weight:600; color:#334155; }
+  .reveal { opacity:0; transform:translateY(24px); transition:opacity .7s ease, transform .7s ease; }
+  .reveal.in { opacity:1; transform:none; }
+  @media (max-width:900px) {
+    .hero-grid, .split { grid-template-columns:1fr; }
+    h1 { font-size:38px; }
+    .steps, .t-grid { grid-template-columns:1fr 1fr; }
+    .svc-grid { grid-template-columns:repeat(3,1fr); }
+    .phone { width:260px; height:530px; }
+    .sec-h h2 { font-size:30px; }
+  }
+  @media (max-width:560px) { .steps, .t-grid { grid-template-columns:1fr; } .final h2 { font-size:30px; } }
+</style>
+</head>
+<body>
+<nav class="top"><div class="wrap">
+  <a class="brand" href="#"><span class="logo"></span>inwork<i>.</i></a>
+  <div class="nav-r"><button class="lang" id="lang">English</button><a class="btn" href="./" data-t="open">افتح التطبيق</a></div>
+</div></nav>
+
+<header class="hero"><div class="wrap hero-grid">
+  <div>
+    <span class="pill" data-t="pill">فنيون موثّقون بالقرب منك</span>
+    <h1 data-t="h1">فني موثوق<br/><em>بسعر أقل من السوق</em></h1>
+    <p class="lead" data-t="lead">حدّد سعرك، واستقبل عروض الفنيين القريبين خلال دقائق. تابع الفني مباشرة على الخريطة، واستلم العمل بدليل فحص واضح وضمان 30 يومًا.</p>
+    <div class="cta"><a class="btn" href="./" data-t="cta1">اطلب فنيًا الآن</a><a class="btn ghost" href="./?pro=1" data-t="cta2">انضم كفني</a></div>
+    <div class="stats">
+      <div><b>11</b><span data-t="s1">خدمة صيانة وتشطيب</span></div>
+      <div><b>60s</b><span data-t="s2">عدّاد لكل عرض</span></div>
+      <div><b>30</b><span data-t="s3">يوم ضمان على التنفيذ</span></div>
+    </div>
+  </div>
+  <div class="phone"><div class="screen">
+    <div class="scr-top"><span class="logo"></span>inwork</div>
+    <div class="scr-map">
+      <svg viewBox="0 0 280 180"><path d="M30 150 C 80 150, 90 60, 150 70 S 220 40, 250 30" fill="none" stroke="#0B1526" stroke-opacity=".15" stroke-width="10" stroke-linecap="round"/><path d="M30 150 C 80 150, 90 60, 150 70 S 220 40, 250 30" fill="none" stroke="#0EA371" stroke-width="5" stroke-linecap="round"/><circle cx="250" cy="30" r="9" fill="#0B1526" stroke="#fff" stroke-width="3"/><circle cx="110" cy="96" r="10" fill="#0EA371" stroke="#fff" stroke-width="3"/></svg>
+      <div class="eta">7 <small data-t="min">دقيقة</small></div>
+    </div>
+    <div class="offer"><div class="o-row"><div class="av">م</div><div><b data-t="n1">محمد علي</b> <span class="vf" data-t="vf">موثّق ✓</span><div style="font-size:12px;color:#F5A524">★ 4.9 <span style="color:#6B7280">(128)</span></div></div><div class="o-price" data-t="p1">225 ج.م</div></div><div class="o-act"><span data-t="dec">رفض</span><span data-t="acc">قبول</span></div><div class="o-bar"></div></div>
+    <div class="offer"><div class="o-row"><div class="av" style="background:#2F6FEB">أ</div><div><b data-t="n2">أحمد سمير</b> <span class="vf" data-t="vf">موثّق ✓</span><div style="font-size:12px;color:#F5A524">★ 4.8 <span style="color:#6B7280">(96)</span></div></div><div class="o-price" data-t="p2">240 ج.م</div></div><div class="o-bar" style="animation-duration:8s"></div></div>
+  </div></div>
+</div></header>
+
+<section><div class="wrap">
+  <div class="sec-h reveal"><div class="kicker" data-t="k1">كيف يعمل</div><h2 data-t="h2a">ثلاث خطوات، وعدّاد في كل خطوة</h2><p data-t="p2a">لا قوائم انتظار مملة. كل طلب وكل عرض يظهر أمامك ببطاقة وعدّاد زمني لتقرر بسرعة.</p></div>
+  <div class="steps">
+    <div class="step reveal"><div class="n">1</div><h3 data-t="st1">اطلب وحدّد سعرك</h3><p data-t="sp1">اختر الخدمة وحدد موقعك. نعرض لك متوسط السوق، وسعرنا يبدأ أقل منه.</p></div>
+    <div class="step reveal"><div class="n">2</div><h3 data-t="st2">اختر أفضل عرض</h3><p data-t="sp2">تصلك عروض الفنيين الموثّقين القريبين، ولكل عرض 60 ثانية للقبول أو الرفض.</p></div>
+    <div class="step reveal"><div class="n">3</div><h3 data-t="st3">تابع واستلم بثقة</h3><p data-t="sp3">تتبّع الفني مباشرة على الخريطة، وافحص العمل بدليل استلام قبل التأكيد.</p></div>
+  </div>
+</div></section>
+
+<section style="background:var(--bg)"><div class="wrap">
+  <div class="sec-h reveal"><div class="kicker" data-t="k2">الخدمات</div><h2 data-t="h2b">من تغيير صنبور إلى تشطيب شقة كاملة</h2><p data-t="p2b">الصيانة اليومية وجميع بنود التشطيبات الهندسية، ومعها موردو الخامات لكل بند.</p></div>
+  <div class="svc-grid reveal">
+    <div class="svc"><div class="ic" style="background:#2F6FEB">💧</div><span data-t="v1">سباكة</span></div>
+    <div class="svc"><div class="ic" style="background:#F5A524">⚡</div><span data-t="v2">كهرباء</span></div>
+    <div class="svc"><div class="ic" style="background:#17B3C7">❄️</div><span data-t="v3">تكييف</span></div>
+    <div class="svc"><div class="ic" style="background:#A0653A">🪚</div><span data-t="v4">نجارة</span></div>
+    <div class="svc"><div class="ic" style="background:#64748B">🪟</div><span data-t="v5">ألوميتال</span></div>
+    <div class="svc"><div class="ic" style="background:#E5484D">🎨</div><span data-t="v6">نقاشة ودهانات</span></div>
+    <div class="svc"><div class="ic" style="background:#B08D57">🧱</div><span data-t="v7">محارة</span></div>
+    <div class="svc"><div class="ic" style="background:#7C5CDB">◼️</div><span data-t="v8">سيراميك وبورسلين</span></div>
+    <div class="svc"><div class="ic" style="background:#94A3B8">🏛️</div><span data-t="v9">جبس بورد</span></div>
+    <div class="svc"><div class="ic" style="background:#0E7490">☂️</div><span data-t="v10">عزل</span></div>
+    <div class="svc"><div class="ic" style="background:#EA580C">🔨</div><span data-t="v11">تكسير وتشوين</span></div>
+    <div class="svc"><div class="ic" style="background:#0B1526">🏪</div><span data-t="v12">موردو الخامات</span></div>
+  </div>
+</div></section>
+
+<section class="trust"><div class="wrap">
+  <div class="sec-h reveal"><div class="kicker" data-t="k3">الثقة أولًا</div><h2 data-t="h2c">بنينا inwork حتى لا تقلق من الفني</h2><p data-t="p2c">كل فني تمت مراجعة هويته، وكل عمل له معايير استلام واضحة وضمان.</p></div>
+  <div class="t-grid">
+    <div class="t-card reveal"><div class="ic" style="background:#EAF2FF">✔️</div><h3 data-t="t1">فنيون موثّقون</h3><p data-t="tp1">مراجعة البطاقة قبل التفعيل، وتقييمات حقيقية من العملاء على كل ملف.</p></div>
+    <div class="t-card reveal"><div class="ic" style="background:#E7F6EF">📍</div><h3 data-t="t2">تتبع مباشر</h3><p data-t="tp2">مسار الفني على الخريطة، والوقت المتبقي للوصول يتحدث كل 5 ثوانٍ.</p></div>
+    <div class="t-card reveal"><div class="ic" style="background:#EEE8FF">📋</div><h3 data-t="t3">دليل استلام لكل بند</h3><p data-t="tp3">نقاط فحص هندسية تراجعها بنفسك قبل تأكيد الاستلام، حتى لا يُسلَّم عمل ضعيف.</p></div>
+    <div class="t-card reveal"><div class="ic" style="background:#FFF3DB">🛡️</div><h3 data-t="t4">ضمان 30 يومًا</h3><p data-t="tp4">إذا ظهر عيب في التنفيذ، يعود الفني لإصلاحه دون مصنعية إضافية.</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap split">
+  <div class="reveal"><div class="kicker" data-t="k4">مثال: تركيب سيراميك أرضيات</div><h2 style="font-size:34px;margin:6px 0 0" data-t="h2d">تعرف بالضبط كيف تستلم العمل</h2>
+    <ul class="check"><li data-t="c1">إيصال رقمي بالسعر وما وفّرته مقارنة بالسوق</li><li data-t="c2">محادثة داخل التطبيق لتوثيق الاتفاق</li><li data-t="c3">موردون معتمدون للخامات بأرقامهم</li><li data-t="c4">اطلب نفس الفني مرة أخرى بضغطة واحدة</li></ul>
+  </div>
+  <div class="card-demo reveal">
+    <div class="chk"><b>✓</b><span data-t="d1">اطرق على البلاط وتأكد من عدم وجود صوت أجوف</span></div>
+    <div class="chk"><b>✓</b><span data-t="d2">تأكد من استواء البلاط بميزان المياه</span></div>
+    <div class="chk"><b>✓</b><span data-t="d3">تأكد من تساوي الفواصل واستقامتها</span></div>
+    <div class="chk"><b>✓</b><span data-t="d4">تأكد من ميل الأرضية نحو الصرف</span></div>
+    <a class="btn" style="width:100%;margin-top:6px" href="./" data-t="d5">استلمت العمل وهو مطابق</a>
+  </div>
+</div></section>
+
+<section class="pros"><div class="wrap split">
+  <div class="card-demo reveal" style="background:var(--ink);color:#fff">
+    <div style="color:#AEB7C6" data-t="e1">أرباح هذا الأسبوع</div><div style="font-size:36px;font-weight:800;font-family:Inter">EGP 4,850</div>
+    <div class="earn"><i style="height:35%"></i><i style="height:55%"></i><i style="height:42%"></i><i style="height:70%"></i><i style="height:60%"></i><i style="height:88%"></i><i style="height:100%"></i></div>
+  </div>
+  <div class="reveal"><div class="kicker" data-t="k5">للفنيين</div><h2 style="font-size:34px;margin:6px 0 0" data-t="h2e">اشتغل أكثر، وحدّد سعرك بنفسك</h2>
+    <ul class="check"><li data-t="f1">طلبات قريبة منك تصلك فورًا، حتى والتطبيق مغلق</li><li data-t="f2">اقبل سعر العميل أو اقترح سعرك في ثوانٍ</li><li data-t="f3">ملاحة داخل التطبيق حتى باب العميل</li><li data-t="f4">لوحة أرباح أسبوعية وشهرية</li></ul>
+    <a class="btn dark" style="margin-top:22px" href="./" data-t="cta2">انضم كفني</a>
+  </div>
+</div></section>
+
+<section><div class="final reveal">
+  <h2 data-t="fh">جاهز تجرّب inwork؟</h2>
+  <p data-t="fp">بدون تحميل من المتجر — افتح التطبيق من المتصفح وأضفه إلى الشاشة الرئيسية.</p>
+  <a class="btn" href="./" data-t="cta1">اطلب فنيًا الآن</a>
+</div></section>
+
+<footer><div class="wrap">
+  <div>© 2026 inwork</div>
+  <div><a href="terms.html" data-t="terms">الشروط والأحكام</a><a href="privacy.html" data-t="priv">سياسة الخصوصية</a><a href="./" data-t="open">افتح التطبيق</a></div>
+</div></footer>
+
+<script>
+const EN = {
+  open:"Open the app", pill:"Verified pros near you", h1:"Trusted home pros,<br/><em>below market price</em>",
+  lead:"Name your price and get offers from nearby pros within minutes. Track your pro live on the map, then approve the work with a clear checklist and a 30-day guarantee.",
+  cta1:"Book a pro now", cta2:"Join as a pro", s1:"repair & finishing services", s2:"timer on every offer", s3:"day workmanship guarantee",
+  min:"min", n1:"Mohamed Ali", n2:"Ahmed Samir", vf:"Verified ✓", p1:"EGP 225", p2:"EGP 240", dec:"Decline", acc:"Accept",
+  k1:"HOW IT WORKS", h2a:"Three steps, with a timer at every step", p2a:"No dull waiting lists. Every request and offer appears as a card with a countdown, so you decide fast.",
+  st1:"Request and set your price", sp1:"Pick a service and your location. We show the market average — our price starts below it.",
+  st2:"Pick the best offer", sp2:"Verified pros nearby send offers. Each one has 60 seconds for you to accept or decline.",
+  st3:"Track and approve with confidence", sp3:"Follow your pro live on the map, then inspect the work with a checklist before approving.",
+  k2:"SERVICES", h2b:"From a dripping tap to a full apartment finish", p2b:"Everyday repairs and every finishing trade — with material suppliers for each one.",
+  v1:"Plumbing", v2:"Electrical", v3:"Air conditioning", v4:"Carpentry", v5:"Aluminium", v6:"Painting", v7:"Plastering", v8:"Tiling", v9:"Gypsum board", v10:"Waterproofing", v11:"Demolition & debris", v12:"Material suppliers",
+  k3:"TRUST FIRST", h2c:"Built so you never worry about who's coming", p2c:"Every pro is ID-checked, and every job has clear approval standards and a guarantee.",
+  t1:"Verified pros", tp1:"IDs reviewed before activation, plus real customer ratings on every profile.",
+  t2:"Live tracking", tp2:"See your pro's route on the map, with an arrival time that updates every 5 seconds.",
+  t3:"An approval checklist for every job", tp3:"Engineering checks you run yourself before approving — so poor work never gets signed off.",
+  t4:"30-day guarantee", tp4:"If a workmanship defect appears, your pro comes back to fix it at no extra labour cost.",
+  k4:"EXAMPLE: FLOOR TILING", h2d:"Know exactly how to approve the work",
+  c1:"A digital receipt showing the price and what you saved vs market", c2:"In-app chat so every agreement is on record", c3:"Trusted material suppliers with their numbers", c4:"Book the same pro again in one tap",
+  d1:"Tap the tiles — no hollow sounds", d2:"Check the tiles are level with a spirit level", d3:"Check grout lines are even and straight", d4:"Confirm the floor slopes to the drain", d5:"Approve the work",
+  e1:"Earnings this week", k5:"FOR PROS", h2e:"Work more, and set your own price",
+  f1:"Nearby requests reach you instantly — even when the app is closed", f2:"Accept the customer's price or counter in seconds", f3:"In-app navigation to the customer's door", f4:"Weekly and monthly earnings dashboard",
+  fh:"Ready to try inwork?", fp:"No app-store download needed — open it in your browser and add it to your home screen.",
+  terms:"Terms & conditions", priv:"Privacy policy",
+};
+const AR = {};
+document.querySelectorAll("[data-t]").forEach((el) => { AR[el.dataset.t] = el.innerHTML; });
+let lang = localStorage.getItem("lang") === "en" ? "en" : "ar";
+function apply() {
+  document.documentElement.lang = lang; document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  document.querySelectorAll("[data-t]").forEach((el) => { const v = (lang === "en" ? EN : AR)[el.dataset.t]; if (v) el.innerHTML = v; });
+  document.getElementById("lang").textContent = lang === "ar" ? "English" : "العربية";
+}
+document.getElementById("lang").onclick = () => { lang = lang === "ar" ? "en" : "ar"; localStorage.setItem("lang", lang); apply(); };
+apply();
+const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .12 });
+document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+</script>
+</body>
+</html>

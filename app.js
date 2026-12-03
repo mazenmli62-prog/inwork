@@ -1,6 +1,6 @@
 /* =========================================================
    inwork — inDrive-style marketplace for home technicians
-   Plain JS + Supabase + Leaflet. No build step.
+   Plain JS + Supabase + Leaflet + OSRM. No build step. Arabic / English.
    ========================================================= */
 (function () {
   "use strict";
@@ -9,6 +9,21 @@
   const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, {
     auth: { persistSession: true, autoRefreshToken: true, storageKey: "inwork-auth" },
   });
+
+  // ---------------- language ----------------
+  let LANG = localStorage.getItem("lang") || "ar";
+  if (!window.I18N[LANG]) LANG = "ar";
+  const t = (k, vars) => {
+    let s = (window.I18N[LANG][k] ?? window.I18N.ar[k] ?? k);
+    if (vars) Object.keys(vars).forEach((v) => { s = String(s).split(`{${v}}`).join(vars[v]); });
+    return s;
+  };
+  function applyLang() {
+    document.documentElement.lang = LANG;
+    document.documentElement.dir = t("dir");
+  }
+  function setLang(code) { LANG = code; localStorage.setItem("lang", code); applyLang(); setNav(); router(); }
+  applyLang();
 
   // ---------------- icons ----------------
   const P = {
@@ -24,10 +39,19 @@
     drop: '<path d="M12 3s7 7.6 7 12a7 7 0 0 1-14 0c0-4.4 7-12 7-12z"/>',
     bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
     snow: '<path d="M12 2v20M4.9 4.9l14.2 14.2M2 12h20M4.9 19.1L19.1 4.9"/>',
+    saw: '<path d="M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><path d="M9 7h6v5H9z"/><circle cx="15.5" cy="15" r="1" fill="currentColor"/>',
+    roller: '<rect x="3" y="3" width="15" height="6" rx="1.5"/><path d="M18 6h3v5h-9v3"/><rect x="10" y="14" width="4" height="7" rx="1"/>',
+    trowel: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.3h18M3 14.7h18M9 4v5.3M15 9.3v5.4M9 14.7V20"/>',
+    grid: '<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/>',
+    ceiling: '<path d="M2 5h20"/><path d="M5 5v4h14V5"/><path d="M12 9v4"/><path d="M8 17a4 4 0 0 1 8 0z"/>',
+    window: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M3 12h18"/>',
+    umbrella: '<path d="M2 12a10 10 0 0 1 20 0z"/><path d="M12 12v7a2 2 0 0 0 4 0"/>',
+    hammer: '<path d="M15 12l-8.4 8.4a2.1 2.1 0 1 1-3-3L12 9"/><path d="M18 15l4-4"/><path d="M21.5 11.5l-1.9-1.9A2 2 0 0 1 19 8.2V7l-2.3-2.3A6 6 0 0 0 12.5 3H9l.9.8A6.2 6.2 0 0 1 12 8.4V10l2 2h1.2a2 2 0 0 1 1.4.6l1.9 1.9"/>',
     pin: '<path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
     locate: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/>',
     phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2z"/>',
     nav: '<path d="M3 11l18-8-8 18-2-8z"/>',
+    arrow: '<path d="M12 3l7 18-7-4-7 4z"/>',
     camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
     check: '<path d="M20 6L9 17l-5-5"/>',
     close: '<path d="M18 6L6 18M6 6l12 12"/>',
@@ -36,46 +60,64 @@
     star: '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
     alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
     chart: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
-    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    shieldok: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    skip: '<path d="M5 4l10 8-10 8z"/><path d="M19 5v14"/>',
+    chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+    bell: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+    receipt: '<path d="M5 3h14v18l-2.5-1.5L14 21l-2-1.5L10 21l-2.5-1.5L5 21z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
+    gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13"/><path d="M12 8S10 3 7.5 4.5 9 8 12 8zM12 8s2-5 4.5-3.5S15 8 12 8z"/>',
+    store: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 12v9h14v-9"/><path d="M10 21v-5h4v5"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7v.5M12 17h.01"/>',
+    doc: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+    send: '<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>',
+    refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    wa: '<path d="M20.5 3.5A11 11 0 0 0 3.2 17.3L2 22l4.8-1.3A11 11 0 0 0 20.5 3.5z"/><path d="M8.5 7.5c.3-.6.6-.6 1-.6h.6c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .6l-.6.8c-.1.2-.2.3 0 .6a8 8 0 0 0 3.6 3.2c.3.1.4.1.6-.1l.8-.9c.2-.2.4-.2.6-.1l1.9.9c.3.1.4.2.4.4 0 .6-.2 1.4-.9 1.8-.7.4-1.6.6-3.6-.2a11.6 11.6 0 0 1-5.2-4.6c-.8-1.3-.9-2.5-.2-3.9z"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+    flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
   };
   const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24">${P[n] || ""}</svg>`;
 
   // ---------------- constants ----------------
   const SERVICES = {
-    plumbing: { ar: "سباكة", icon: "drop" },
-    electrical: { ar: "كهرباء", icon: "bolt" },
-    ac: { ar: "تكييف", icon: "snow" },
+    plumbing: "drop", electrical: "bolt", ac: "snow", carpentry: "saw", aluminum: "window",
+    painting: "roller", plastering: "trowel", tiling: "grid", gypsum: "ceiling", insulation: "umbrella", demolition: "hammer",
   };
-  const STATUS = {
-    open: ["بندور على صنايعي", "amber"],
-    assigned: ["تم الاتفاق", "blue"],
-    on_the_way: ["في الطريق", "blue"],
-    arrived: ["وصل", "blue"],
-    working: ["شغال", "blue"],
-    done: ["خلص", "ok"],
-    cancelled: ["اتلغى", "red"],
-  };
-  const JOB_FLOW = ["assigned", "on_the_way", "arrived", "working", "done"];
-  const FLOW_AR = ["اتفقنا", "في الطريق", "وصل", "شغال", "خلص"];
-  const NEXT_STEP = {
-    assigned: ["on_the_way", "أنا في الطريق"],
-    on_the_way: ["arrived", "وصلت"],
-    arrived: ["working", "بدأت الشغل"],
-    working: ["done", "خلصت الشغل"],
-  };
-  const WHEN = { now: "دلوقتي", today: "النهارده", tomorrow: "بكره" };
+  const GROUPS = [
+    ["grp_repairs", ["plumbing", "electrical", "ac", "carpentry", "aluminum"]],
+    ["grp_finishing", ["painting", "plastering", "tiling", "gypsum", "insulation"]],
+    ["grp_labour", ["demolition"]],
+  ];
+  const STATUS_CLS = { open: "amber", assigned: "blue", on_the_way: "blue", arrived: "blue", working: "blue", review: "violet", done: "ok", cancelled: "red" };
+  const JOB_FLOW = ["assigned", "on_the_way", "arrived", "working", "review", "done"];
+  const NEXT_STEP = { assigned: "on_the_way", on_the_way: "arrived", arrived: "working", working: "review" };
+  const LIVE = ["assigned", "on_the_way", "arrived"];
+  const CHAT_OPEN = ["assigned", "on_the_way", "arrived", "working", "review"];
+  const WHENS = ["now", "today", "tomorrow"];
   const RADIUS_KM = 5;
-  const OFFER_TTL_MIN = 10;
+  const SEARCH_SEC = 600;          // customer search window
+  const OFFER_SEC = 60;            // each offer lives 60 seconds
+  const REVIEW_SEC = 48 * 3600;    // auto-close window after "work finished"
+  const GUARANTEE_DAYS = 30;
+  const TRACK_MS = 5000;           // live position every 5 seconds
+  const TRAFFIC = 1.35;            // Cairo traffic factor on OSRM durations
   const CAIRO = [30.0444, 31.2357];
   const TILES = "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+  const OSRM = "https://router.project-osrm.org/route/v1/driving/";
+  const APP_URL = location.origin + location.pathname;
 
   const S = {
-    session: null, profile: null, jobTypes: [],
-    settings: { commission_pct: 10, discount_pct: 10, min_offer_pct: 90 },
-    channels: [], timers: [], maps: [], geoWatch: null, lastGeoSave: 0, lastLoc: null,
+    session: null, profile: null, jobTypes: [], suppliers: null,
+    settings: { commission_pct: 10, discount_pct: 10, min_offer_pct: 90, referral_reward: 50 },
+    channels: [], timers: [], maps: [], rafs: [],
+    geoWatch: null, lastGeoSave: 0, lastLoc: null,
+    track: { ch: null, reqId: null, lastSend: 0 },
   };
 
   // ---------------- helpers ----------------
@@ -83,22 +125,40 @@
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const app = () => $("#app");
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const num = (n) => Number(n || 0).toLocaleString("ar-EG");
-  const money = (n) => `${num(Math.round(Number(n || 0)))} ج`;
-  const svcName = (k) => (SERVICES[k] || {}).ar || k;
-  const svcIcon = (k, cls = "") => `<div class="${cls} svc-${k}">${ic((SERVICES[k] || {}).icon || "tools")}</div>`;
-  const badge = (st) => { const [t, c] = STATUS[st] || [st, ""]; return `<span class="badge ${c}">${t}</span>`; };
-  const stars = (avg, n) => `<span class="stars">★</span> ${Number(avg || 0).toFixed(1)} <span class="muted small">(${num(n || 0)})</span>`;
-  const initial = (name) => esc((name || "؟").trim().charAt(0));
+  const num = (n) => Number(n || 0).toLocaleString(LANG === "ar" ? "ar-EG" : "en-US");
+  const money = (n) => LANG === "ar" ? `${num(Math.round(Number(n || 0)))} ${t("currency")}` : `${t("currency")} ${num(Math.round(Number(n || 0)))}`;
+  const svcName = (k) => t("svc_" + k);
+  const svcIcon = (k, cls = "") => `<div class="${cls} svc-${k}">${ic(SERVICES[k] || "tools")}</div>`;
+  const badge = (st) => `<span class="badge ${STATUS_CLS[st] || ""}">${t("st_" + st)}</span>`;
+  const stars = (avg, n) => `<span class="stars">★</span> ${num(Number(avg || 0).toFixed(1))} <span class="muted small">(${num(n || 0)})</span>`;
+  const initial = (name) => esc((name || "?").trim().charAt(0));
+  const avatar = (p, cls = "") => p && p.avatar_url
+    ? `<div class="avatar ${cls}"><img src="${esc(p.avatar_url)}" alt=""/></div>`
+    : `<div class="avatar ${cls}">${initial(p && p.full_name)}</div>`;
+  const verifiedTag = (p) => p && p.role === "technician" && p.status === "approved"
+    ? `<span class="verified" title="${t("verified_sub")}">${ic("check")}${t("verified")}</span>` : "";
+  const firstName = (n) => esc(String(n || "").trim().split(" ")[0]);
   const minutesAgo = (d) => (Date.now() - new Date(d).getTime()) / 60000;
+  const fmtDate = (d) => new Date(d).toLocaleDateString(LANG === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const fmtTime = (d) => new Date(d).toLocaleTimeString(LANG === "ar" ? "ar-EG" : "en-GB", { hour: "numeric", minute: "2-digit" });
   const timeAgo = (d) => {
     const m = Math.floor(minutesAgo(d));
-    if (m < 1) return "دلوقتي";
-    if (m < 60) return `من ${num(m)} دقيقة`;
+    if (m < 1) return t("now");
+    if (m < 60) return t("ago_m", { n: num(m) });
     const h = Math.floor(m / 60);
-    if (h < 24) return `من ${num(h)} ساعة`;
-    return new Date(d).toLocaleDateString("ar-EG");
+    if (h < 24) return t("ago_h", { n: num(h) });
+    return fmtDate(d);
   };
+  const digits = (str) => LANG === "ar" ? String(str).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]) : String(str);
+  const fmtClock = (ms) => {
+    let s = Math.max(0, Math.ceil(ms / 1000));
+    const h = Math.floor(s / 3600); s -= h * 3600;
+    const mm = Math.floor(s / 60), ss = s % 60;
+    const str = h ? `${h}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${mm}:${String(ss).padStart(2, "0")}`;
+    return digits(str);
+  };
+  const fmtSec = (ms) => `${num(Math.max(0, Math.ceil(ms / 1000)))}${t("sec")}`;
+  const fmtDist = (km) => km < 1 ? t("dist_m", { n: num(Math.max(10, Math.round(km * 1000 / 10) * 10)) }) : t("dist_km", { n: num(km.toFixed(1)) });
   const phoneToEmail = (p) => `${p}@sanay3y.app`;
   const normPhone = (p) => {
     let d = String(p || "").replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/[^\d]/g, "");
@@ -106,7 +166,6 @@
     if (/^1\d{9}$/.test(d)) d = "0" + d;
     return d;
   };
-
   function distanceKm(a1, o1, a2, o2) {
     if ([a1, o1, a2, o2].some((v) => v == null)) return null;
     const R = 6371, toR = (x) => (x * Math.PI) / 180;
@@ -114,14 +173,21 @@
     const h = Math.sin(dA / 2) ** 2 + Math.cos(toR(a1)) * Math.cos(toR(a2)) * Math.sin(dO / 2) ** 2;
     return 2 * R * Math.asin(Math.sqrt(h));
   }
+  const dKm = (a, b) => distanceKm(a[0], a[1], b[0], b[1]);
+  function bearing(a, b) {
+    const toR = (x) => (x * Math.PI) / 180, toD = (x) => (x * 180) / Math.PI;
+    const y = Math.sin(toR(b[1] - a[1])) * Math.cos(toR(b[0]));
+    const x = Math.cos(toR(a[0])) * Math.sin(toR(b[0])) - Math.sin(toR(a[0])) * Math.cos(toR(b[0])) * Math.cos(toR(b[1] - a[1]));
+    return (toD(Math.atan2(y, x)) + 360) % 360;
+  }
 
   let toastTimer;
   function toast(msg, isErr = false) {
-    const t = $("#toast");
-    t.textContent = msg;
-    t.className = "toast" + (isErr ? " err" : "");
+    const el = $("#toast");
+    el.textContent = msg;
+    el.className = "toast" + (isErr ? " err" : "");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.add("hidden"), 3500);
+    toastTimer = setTimeout(() => el.classList.add("hidden"), 3500);
   }
   function beep() {
     try {
@@ -131,16 +197,26 @@
       o.frequency.value = 880; g.gain.value = 0.15;
       o.start(); setTimeout(() => { o.frequency.value = 1180; }, 150);
       setTimeout(() => { o.stop(); ctx.close(); }, 320);
-      if (navigator.vibrate) navigator.vibrate(200);
+      if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
     } catch (e) { /* ignore */ }
   }
   function errMsg(e) {
     const m = (e && (e.message || e.error_description)) || String(e);
-    if (/Invalid login/i.test(m)) return "كلمة السر غلط";
-    if (/already registered|already exists/i.test(m)) return "الرقم ده متسجل قبل كده";
-    if (/Password should be/i.test(m)) return "كلمة السر لازم تكون 6 حروف أو أرقام على الأقل";
-    if (/duplicate key.*offers/i.test(m)) return "إنت قدمت عرض على الطلب ده قبل كده";
-    if (/Failed to fetch|NetworkError/i.test(m)) return "في مشكلة في النت، جرب تاني";
+    let x;
+    if (/Invalid login/i.test(m)) return t("e_login");
+    if (/already registered|already exists/i.test(m)) return t("e_exists");
+    if (/Password should be/i.test(m)) return t("e_pw");
+    if (/offers_one_pending|duplicate key.*offer/i.test(m)) return t("e_dup_offer");
+    if (/OFFER_EXPIRED/.test(m)) return t("e_expired");
+    if ((x = m.match(/PRICE_TOO_LOW:(\d+)/))) return t("e_low", { n: money(x[1]) });
+    if ((x = m.match(/PRICE_ABOVE_MARKET:(\d+)/))) return t("e_high", { n: money(x[1]) });
+    if (/TECH_BALANCE/.test(m)) return t("e_tech_bal");
+    if (/NOT_ALLOWED|BAD_STATUS|row-level security/i.test(m)) return t("e_not_allowed");
+    if (/REQUEST_CLOSED|OFFER_UNAVAILABLE|OFFER_NOT_FOUND/.test(m)) return t("e_closed");
+    if (/PROMO_INVALID/.test(m)) return t("promo_invalid");
+    if (/PROMO_USED/.test(m)) return t("promo_used");
+    if (/JOB_/.test(m)) return t("e_job");
+    if (/Failed to fetch|NetworkError/i.test(m)) return t("e_net");
     return m;
   }
   async function run(btn, fn) {
@@ -150,41 +226,63 @@
   }
   function cleanup() {
     S.channels.forEach((c) => sb.removeChannel(c)); S.channels = [];
-    S.timers.forEach((t) => clearInterval(t)); S.timers = [];
+    S.timers.forEach((x) => clearInterval(x)); S.timers = [];
+    S.rafs.forEach((x) => cancelAnimationFrame(x)); S.rafs = [];
     S.maps.forEach((m) => m.remove()); S.maps = [];
+    if (S.viewGeo != null) { navigator.geolocation.clearWatch(S.viewGeo); S.viewGeo = null; }
+    if (S.wake) { S.wake.release().catch(() => {}); S.wake = null; }
+    document.body.classList.remove("nav-mode");
     closeModal();
   }
   function every(ms, fn) { S.timers.push(setInterval(fn, ms)); }
-  function listen(name, table, filter, cb) {
-    const opts = { event: "*", schema: "public", table };
+  function listen(name, table, filter, cb, event = "*") {
+    const opts = { event, schema: "public", table };
     if (filter) opts.filter = filter;
     const ch = sb.channel(name + "-" + Math.random().toString(36).slice(2)).on("postgres_changes", opts, cb).subscribe();
     S.channels.push(ch);
   }
 
-  // modal (bottom sheet dialog)
-  function openModal(html, onBind) {
+  // ---------------- countdown engine ----------------
+  // Any element with data-deadline (ms epoch) + data-total (ms) is animated every second.
+  const RING_C = 2 * Math.PI * 70;
+  const ring = (deadline, total, sub, cls = "") => `
+    <div class="ring ${cls}" data-deadline="${deadline}" data-total="${total}">
+      <svg class="r" viewBox="0 0 160 160"><circle class="track-c" cx="80" cy="80" r="70"/><circle class="prog-c" cx="80" cy="80" r="70" stroke-dasharray="${RING_C}" stroke-dashoffset="0"/></svg>
+      <div class="ring-in"><div><div class="cd-time">--:--</div>${sub ? `<div class="cd-sub">${sub}</div>` : ""}</div></div>
+    </div>`;
+  function tick(onExpire) {
+    const now = Date.now();
+    let expired = false;
+    $$("[data-deadline]").forEach((el) => {
+      const left = Number(el.dataset.deadline) - now;
+      const total = Number(el.dataset.total) || 1;
+      const frac = Math.max(0, Math.min(1, left / total));
+      el.classList.toggle("warn", frac <= 0.35 && frac > 0.15);
+      el.classList.toggle("danger", frac <= 0.15);
+      const tm = $(".cd-time", el);
+      if (tm) tm.textContent = el.classList.contains("sec") ? fmtSec(left) : fmtClock(left);
+      const pc = $(".prog-c", el);
+      if (pc) pc.setAttribute("stroke-dashoffset", String(RING_C * (1 - frac)));
+      const bar = $(".cd-bar", el);
+      if (bar) bar.style.width = `${frac * 100}%`;
+      if (left <= 0 && !el.dataset.done) { el.dataset.done = "1"; expired = true; }
+    });
+    if (expired && onExpire) onExpire();
+  }
+  function startTicker(onExpire) { tick(onExpire); every(1000, () => tick(onExpire)); }
+
+  // ---------------- modal ----------------
+  function openModal(html, onBind, cls = "") {
     const root = $("#modal-root");
-    root.innerHTML = `<div class="modal-bg"><div class="modal"><div class="grab" style="width:44px;height:5px;border-radius:3px;background:#D5D8DE;margin:0 auto 14px"></div>${html}</div></div>`;
+    root.innerHTML = `<div class="modal-bg"><div class="modal ${cls}"><div class="grab"></div>${html}</div></div>`;
     $(".modal-bg", root).onclick = (e) => { if (e.target.classList.contains("modal-bg")) closeModal(); };
     if (onBind) onBind($(".modal", root));
   }
   function closeModal() { const r = $("#modal-root"); if (r) r.innerHTML = ""; }
-  function askNumber(title, sub, initialVal, okText) {
-    return new Promise((resolve) => {
-      openModal(`<h3>${esc(title)}</h3><div class="muted">${esc(sub || "")}</div>
-        <input id="m-num" class="input-big" type="number" inputmode="numeric" value="${initialVal ?? ""}" style="margin-top:12px" />
-        <button class="btn" id="m-ok">${esc(okText || "تمام")}</button><button class="btn link" id="m-no">إلغاء</button>`, (m) => {
-        $("#m-ok", m).onclick = () => { const v = Number($("#m-num", m).value); closeModal(); resolve(v > 0 ? v : null); };
-        $("#m-no", m).onclick = () => { closeModal(); resolve(null); };
-        setTimeout(() => $("#m-num", m).focus(), 50);
-      });
-    });
-  }
   function askText(title, placeholder, okText) {
     return new Promise((resolve) => {
       openModal(`<h3>${esc(title)}</h3><textarea id="m-txt" placeholder="${esc(placeholder || "")}" style="margin-top:10px"></textarea>
-        <button class="btn" id="m-ok">${esc(okText || "إرسال")}</button><button class="btn link" id="m-no">إلغاء</button>`, (m) => {
+        <button class="btn" id="m-ok">${esc(okText || t("send"))}</button><button class="btn link" id="m-no">${t("cancel")}</button>`, (m) => {
         $("#m-ok", m).onclick = () => { const v = $("#m-txt", m).value.trim(); closeModal(); resolve(v || null); };
         $("#m-no", m).onclick = () => { closeModal(); resolve(null); };
       });
@@ -193,14 +291,14 @@
   function confirmBox(title, sub, okText, danger) {
     return new Promise((resolve) => {
       openModal(`<h3>${esc(title)}</h3><div class="muted">${esc(sub || "")}</div>
-        <button class="btn ${danger ? "red" : ""}" id="m-ok">${esc(okText || "تأكيد")}</button><button class="btn link" id="m-no">رجوع</button>`, (m) => {
+        <button class="btn ${danger ? "red" : ""}" id="m-ok">${esc(okText || t("ok"))}</button><button class="btn link" id="m-no">${t("back")}</button>`, (m) => {
         $("#m-ok", m).onclick = () => { closeModal(); resolve(true); };
         $("#m-no", m).onclick = () => { closeModal(); resolve(false); };
       });
     });
   }
 
-  // image -> compressed jpeg blob
+  // ---------------- files ----------------
   function compress(file, max = 1280, q = 0.75) {
     return new Promise((resolve) => {
       if (!file.type.startsWith("image/")) return resolve(file);
@@ -217,8 +315,8 @@
       img.src = URL.createObjectURL(file);
     });
   }
-  async function upload(bucket, file, name) {
-    const blob = await compress(file);
+  async function upload(bucket, file, name, max) {
+    const blob = await compress(file, max);
     const path = `${S.session.user.id}/${Date.now()}_${name}.jpg`;
     const { error } = await sb.storage.from(bucket).upload(path, blob, { contentType: "image/jpeg" });
     if (error) throw error;
@@ -231,7 +329,7 @@
     return data && data.signedUrl;
   }
 
-  // maps
+  // ---------------- maps & location ----------------
   function makeMap(el, center, zoom = 14, opts = {}) {
     const m = L.map(el, { zoomControl: false, attributionControl: true, ...opts }).setView(center, zoom);
     L.tileLayer(TILES, { maxZoom: 19, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO" }).addTo(m);
@@ -239,35 +337,141 @@
     setTimeout(() => m.invalidateSize(), 200);
     return m;
   }
-  const pinIcon = (iconName, color) => L.divIcon({
-    html: `<div class="map-pin-ic" style="background:${color}">${ic(iconName)}</div>`,
+  const pinIcon = (iconName, color, cls = "") => L.divIcon({
+    html: `<div class="map-pin-ic ${cls}" style="background:${color}">${ic(iconName)}</div>`,
     className: "", iconSize: [40, 40], iconAnchor: [20, 20],
   });
-
+  const carIcon = () => L.divIcon({
+    html: `<div class="car-ic"><div class="car-pulse"></div><div class="car-body">${ic("arrow")}</div></div>`,
+    className: "", iconSize: [48, 48], iconAnchor: [24, 24],
+  });
   function getPosition() {
     return new Promise((resolve, reject) => {
-      if (!navigator.geolocation) return reject(new Error("الموبايل مش بيدعم تحديد الموقع"));
+      if (!navigator.geolocation) return reject(new Error(t("e_nogps")));
       navigator.geolocation.getCurrentPosition(
         (p) => { S.lastLoc = [p.coords.latitude, p.coords.longitude]; resolve(S.lastLoc); },
-        () => reject(new Error("مقدرناش نحدد موقعك. اتأكد إن الـ GPS شغال وإنك سمحت للموقع")),
+        () => reject(new Error(t("e_gps"))),
         { enableHighAccuracy: true, timeout: 15000 }
       );
     });
   }
 
-  // technician location sharing
+  // ---------------- live location (technician side) ----------------
+  // One global GPS watch. Saves to the DB every 20 s (for matching) and, while a
+  // job is live, broadcasts the exact position to the customer every 5 seconds.
   function startSharing() {
     if (S.geoWatch != null || !navigator.geolocation) return;
     S.geoWatch = navigator.geolocation.watchPosition(async (p) => {
-      if (Date.now() - S.lastGeoSave < 20000) return;
-      S.lastGeoSave = Date.now();
-      S.profile.lat = p.coords.latitude; S.profile.lng = p.coords.longitude;
-      await sb.from("profiles").update({ lat: S.profile.lat, lng: S.profile.lng, online: true }).eq("id", S.profile.id);
-    }, () => {}, { enableHighAccuracy: true, maximumAge: 15000 });
+      const pos = [p.coords.latitude, p.coords.longitude];
+      S.lastLoc = pos;
+      const now = Date.now();
+      if (S.track.ch && now - S.track.lastSend >= TRACK_MS - 300) {
+        S.track.lastSend = now;
+        S.track.ch.send({ type: "broadcast", event: "pos", payload: { lat: pos[0], lng: pos[1], ts: now, spd: p.coords.speed, hdg: p.coords.heading } });
+      }
+      if (now - S.lastGeoSave < 20000) return;
+      S.lastGeoSave = now;
+      S.profile.lat = pos[0]; S.profile.lng = pos[1];
+      await sb.from("profiles").update({ lat: pos[0], lng: pos[1], online: true }).eq("id", S.profile.id);
+    }, () => {}, { enableHighAccuracy: true, maximumAge: 3000 });
   }
   function stopSharing() {
     if (S.geoWatch != null) navigator.geolocation.clearWatch(S.geoWatch);
     S.geoWatch = null;
+  }
+  function startBroadcast(reqId) {
+    if (S.track.reqId === reqId && S.track.ch) return;
+    stopBroadcast();
+    S.track.reqId = reqId;
+    S.track.ch = sb.channel("track-" + reqId, { config: { broadcast: { self: false, ack: false } } }).subscribe();
+    S.track.lastSend = 0;
+    startSharing();
+    if (S.lastLoc) setTimeout(() => S.track.ch && S.track.ch.send({ type: "broadcast", event: "pos", payload: { lat: S.lastLoc[0], lng: S.lastLoc[1], ts: Date.now() } }), 800);
+    // keep sending even if the phone is not moving (watchPosition only fires on change)
+    clearInterval(S.track.beat);
+    S.track.beat = setInterval(() => {
+      if (S.track.ch && S.lastLoc && Date.now() - S.track.lastSend >= TRACK_MS) {
+        S.track.lastSend = Date.now();
+        S.track.ch.send({ type: "broadcast", event: "pos", payload: { lat: S.lastLoc[0], lng: S.lastLoc[1], ts: Date.now() } });
+      }
+    }, TRACK_MS);
+  }
+  function stopBroadcast() {
+    clearInterval(S.track.beat);
+    if (S.track.ch) sb.removeChannel(S.track.ch);
+    S.track.ch = null; S.track.reqId = null;
+  }
+
+  // ---------------- routing (OSRM, free) ----------------
+  const routeCache = new Map();
+  async function fetchRoute(from, to, steps = false) {
+    const key = `${from[0].toFixed(4)},${from[1].toFixed(4)}>${to[0].toFixed(4)},${to[1].toFixed(4)}>${steps}`;
+    if (routeCache.has(key)) return routeCache.get(key);
+    const url = `${OSRM}${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=geojson${steps ? "&steps=true" : ""}`;
+    try {
+      const ctl = new AbortController();
+      const tm = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch(url, { signal: ctl.signal });
+      clearTimeout(tm);
+      const j = await r.json();
+      if (j.code !== "Ok" || !j.routes || !j.routes[0]) throw new Error("no route");
+      const rt = j.routes[0];
+      const out = {
+        ok: true, coords: rt.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
+        distance: rt.distance / 1000, duration: (rt.duration * TRAFFIC) / 60,
+        steps: steps ? (rt.legs[0].steps || []) : [], origin: from,
+      };
+      routeCache.set(key, out);
+      return out;
+    } catch (e) {
+      const d = dKm(from, to);
+      return { ok: false, coords: [from, to], distance: d * 1.35, duration: (d * 1.35 / 22) * 60, steps: [], origin: from };
+    }
+  }
+  // remaining distance/time from the current point, using the route's own shape
+  function segKm(p, a, b) {
+    const k = Math.cos((p[0] * Math.PI) / 180) * 111.32, K = 110.57;
+    const ax = (a[1] - p[1]) * k, ay = (a[0] - p[0]) * K, bx = (b[1] - p[1]) * k, by = (b[0] - p[0]) * K;
+    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+    const tt = L2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2)) : 0;
+    const x = ax + tt * dx, y = ay + tt * dy;
+    return { d: Math.sqrt(x * x + y * y), t: tt };
+  }
+  function remaining(route, pos) {
+    if (!route) return null;
+    const c = route.coords;
+    let best = 0, bd = Infinity, bt = 0;
+    if (c.length < 2) return { km: dKm(pos, c[0] || pos), min: 1, off: 0, idx: 0 };
+    for (let i = 0; i < c.length - 1; i++) { const s = segKm(pos, c[i], c[i + 1]); if (s.d < bd) { bd = s.d; best = i; bt = s.t; } }
+    let rest = bd + dKm(c[best], c[best + 1]) * (1 - bt);
+    for (let i = best + 1; i < c.length - 1; i++) rest += dKm(c[i], c[i + 1]);
+    const ratio = route.distance > 0 ? Math.min(1.2, rest / route.distance) : 1;
+    return { km: rest, min: Math.max(1, Math.round(route.duration * ratio)), off: bd, idx: best };
+  }
+  // smooth marker movement between two GPS fixes
+  function glide(marker, to, ms = TRACK_MS - 400) {
+    const from = marker.getLatLng();
+    const start = performance.now();
+    if (marker._glide) cancelAnimationFrame(marker._glide);
+    const step = (now) => {
+      const k = Math.min(1, (now - start) / ms);
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      marker.setLatLng([from.lat + (to[0] - from.lat) * e, from.lng + (to[1] - from.lng) * e]);
+      if (k < 1) { marker._glide = requestAnimationFrame(step); S.rafs.push(marker._glide); }
+    };
+    marker._glide = requestAnimationFrame(step);
+    S.rafs.push(marker._glide);
+  }
+  function rotateCar(marker, deg) {
+    const el = marker.getElement && marker.getElement();
+    const b = el && el.querySelector(".car-body");
+    if (b && deg != null && !isNaN(deg)) b.style.transform = `rotate(${deg}deg)`;
+  }
+  function drawRoute(map, coords, layers) {
+    (layers || []).forEach((l) => map.removeLayer(l));
+    const casing = L.polyline(coords, { color: "#0B1526", weight: 9, opacity: 0.18, lineCap: "round", lineJoin: "round" }).addTo(map);
+    const line = L.polyline(coords, { color: "#0EA371", weight: 5, opacity: 0.95, lineCap: "round", lineJoin: "round" }).addTo(map);
+    return [casing, line];
   }
 
   // ---------------- data ----------------
@@ -284,56 +488,204 @@
     S.jobTypes = j || [];
     if (s) S.settings = s;
   }
+  async function loadSuppliers() {
+    if (S.suppliers) return S.suppliers;
+    const [{ data }, { data: br }] = await Promise.all([
+      sb.from("suppliers").select("*").eq("active", true).order("sort"),
+      sb.from("supplier_branches").select("*").eq("active", true),
+    ]);
+    S.suppliers = data || [];
+    S.branches = br || [];
+    return S.suppliers;
+  }
   const jobType = (id) => (S.jobTypes || []).find((j) => j.id === id);
-  const jobName = (r) => (jobType(r.job_type_id) || {}).name_ar || "";
+  const jtName = (j) => (j ? (LANG === "en" && j.name_en ? j.name_en : j.name_ar) : "");
+  const jobName = (r) => jtName(jobType(r.job_type_id)) || svcName(r.service);
+  const checklist = (j) => (j ? (LANG === "en" && (j.checklist_en || []).length ? j.checklist_en : j.checklist_ar) || [] : []);
+  const unitOf = (j) => (j && j.unit) || "job";
+  const qtyText = (r) => {
+    const u = unitOf(jobType(r.job_type_id));
+    return u === "job" ? "" : `${num(Number(r.quantity))} ${t("u_" + u)}`;
+  };
   const appPrice = (market) => Math.round(market * (1 - S.settings.discount_pct / 100));
   const floorPrice = (ap) => Math.ceil(ap * S.settings.min_offer_pct / 100);
+  const searchDeadline = (r) => new Date(r.search_started_at || r.created_at).getTime() + SEARCH_SEC * 1000;
+  const offerDeadline = (o) => new Date(o.updated_at).getTime() + OFFER_SEC * 1000;
+  const guaranteeEnd = (r) => r.done_at ? new Date(new Date(r.done_at).getTime() + GUARANTEE_DAYS * 864e5) : null;
   async function profilesMap(ids) {
     ids = [...new Set(ids.filter(Boolean))];
     if (!ids.length) return {};
-    const { data } = await sb.from("profiles").select("id,full_name,phone,rating_avg,rating_count,jobs_count,lat,lng,avatar_url").in("id", ids);
+    const { data } = await sb.from("profiles").select("id,role,status,full_name,phone,rating_avg,rating_count,jobs_count,lat,lng,avatar_url,years_exp,area,services,bio,created_at").in("id", ids);
     const map = {};
     (data || []).forEach((p) => (map[p.id] = p));
     return map;
   }
 
+  // ---------------- suppliers near the customer ----------------
+  // 1) verified branches sorted by distance from the job location
+  // 2) live shops around the location from OpenStreetMap
+  // 3) one tap to see every nearby shop of that trade on Google Maps
+  const SUP_RADIUS_KM = 12;
+  const SHOP_TAGS = {
+    plumbing: "bathroom_furnishing|hardware|doityourself|plumbing", electrical: "electrical|lighting|hardware",
+    ac: "hvac|appliance|electrical", carpentry: "hardware|doityourself|trade|wood|furniture_supplies",
+    aluminum: "hardware|doityourself|glaziery|windows", painting: "paint|hardware|doityourself",
+    plastering: "trade|doityourself|hardware|building_materials", tiling: "tiles|bathroom_furnishing|flooring|trade",
+    gypsum: "trade|doityourself|hardware|building_materials", insulation: "trade|doityourself|paint|hardware",
+    demolition: "trade|doityourself|hardware|building_materials",
+  };
+  const GMAPS_Q = {
+    plumbing: ["أدوات صحية", "plumbing supplies"], electrical: ["أدوات كهربائية", "electrical supplies"], ac: ["قطع غيار تكييف", "AC spare parts"],
+    carpentry: ["أخشاب وخردوات", "wood supplier"], aluminum: ["قطاعات ألوميتال", "aluminium profiles"], painting: ["محل دهانات", "paint store"],
+    plastering: ["مواد بناء", "building materials"], tiling: ["معرض سيراميك", "tiles store"], gypsum: ["خامات جبس بورد", "gypsum board supplier"],
+    insulation: ["مواد عزل", "waterproofing materials"], demolition: ["مواد بناء", "building materials"],
+  };
+  const osmCache = new Map();
+  async function nearbyShops(service, loc) {
+    const key = `${service}:${loc[0].toFixed(3)},${loc[1].toFixed(3)}`;
+    if (osmCache.has(key)) return osmCache.get(key);
+    const q = `[out:json][timeout:12];(nwr["shop"~"^(${SHOP_TAGS[service] || "hardware"})$"]["name"](around:4000,${loc[0]},${loc[1]}););out center 40;`;
+    const p = (async () => {
+      try {
+        const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 9000);
+        const r = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: "data=" + encodeURIComponent(q), signal: ctl.signal });
+        clearTimeout(tm);
+        const j = await r.json();
+        return (j.elements || []).map((e) => {
+          const tg = e.tags || {}, la = e.lat ?? (e.center && e.center.lat), lo = e.lon ?? (e.center && e.center.lon);
+          return { name: (LANG === "en" && tg["name:en"]) || tg["name:ar"] || tg.name, phone: tg.phone || tg["contact:phone"] || "", lat: la, lng: lo, km: dKm(loc, [la, lo]) };
+        }).filter((x) => x.name && x.lat != null).sort((a2, b2) => a2.km - b2.km).slice(0, 5);
+      } catch (e) { return []; }
+    })();
+    osmCache.set(key, p);
+    return p;
+  }
+  const dirUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+  const kmTag = (km) => `<span class="km-tag">${ic("pin", "xs")} ${t("away_km", { n: km < 1 ? t("dist_m", { n: num(Math.max(50, Math.round(km * 20) * 50)) }) : t("dist_km", { n: num(km.toFixed(1)) }) })}</span>`;
+  function suppliersBlock(service, compact, loc) {
+    const sups = (S.suppliers || []).filter((s) => (s.services || []).includes(service));
+    const nm = (s) => esc(LANG === "en" && s.name_en ? s.name_en : s.name_ar);
+    const note = (s) => esc(LANG === "en" && s.note_en ? s.note_en : s.note_ar);
+    const supById = Object.fromEntries(sups.map((s) => [s.id, s]));
+    let near = [];
+    if (loc) {
+      near = (S.branches || []).filter((b) => supById[b.supplier_id])
+        .map((b) => ({ ...b, km: dKm(loc, [b.lat, b.lng]) }))
+        .filter((b) => b.km <= SUP_RADIUS_KM).sort((x, y) => x.km - y.km);
+      // one (closest) branch per supplier, then the rest
+      const seen = new Set(), first = [], rest = [];
+      near.forEach((b) => { if (!seen.has(b.supplier_id)) { seen.add(b.supplier_id); first.push(b); } else if (b.km <= 6) rest.push(b); });
+      near = [...first, ...rest].slice(0, compact ? 3 : 5);
+    }
+    const hot = sups.filter((s) => s.phone && !near.find((b) => b.supplier_id === s.id));
+    const g = GMAPS_Q[service] || ["مواد بناء", "building materials"];
+    const gUrl = loc ? `https://www.google.com/maps/search/${encodeURIComponent(LANG === "en" ? g[1] : g[0])}/@${loc[0]},${loc[1]},15z` : "";
+    return `<div class="card suppliers sup-block" data-svc="${service}" ${loc ? `data-lat="${loc[0]}" data-lng="${loc[1]}"` : ""}>
+      <div class="row" style="margin-bottom:4px"><div class="li-ic sup-ic">${ic("store")}</div><div class="grow"><h3>${t("suppliers_near")}</h3><div class="muted small">${t("suppliers_near_sub")}</div></div></div>
+      ${near.map((b) => { const s = supById[b.supplier_id]; return `
+        <div class="sup">
+          <div class="grow"><div class="row between"><b>${nm(s)}</b>${kmTag(b.km)}</div>
+            <div class="muted small">${esc(LANG === "en" && b.name_en ? b.name_en : b.name_ar)} — ${esc(b.address)}</div>
+            <div class="muted xsmall">${note(s)}</div></div>
+          <div class="sup-actions">
+            ${b.phone || s.phone ? `<a class="chip-btn" href="tel:${esc(b.phone || s.phone)}">${ic("phone", "xs")} ${t("sup_call")}</a>` : ""}
+            ${s.whatsapp ? `<a class="chip-btn wa" target="_blank" rel="noopener" href="https://wa.me/${esc(s.whatsapp)}">${ic("wa", "xs")} ${t("sup_wa")}</a>` : ""}
+            <a class="chip-btn" target="_blank" rel="noopener" href="${dirUrl(b.lat, b.lng)}">${ic("nav", "xs")} ${t("sup_dir")}</a>
+          </div>
+        </div>`; }).join("")}
+      ${loc ? `<div class="osm-slot"><div class="muted xsmall osm-loading">${ic("radar", "xs")} ${t("sup_searching")}</div></div>` : ""}
+      ${loc ? `<a class="btn light small gmaps-btn" target="_blank" rel="noopener" href="${gUrl}">${ic("pin", "sm")} ${t("sup_gmaps", { q: LANG === "en" ? g[1] : g[0] })}</a>` : ""}
+      ${hot.length ? `<div class="hot-h muted xsmall">${t("sup_hotlines")}</div><div class="hot-list">${hot.slice(0, 4).map((s) => `<a class="hot" href="tel:${esc(s.phone)}"><b>${nm(s)}</b><span dir="ltr">${esc(s.phone)}</span></a>`).join("")}</div>` : ""}
+      <div class="muted xsmall" style="margin-top:10px">${ic("check", "xs")} ${t("sup_delivery_tip")}</div>
+    </div>`;
+  }
+  // fill the live "shops around you" part of every supplier block on screen
+  function hydrateSuppliers() {
+    $$(".sup-block[data-lat]").forEach(async (el) => {
+      const slot = $(".osm-slot", el);
+      if (!slot || slot.dataset.done) return;
+      slot.dataset.done = "1";
+      const loc = [Number(el.dataset.lat), Number(el.dataset.lng)];
+      const shops = await nearbyShops(el.dataset.svc, loc);
+      if (!document.body.contains(slot)) return;
+      slot.innerHTML = shops.length ? `<div class="hot-h muted xsmall">${t("sup_osm")}</div>` + shops.map((s) => `
+        <div class="sup osm">
+          <div class="grow"><div class="row between"><b>${esc(s.name)}</b>${kmTag(s.km)}</div>${s.phone ? `<div class="muted xsmall" dir="ltr" style="text-align:start">${esc(s.phone)}</div>` : ""}</div>
+          <div class="sup-actions">
+            ${s.phone ? `<a class="chip-btn" href="tel:${esc(s.phone)}">${ic("phone", "xs")} ${t("sup_call")}</a>` : ""}
+            <a class="chip-btn" target="_blank" rel="noopener" href="${dirUrl(s.lat, s.lng)}">${ic("nav", "xs")} ${t("sup_dir")}</a>
+          </div>
+        </div>`).join("") : "";
+    });
+  }
+  function checklistBlock(j, interactive) {
+    const items = checklist(j);
+    if (!items.length) return "";
+    return `<div class="checklist">${items.map((x, i) => interactive
+      ? `<label class="chk"><input type="checkbox" class="ck" data-i="${i}"/><span class="box">${ic("check")}</span><span>${esc(x)}</span></label>`
+      : `<div class="chk ro"><span class="box">${num(i + 1)}</span><span>${esc(x)}</span></div>`).join("")}</div>`;
+  }
+  const guaranteeChip = () => `<a href="#/help" class="g-chip">${ic("shieldok", "xs")} ${t("guarantee")}</a>`;
+  const trackStepper = (status) => {
+    const idx = JOB_FLOW.indexOf(status);
+    const n = JOB_FLOW.length - 1;
+    return `<div class="track"><div class="bar" style="width:calc(${(Math.max(0, idx) / n) * 100}% - ${idx === n ? 24 : 0}px)"></div>
+      ${t("flow").map((s, i) => `<div class="st ${i <= idx ? "on" : ""}"><div class="dot">${i <= idx ? ic("check") : ""}</div>${s}</div>`).join("")}
+    </div>`;
+  };
+
   // ---------------- layout ----------------
   function setNav() {
     const nav = $("#bottom-nav");
     const top = $("#top-right");
-    if (!S.profile || (S.profile.role === "technician" && S.profile.status !== "approved")) {
-      nav.classList.add("hidden"); top.innerHTML = ""; return;
+    if (!S.profile || (S.profile.role === "technician" && (S.profile.status !== "approved" || !S.profile.id_front_path))) {
+      nav.classList.add("hidden");
+      top.innerHTML = `<button class="lang-btn" id="lang">${ic("globe", "sm")} ${t("other")}</button>`;
+      $("#lang").onclick = () => setLang(t("otherCode"));
+      return;
     }
     const r = S.profile.role;
     let items = [];
-    if (r === "customer") items = [["#/", "home", "الرئيسية"], ["#/my", "list", "طلباتي"], ["#/profile", "user", "حسابي"]];
-    if (r === "technician") items = [["#/", "radar", "الطلبات"], ["#/myjobs", "tools", "شغلاناتي"], ["#/wallet", "wallet", "رصيدي"], ["#/profile", "user", "حسابي"]];
-    if (r === "admin") items = [["#/admin/techs", "workers", "الصنايعية"], ["#/admin/topups", "cash", "الشحن"], ["#/admin/requests", "list", "الطلبات"], ["#/admin/more", "more", "المزيد"]];
+    if (r === "customer") items = [["#/", "home", "nav_home"], ["#/my", "list", "nav_my"], ["#/profile", "user", "nav_profile"]];
+    if (r === "technician") items = [["#/", "radar", "nav_requests"], ["#/myjobs", "chart", "nav_earn"], ["#/wallet", "wallet", "nav_wallet"], ["#/profile", "user", "nav_profile"]];
+    if (r === "admin") items = [["#/admin/techs", "workers", "nav_techs"], ["#/admin/topups", "cash", "nav_topups"], ["#/admin/requests", "list", "nav_all"], ["#/admin/more", "more", "nav_more"]];
     const h = location.hash || "#/";
-    const isOn = (href) => href === "#/" ? (h === "#/" || h === "") : h.startsWith(href);
-    nav.innerHTML = items.map(([href, i, t]) => `<a href="${href}" class="${isOn(href) ? "on" : ""}">${ic(i)}${t}</a>`).join("");
+    const isOn = (href) => (href === "#/" ? h === "#/" || h === "" : h.startsWith(href));
+    nav.innerHTML = items.map(([href, i, k]) => `<a href="${href}" class="${isOn(href) ? "on" : ""}">${ic(i)}${t(k)}</a>`).join("");
     nav.classList.remove("hidden");
-    top.innerHTML = r === "technician" ? `<a href="#/wallet" class="top-pill">${ic("wallet", "sm")} ${money(S.profile.wallet_balance)}</a>` : "";
+    if (r === "technician") top.innerHTML = `<a href="#/wallet" class="top-pill">${ic("wallet", "sm")} ${money(S.profile.wallet_balance)}</a>`;
+    else if (r === "customer" && Number(S.profile.credit) > 0) top.innerHTML = `<a href="#/profile" class="top-pill credit">${ic("gift", "sm")} ${money(S.profile.credit)}</a>`;
+    else top.innerHTML = "";
   }
   function render(html, flush = false) {
     app().classList.toggle("flush", flush);
     app().innerHTML = html;
     window.scrollTo(0, 0);
+    if (html.includes("sup-block")) setTimeout(hydrateSuppliers, 0);
   }
+  const backBtn = (href) => `<a href="${href}" class="icon-btn" aria-label="${t("back")}">${ic("back", "rtl-flip")}</a>`;
+  const backLink = () => `<button class="icon-btn" onclick="history.length>1?history.back():(location.hash='#/')" aria-label="${t("back")}">${ic("back", "rtl-flip")}</button>`;
 
   // ---------------- router ----------------
   async function router() {
     cleanup();
-    const h = (location.hash || "#/").slice(1);
-    const parts = h.split("/").filter(Boolean);
+    const parts = (location.hash || "#/").slice(1).split("/").filter(Boolean);
     try {
-      if (!S.session) { setNav(); return viewAuth(); }
+      if (!S.session) {
+        S.profile = null; setNav();
+        if (!localStorage.getItem("onboarded")) return viewOnboarding();
+        return viewAuth();
+      }
       if (!S.profile) await loadProfile();
       setNav();
       const role = S.profile.role;
       if (parts[0] === "profile") return viewProfile();
+      if (parts[0] === "help") return viewHelp();
+      if (parts[0] === "tech" && parts[1]) return viewTechProfile(parts[1]);
+      if (parts[0] === "receipt" && parts[1]) return viewReceipt(parts[1]);
+      if (parts[0] === "chat" && parts[1]) return viewChat(parts[1]);
       if (role === "customer") {
-        if (parts[0] === "new" && parts[1]) return viewNewRequest(parts[1]);
+        if (parts[0] === "new" && parts[1]) return viewNewRequest(parts[1], parts[2] === "tech" ? parts[3] : null);
         if (parts[0] === "req" && parts[1]) return viewCustomerRequest(parts[1]);
         if (parts[0] === "my") return viewMyRequests();
         return viewCustomerHome();
@@ -343,38 +695,86 @@
         if (S.profile.status !== "approved") return viewTechPending();
         if (parts[0] === "myjobs") return viewTechJobs();
         if (parts[0] === "job" && parts[1]) return viewTechJob(parts[1]);
+        if (parts[0] === "nav" && parts[1]) return viewNavigation(parts[1]);
         if (parts[0] === "wallet") return viewWallet();
         return viewTechHome();
       }
       if (role === "admin") return viewAdmin(parts[1] || "techs");
     } catch (e) {
       console.error(e);
-      render(`<div class="card center">${ic("alert", "lg")}<h3 style="margin-top:8px">حصلت مشكلة</h3><div class="muted">${esc(errMsg(e))}</div><button class="btn light" onclick="location.reload()">جرب تاني</button></div>`);
+      render(`<div class="card center">${ic("alert", "lg")}<h3 style="margin-top:8px">${t("error_title")}</h3><div class="muted">${esc(errMsg(e))}</div><button class="btn light" onclick="location.reload()">${t("retry")}</button></div>`);
     }
+  }
+
+  // ======================= SPLASH & ONBOARDING =======================
+  function hideSplash() {
+    const sp = $("#splash");
+    if (!sp) return;
+    sp.classList.add("out");
+    setTimeout(() => sp.remove(), 600);
+  }
+  function viewOnboarding() {
+    const slides = [
+      ["ob1", "radar"], ["ob2", "cash"], ["ob3", "shieldok"],
+    ];
+    let i = 0;
+    const draw = () => {
+      const [k, icon] = slides[i];
+      render(`
+        <div class="ob">
+          <div class="ob-top"><span></span><button class="btn link ob-skip" id="skip">${t("ob_skip")}</button></div>
+          <div class="ob-art ob-art-${i}">
+            <div class="ob-orb"></div>
+            ${i === 0 ? `<div class="ob-card c1">${svcIcon("plumbing", "li-ic")}<div><b>${t("offers_n", { n: num(3) })}</b><div class="cd-mini"><span></span></div></div></div>
+                        <div class="ob-card c2">${ic("star", "sm")} ${num("4.9")}</div>` : ""}
+            ${i === 1 ? `<div class="ob-price"><span class="strike">${money(250)}</span><b>${money(225)}</b><span class="save small">${t("you_save", { n: money(25) })}</span></div>` : ""}
+            ${i === 2 ? `<div class="ob-route"><svg viewBox="0 0 200 120"><path d="M20 100 C 60 100, 70 30, 110 40 S 160 20, 180 20" fill="none" stroke="#0EA371" stroke-width="5" stroke-linecap="round" stroke-dasharray="6 9"/><circle cx="180" cy="20" r="9" fill="#0B1526"/><circle cx="20" cy="100" r="9" fill="#0EA371"/></svg><div class="ob-card c3">${ic("shieldok", "sm")} ${t("guarantee")}</div></div>` : ""}
+            <div class="ob-ic">${ic(icon)}</div>
+          </div>
+          <div class="ob-text"><h1>${t(k + "_t")}</h1><p>${t(k + "_s")}</p></div>
+          <div class="ob-dots">${slides.map((_, x) => `<span class="${x === i ? "on" : ""}"></span>`).join("")}</div>
+          <button class="btn dark" id="nx">${i === slides.length - 1 ? t("ob_start") : t("ob_next")}</button>
+          <button class="lang-inline" id="lng">${ic("globe", "sm")} ${t("other")}</button>
+        </div>`);
+      const done = () => { localStorage.setItem("onboarded", "1"); viewAuth(); };
+      $("#nx").onclick = () => { if (i < slides.length - 1) { i++; draw(); } else done(); };
+      $("#skip").onclick = done;
+      $("#lng").onclick = () => { LANG = t("otherCode"); localStorage.setItem("lang", LANG); applyLang(); draw(); };
+      // swipe
+      let x0 = null;
+      app().ontouchstart = (e) => { x0 = e.touches[0].clientX; };
+      app().ontouchend = (e) => {
+        if (x0 == null) return;
+        const dx = e.changedTouches[0].clientX - x0; x0 = null;
+        const fwd = LANG === "ar" ? dx > 50 : dx < -50, bwd = LANG === "ar" ? dx < -50 : dx > 50;
+        if (fwd && i < slides.length - 1) { i++; draw(); } else if (bwd && i > 0) { i--; draw(); }
+      };
+    };
+    draw();
   }
 
   // ======================= AUTH (phone-first, one time) =======================
   function viewAuth() {
-    let role = "customer";
+    app().ontouchstart = app().ontouchend = null;
+    let role = new URLSearchParams(location.search).get("pro") ? "technician" : "customer";
     let phone = "";
     const hero = (title, sub) => `<div class="auth-hero"><h1>${title}</h1><p>${sub}</p></div>`;
 
     const stepPhone = () => {
       render(`
-        ${hero(role === "customer" ? "صنايعي أمين<br/>بسعر أوفر من السوق" : "اشتغل معانا<br/>وجيبلك شغل كل يوم",
-          role === "customer" ? "اكتب مشكلتك واعرض سعرك، والصنايعية القريبين يبعتولك عروضهم." : "استقبل طلبات من زباين قريبين منك، وانت اللي تحدد سعرك.")}
+        ${hero(t(role === "customer" ? "hero_c" : "hero_t"), t(role === "customer" ? "hero_c_sub" : "hero_t_sub"))}
         <div class="card auth-card">
-          <h3>رقم موبايلك</h3>
-          <div class="muted small" style="margin-bottom:12px">هتسجل مرة واحدة بس، وبعد كده التطبيق هيفتح على طول.</div>
+          <h3>${t("your_phone")}</h3>
+          <div class="muted small" style="margin-bottom:12px">${t("once_only")}</div>
           <div class="phone-field"><span>+20</span><input id="ph" type="tel" inputmode="numeric" placeholder="10 1234 5678" value="${esc(phone)}" autocomplete="tel" /></div>
-          <button class="btn dark" id="go">متابعة</button>
+          <button class="btn dark" id="go">${t("continue")}</button>
         </div>
-        <button class="btn link" id="switch">${role === "customer" ? "إنت صنايعي؟ سجّل كفني" : "عايز تطلب صنايعي؟ ادخل كزبون"}</button>`);
-      $("#ph").focus();
+        <div class="trust-row">${ic("shieldok", "sm")} ${t("verified")} • ${t("guarantee")}</div>
+        <button class="btn link" id="switch">${t(role === "customer" ? "switch_to_t" : "switch_to_c")}</button>`);
       $("#switch").onclick = () => { role = role === "customer" ? "technician" : "customer"; stepPhone(); };
-      const go = (e) => run($("#go"), async () => {
+      const go = () => run($("#go"), async () => {
         phone = normPhone($("#ph").value);
-        if (!/^01\d{9}$/.test(phone)) throw new Error("اكتب رقم موبايل مصري صحيح");
+        if (!/^01\d{9}$/.test(phone)) throw new Error(t("e_phone"));
         const { data: exists, error } = await sb.rpc("phone_exists", { p_phone: phone });
         if (error) throw error;
         exists ? stepLogin() : stepRegister();
@@ -385,12 +785,12 @@
 
     const stepLogin = () => {
       render(`
-        ${hero("أهلاً بيك تاني 👋", `<span style="direction:ltr;display:inline-block">${esc(phone)}</span>`)}
+        ${hero(t("welcome_back"), `<span style="direction:ltr;display:inline-block">${esc(phone)}</span>`)}
         <div class="card auth-card">
-          <button class="back" id="back">${ic("back", "sm")} تغيير الرقم</button>
-          <label>كلمة السر</label>
+          <button class="back" id="back">${ic("back", "sm rtl-flip")} ${t("change_phone")}</button>
+          <label>${t("password")}</label>
           <input id="pw" type="password" autocomplete="current-password" />
-          <button class="btn dark" id="go">دخول</button>
+          <button class="btn dark" id="go">${t("login")}</button>
         </div>`);
       $("#pw").focus();
       $("#back").onclick = stepPhone;
@@ -403,109 +803,241 @@
     };
 
     const stepRegister = () => {
+      const ref = localStorage.getItem("ref") || "";
       render(`
-        ${hero("أول مرة معانا؟", "خطوة واحدة وتبدأ")}
+        ${hero(t("first_time"), t("one_step"))}
         <div class="card auth-card">
-          <button class="back" id="back">${ic("back", "sm")} تغيير الرقم</button>
-          <div class="muted small" style="direction:ltr;text-align:right">${esc(phone)}</div>
-          <label>اسمك</label><input id="nm" autocomplete="name" />
-          <label>اعمل كلمة سر (6 على الأقل)</label><input id="pw" type="password" autocomplete="new-password" />
-          <button class="btn dark" id="go">${role === "customer" ? "يلا نبدأ" : "التالي"}</button>
-          <div class="muted small center" style="margin-top:10px">بالتسجيل إنت موافق على شروط استخدام inwork</div>
+          <button class="back" id="back">${ic("back", "sm rtl-flip")} ${t("change_phone")}</button>
+          <div class="muted small" style="direction:ltr;text-align:start">${esc(phone)}</div>
+          <label>${t("your_name")}</label><input id="nm" autocomplete="name" />
+          <label>${t("make_pw")}</label><input id="pw" type="password" autocomplete="new-password" />
+          ${role === "customer" ? `<label>${t("ref_code_ph")}</label><input id="ref" value="${esc(ref)}" style="text-transform:uppercase;direction:ltr" maxlength="10"/>` : ""}
+          <button class="btn dark" id="go">${t(role === "customer" ? "lets_go" : "next")}</button>
+          <div class="muted small center" style="margin-top:10px">${t("terms_agree")} <a href="terms.html" target="_blank">${t("terms_link")}</a></div>
         </div>`);
       $("#nm").focus();
       $("#back").onclick = stepPhone;
       $("#go").onclick = () => run($("#go"), async () => {
         const full_name = $("#nm").value.trim();
         const password = $("#pw").value;
-        if (!full_name) throw new Error("اكتب اسمك");
-        if (password.length < 6) throw new Error("كلمة السر لازم 6 على الأقل");
-        const { data, error } = await sb.auth.signUp({
-          email: phoneToEmail(phone), password, options: { data: { role, full_name, phone } },
-        });
+        if (!full_name) throw new Error(t("e_name"));
+        if (password.length < 6) throw new Error(t("e_pw"));
+        const data0 = { role, full_name, phone };
+        if ($("#ref") && $("#ref").value.trim()) data0.ref = $("#ref").value.trim().toUpperCase();
+        const { data, error } = await sb.auth.signUp({ email: phoneToEmail(phone), password, options: { data: data0 } });
         if (error) throw error;
-        if (!data.session) throw new Error("محتاج تفعيل الحساب. كلم الدعم");
-        toast(`أهلاً ${full_name.split(" ")[0]} 👋`);
+        if (!data.session) throw new Error(t("e_activate"));
+        localStorage.removeItem("ref");
+        toast(t("hello", { n: full_name.split(" ")[0] }));
       });
     };
 
     stepPhone();
   }
 
+  // ======================= PUSH NOTIFICATIONS =======================
+  const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && !!CFG.VAPID_PUBLIC_KEY;
+  function b64ToU8(b64) {
+    const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+  }
+  async function enablePush(silent) {
+    if (!pushSupported()) { if (!silent) toast(t("notif_ios"), true); return false; }
+    if (Notification.permission === "denied") { if (!silent) toast(t("notif_denied"), true); return false; }
+    if (silent && Notification.permission !== "granted") return false;
+    const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (perm !== "granted") { if (!silent) toast(t("notif_denied"), true); return false; }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(CFG.VAPID_PUBLIC_KEY) });
+    const j = sub.toJSON();
+    await sb.from("push_subscriptions").upsert({ user_id: S.profile.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }, { onConflict: "endpoint" });
+    if (!silent) toast(t("notif_on"));
+    return true;
+  }
+  const pushOn = () => pushSupported() && Notification.permission === "granted";
+
   // ======================= PROFILE =======================
-  function viewProfile() {
+  async function viewProfile() {
     const p = S.profile;
-    const roleAr = { customer: "زبون", technician: "صنايعي", admin: "أدمن" }[p.role];
+    const isC = p.role === "customer", isT = p.role === "technician";
+    const reward = Number(S.settings.referral_reward || 0);
     render(`
-      <div class="card row">
-        <div class="avatar lg">${initial(p.full_name)}</div>
+      <div class="card profile-head">
+        <label class="avatar-edit" for="av">${avatar(p, "xl")}<span class="cam">${ic("camera")}</span></label>
+        <input id="av" type="file" accept="image/*" class="hidden"/>
         <div class="grow">
-          <h3>${esc(p.full_name)}</h3>
-          <div class="muted small" style="direction:ltr;text-align:right">${esc(p.phone)}</div>
-          <span class="badge">${roleAr}</span>
+          <h2 style="margin:0">${esc(p.full_name)} ${verifiedTag(p)}</h2>
+          <div class="muted small" style="direction:ltr;text-align:start">${esc(p.phone)}</div>
+          <span class="badge">${t("r_" + p.role)}</span>
         </div>
       </div>
-      ${p.role === "technician" ? `<div class="card row between"><div>${stars(p.rating_avg, p.rating_count)}</div><div class="muted">${num(p.jobs_count)} شغلانة</div></div>` : ""}
+      ${isT ? `<div class="kpis three">
+          <div class="card"><div class="num">${stars(p.rating_avg, p.rating_count)}</div><div class="muted small">${t("rating")}</div></div>
+          <div class="card"><div class="num">${num(p.jobs_count)}</div><div class="muted small">${t("jobs_done", { n: "" }).trim()}</div></div>
+          <div class="card"><div class="num">${num(p.years_exp || 0)}</div><div class="muted small">${t("years")}</div></div>
+        </div>
+        <a class="btn light" href="#/tech/${p.id}">${ic("user", "sm")} ${t("view_profile")}</a>` : ""}
+      ${isC ? `
+        <div class="card credit-card">
+          <div class="row between"><div><div class="muted small" style="color:#AEB7C6">${t("credit")}</div><div class="price" style="color:#fff;font-size:28px">${money(p.credit)}</div></div><div class="gift-ic">${ic("gift")}</div></div>
+          <div class="row" style="margin-top:12px"><input id="promo" class="grow" placeholder="${t("promo_ph")}" style="text-transform:uppercase;direction:ltr"/><button class="btn small light" id="apply" style="margin:0;width:auto">${t("apply")}</button></div>
+        </div>
+        <div class="card invite">
+          <div class="row"><div class="li-ic" style="background:#E8F7F0;color:#0B7A55">${ic("share")}</div><div class="grow"><h3>${t("invite")}</h3><div class="muted small">${t("invite_sub", { n: money(reward) })}</div></div></div>
+          <div class="code-box"><span class="muted small">${t("your_code")}</span><b dir="ltr">${esc(p.referral_code || "")}</b><button class="chip-btn" id="cpy">${ic("doc", "xs")} ${t("copy")}</button></div>
+          <button class="btn" id="shr">${ic("share", "sm")} ${t("share")}</button>
+        </div>
+        <h2>${t("my_addresses")}</h2><div id="addrs"><div class="loading"><div class="spinner"></div></div></div>` : ""}
       <div class="card">
-        <label style="margin-top:0">الاسم</label><input id="nm" value="${esc(p.full_name)}" />
-        ${p.role === "technician" ? `<label>المنطقة</label><input id="area" value="${esc(p.area)}" />` : ""}
-        <button class="btn light" id="save">حفظ</button>
+        <div class="row between notif-row">
+          <div class="row grow">${ic("bell")}<div><b>${t("notif_t")}</b><div class="muted small">${pushOn() ? t("notif_on") : t("notif_sub")}</div></div></div>
+          ${pushOn() ? `<span class="badge ok">${ic("check", "xs")}</span>` : `<button class="btn small" id="pushon" style="width:auto;margin:0">${t("notif_enable")}</button>`}
+        </div>
       </div>
-      <div class="card flat row">${ic("shield")}<div class="muted small">بياناتك محمية، ورقمك مبيظهرش غير للطرف التاني بعد الاتفاق.</div></div>
-      <button class="btn ghost" id="out">${ic("logout", "sm")} تسجيل خروج</button>`);
+      <div class="card">
+        <label style="margin-top:0">${t("language")}</label>
+        <div class="seg" id="lng"><button data-l="ar" class="${LANG === "ar" ? "on" : ""}">العربية</button><button data-l="en" class="${LANG === "en" ? "on" : ""}">English</button></div>
+        <label>${t("name")}</label><input id="nm" value="${esc(p.full_name)}" />
+        ${isT ? `<label>${t("area")}</label><input id="area" value="${esc(p.area)}" />
+          <label>${t("years")}</label><input id="yrs" type="number" inputmode="numeric" min="0" max="60" value="${p.years_exp ?? ""}" />
+          <label>${t("bio")}</label><textarea id="bio" placeholder="${t("bio_ph")}">${esc(p.bio || "")}</textarea>` : ""}
+        <button class="btn light" id="save">${t("save")}</button>
+      </div>
+      <div class="card menu">
+        <a href="#/help">${ic("help")}<span class="grow">${t("help")}</span>${ic("chev", "rtl-flip sm")}</a>
+        <a href="terms.html" target="_blank">${ic("doc")}<span class="grow">${t("terms_t")}</span>${ic("chev", "rtl-flip sm")}</a>
+        <a href="privacy.html" target="_blank">${ic("shield")}<span class="grow">${t("privacy_t")}</span>${ic("chev", "rtl-flip sm")}</a>
+        <a href="landing.html" target="_blank">${ic("globe")}<span class="grow">${t("landing")}</span>${ic("chev", "rtl-flip sm")}</a>
+      </div>
+      <div class="card flat row">${ic("shield")}<div class="muted small">${t("privacy")}</div></div>
+      <button class="btn ghost" id="out">${ic("logout", "sm")} ${t("logout")}</button>`);
+    $$("#lng button").forEach((b) => (b.onclick = () => setLang(b.dataset.l)));
+    $("#av").onchange = () => run(null, async () => {
+      const f = $("#av").files[0]; if (!f) return;
+      const url = publicUrl(await upload("photos", f, "avatar", 512));
+      const { error } = await sb.from("profiles").update({ avatar_url: url }).eq("id", p.id);
+      if (error) throw error;
+      S.profile.avatar_url = url; toast(t("saved")); viewProfile();
+    });
+    if ($("#pushon")) $("#pushon").onclick = (e) => run(e.currentTarget, async () => { if (await enablePush(false)) viewProfile(); });
     $("#save").onclick = (e) => run(e.currentTarget, async () => {
       const upd = { full_name: $("#nm").value.trim() };
       if ($("#area")) upd.area = $("#area").value.trim();
+      if ($("#yrs")) upd.years_exp = $("#yrs").value === "" ? null : Math.max(0, Math.min(60, Number($("#yrs").value)));
+      if ($("#bio")) upd.bio = $("#bio").value.trim().slice(0, 400);
       const { error } = await sb.from("profiles").update(upd).eq("id", p.id);
       if (error) throw error;
       Object.assign(S.profile, upd);
-      toast("اتحفظ ✅");
+      toast(t("saved"));
     });
     $("#out").onclick = async () => {
-      if (!(await confirmBox("تسجيل خروج؟", "هتحتاج تكتب رقمك وكلمة السر تاني.", "خروج", true))) return;
-      stopSharing(); await sb.auth.signOut();
+      if (!(await confirmBox(t("logout_q"), t("logout_sub"), t("logout_ok"), true))) return;
+      stopBroadcast(); stopSharing(); await sb.auth.signOut();
     };
+    if (!isC) return;
+    const inviteText = t("invite_msg", { c: p.referral_code, n: money(reward), u: `${APP_URL}?ref=${p.referral_code}` });
+    $("#cpy").onclick = async () => { try { await navigator.clipboard.writeText(p.referral_code); toast(t("copied")); } catch (e) { /* ignore */ } };
+    $("#shr").onclick = async () => {
+      if (navigator.share) { try { await navigator.share({ title: "inwork", text: inviteText }); } catch (e) { /* cancelled */ } }
+      else window.open(`https://wa.me/?text=${encodeURIComponent(inviteText)}`, "_blank");
+    };
+    $("#apply").onclick = (e) => run(e.currentTarget, async () => {
+      const code = $("#promo").value.trim();
+      if (!code) return;
+      const { data, error } = await sb.rpc("redeem_promo", { p_code: code });
+      if (error) throw error;
+      toast(t("promo_ok", { n: money(data) }));
+      await loadProfile(); setNav(); viewProfile();
+    });
+    const drawAddr = async () => {
+      const { data } = await sb.from("addresses").select("*").eq("user_id", p.id).order("created_at", { ascending: false });
+      $("#addrs").innerHTML = (data || []).length ? `<div class="card">${data.map((a) => `
+        <div class="addr-row"><div class="li-ic" style="background:#EEF1F6;color:#0B1526">${ic(/عمل|work|office|مكتب/i.test(a.label) ? "store" : "home")}</div>
+          <div class="grow"><b>${esc(a.label || t("address"))}</b><div class="muted small">${esc(a.address)}</div></div>
+          <button class="icon-btn del" data-id="${a.id}" aria-label="${t("delete")}">${ic("close", "sm")}</button></div>`).join("")}</div>`
+        : `<div class="card flat muted small">${t("no_addresses")}</div>`;
+      $$(".del").forEach((b) => (b.onclick = () => run(b, async () => {
+        const { error } = await sb.from("addresses").delete().eq("id", b.dataset.id);
+        if (error) throw error;
+        drawAddr();
+      })));
+    };
+    drawAddr();
+  }
+
+  // ======================= HELP =======================
+  function viewHelp() {
+    const faqs = [1, 2, 3, 4, 5];
+    render(`
+      <div class="row" style="margin-bottom:12px">${backLink()}<h1 class="grow" style="margin:0">${t("help_t")}</h1></div>
+      <div class="guarantee-hero">
+        <div class="g-badge">${ic("shieldok")}</div>
+        <h2>${t("guarantee")}</h2>
+        <p>${t("guarantee_sub")}</p>
+      </div>
+      <h2>${t("faq")}</h2>
+      <div class="card faq">${faqs.map((i) => `<details><summary>${t(`faq${i}_q`)}${ic("chev", "sm chev-d")}</summary><p>${t(`faq${i}_a`)}</p></details>`).join("")}</div>
+      <div class="card menu">
+        ${CFG.SUPPORT_WHATSAPP ? `<a target="_blank" rel="noopener" href="https://wa.me/${esc(CFG.SUPPORT_WHATSAPP)}">${ic("wa")}<span class="grow">${t("contact_support")}</span>${ic("chev", "rtl-flip sm")}</a>` : ""}
+        <a href="#" id="rep">${ic("flag")}<span class="grow">${t("report_issue")}</span>${ic("chev", "rtl-flip sm")}</a>
+        <a href="terms.html" target="_blank">${ic("doc")}<span class="grow">${t("terms_t")}</span>${ic("chev", "rtl-flip sm")}</a>
+        <a href="privacy.html" target="_blank">${ic("shield")}<span class="grow">${t("privacy_t")}</span>${ic("chev", "rtl-flip sm")}</a>
+      </div>`);
+    $("#rep").onclick = (e) => { e.preventDefault(); run(null, async () => {
+      const body = await askText(t("problem_q"), t("problem_ph"));
+      if (!body) return;
+      const { error } = await sb.from("reports").insert({ reporter_id: S.profile.id, body, kind: "support" });
+      if (error) throw error;
+      toast(t("problem_sent"));
+    }); };
   }
 
   // ======================= CUSTOMER =======================
   async function viewCustomerHome() {
     render(`
       <div id="hmap" class="map-full"></div>
-      <div class="sheet floating" id="hsheet">
+      <div class="sheet floating home-sheet">
         <div class="grab"></div>
-        <div class="row between">
-          <h3 style="font-size:19px">أهلاً ${esc(S.profile.full_name.split(" ")[0])}، محتاج إيه؟</h3>
-        </div>
-        <div class="tiles" style="margin-top:12px">
-          ${Object.keys(SERVICES).map((k) => `<a class="tile" href="#/new/${k}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></a>`).join("")}
-        </div>
+        <h3 style="font-size:19px">${t("need_what", { n: firstName(S.profile.full_name) })}</h3>
         <div id="active"></div>
-        <div class="save center" style="display:flex;justify-content:center;margin-top:12px">${ic("check", "sm")} أسعارنا أقل من متوسط السوق</div>
+        ${GROUPS.map(([g, list]) => `
+          <div class="grp-h">${t(g)}</div>
+          <div class="tiles c${Math.min(5, Math.max(4, list.length))}">
+            ${list.map((k) => `<a class="tile" href="#/new/${k}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></a>`).join("")}
+          </div>`).join("")}
+        <div class="home-trust">
+          <span>${ic("check", "xs")} ${t("below_market")}</span>
+          <span>${ic("shieldok", "xs")} ${t("guarantee")}</span>
+        </div>
       </div>`, true);
-    const center = S.lastLoc || CAIRO;
-    const map = makeMap($("#hmap"), center, S.lastLoc ? 15 : 12);
+    const map = makeMap($("#hmap"), S.lastLoc || CAIRO, S.lastLoc ? 15 : 12);
     let me = null;
     const showMe = (loc) => {
-      if (me) me.setLatLng(loc); else me = L.marker(loc, { icon: pinIcon("user", "#0E1726") }).addTo(map);
+      if (me) me.setLatLng(loc); else me = L.marker(loc, { icon: pinIcon("user", "#0B1526") }).addTo(map);
       map.setView(loc, 15);
     };
     if (S.lastLoc) showMe(S.lastLoc);
     getPosition().then(showMe).catch(() => {});
-
     const { data } = await sb.from("requests").select("*").eq("customer_id", S.profile.id)
-      .in("status", ["open", "assigned", "on_the_way", "arrived", "working"]).order("created_at", { ascending: false }).limit(3);
+      .in("status", ["open", "assigned", "on_the_way", "arrived", "working", "review"]).order("created_at", { ascending: false }).limit(3);
     if (data && data.length && $("#active")) {
-      $("#active").innerHTML = `<div class="divider"></div>` + data.map((r) => `
-        <a class="list-item" href="#/req/${r.id}" style="margin-bottom:10px">
+      $("#active").innerHTML = data.map((r) => `
+        <a class="active-card" href="#/req/${r.id}">
           ${svcIcon(r.service, "li-ic")}
-          <div class="grow"><b>${esc(jobName(r) || svcName(r.service))}</b><div>${badge(r.status)}</div></div>
-          ${ic("chev")}
+          <div class="grow"><b>${esc(jobName(r))}</b><div>${r.status === "open" ? `<span class="pulse-dot"></span> ` : ""}${LIVE.includes(r.status) ? `<span class="live-tag">${t("live")}</span> ` : ""}${badge(r.status)}</div></div>
+          ${ic("chev", "rtl-flip")}
         </a>`).join("");
+    }
+    if (pushSupported() && Notification.permission === "default" && !sessionStorage.getItem("pushAsked")) {
+      sessionStorage.setItem("pushAsked", "1");
+      setTimeout(() => { if ($("#active")) $("#active").insertAdjacentHTML("beforeend", `<button class="notif-nudge" id="nudge">${ic("bell", "sm")} ${t("notif_enable")} <span class="muted xsmall">${t("notif_sub")}</span></button>`); const n = $("#nudge"); if (n) n.onclick = () => run(n, async () => { await enablePush(false); n.remove(); }); }, 1500);
     }
   }
 
   async function viewMyRequests() {
-    render(`<h1>طلباتي</h1><div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
+    render(`<h1>${t("my_requests")}</h1><div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
     const draw = async () => {
       const { data, error } = await sb.from("requests").select("*").eq("customer_id", S.profile.id).order("created_at", { ascending: false }).limit(50);
       if (error) throw error;
@@ -513,287 +1045,586 @@
         <a class="card click list-item" href="#/req/${r.id}">
           ${svcIcon(r.service, "li-ic")}
           <div class="grow">
-            <div class="row between"><b>${esc(jobName(r) || svcName(r.service))}</b>${badge(r.status)}</div>
-            <div class="row between"><span class="muted small">${timeAgo(r.created_at)}</span><b>${money(r.final_price || r.offered_price)}</b></div>
+            <div class="row between"><b>${esc(jobName(r))}</b>${badge(r.status)}</div>
+            <div class="row between"><span class="muted small">${timeAgo(r.created_at)}${qtyText(r) ? " • " + qtyText(r) : ""}</span><b>${money(r.final_price || r.offered_price)}</b></div>
           </div>
-        </a>`).join("") : `<div class="empty">${ic("list")}<div>لسه معملتش طلبات</div><a class="btn" href="#/">اطلب صنايعي</a></div>`;
+        </a>`).join("") : `<div class="empty">${ic("list")}<div>${t("no_requests")}</div><a class="btn" href="#/">${t("order_tech")}</a></div>`;
     };
     await draw();
     listen("myreq", "requests", `customer_id=eq.${S.profile.id}`, () => draw().catch(console.error));
   }
 
-  function viewNewRequest(service) {
+  async function viewNewRequest(service, prefTech) {
     if (!SERVICES[service]) { location.hash = "#/"; return; }
-    let jt = null, price = 0, when = "now";
+    let jt = null, price = 0, when = "now", qty = 1, useCredit = Number(S.profile.credit) > 0;
     const files = [];
     const jobs = S.jobTypes.filter((j) => j.service === service && j.active);
+    const [addrRes, techMap] = await Promise.all([
+      sb.from("addresses").select("*").eq("user_id", S.profile.id).order("created_at", { ascending: false }),
+      prefTech ? profilesMap([prefTech]) : Promise.resolve({}),
+      loadSuppliers(),
+    ]);
+    const addrs = addrRes.data || [];
+    const pt = prefTech ? techMap[prefTech] : null;
     render(`
       <div class="map-top"><div id="nmap" style="height:100%"></div>
         <div class="center-pin"><svg viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.6" fill="#fff" stroke="none"/></svg></div>
-        <button class="locate-btn" id="me" aria-label="موقعي">${ic("locate")}</button>
+        <button class="locate-btn" id="me">${ic("locate")}</button>
       </div>
       <div class="sheet">
         <div class="grab"></div>
-        <div class="row" style="margin-bottom:6px">
-          <a href="#/" class="icon-btn" aria-label="رجوع">${ic("back")}</a>
-          ${svcIcon(service, "li-ic")}<h3 class="grow" style="font-size:19px">${svcName(service)}</h3>
+        <div class="row" style="margin-bottom:6px">${backBtn("#/")}${svcIcon(service, "li-ic")}<h3 class="grow" style="font-size:19px">${svcName(service)}</h3>${guaranteeChip()}</div>
+        ${pt ? `<div class="rebook-banner">${avatar(pt)}<div class="grow"><b>${esc(pt.full_name)}</b> ${verifiedTag(pt)}<div class="muted small">${t("rebook_with", { n: firstName(pt.full_name) })}</div></div></div>` : ""}
+        ${addrs.length ? `<div class="addr-chips">${addrs.map((a) => `<button class="chip addr" data-id="${a.id}">${ic("home", "xs")} ${esc(a.label || a.address.slice(0, 18))}</button>`).join("")}</div>` : ""}
+        <div class="muted small">${t("move_map")}</div>
+        <label>${t("job_type")}</label>
+        <div class="chips" id="jobs">${jobs.map((j) => `<button class="chip" data-j="${j.id}">${esc(jtName(j))}${j.unit !== "job" ? ` <span class="unit-tag">/${t("u_" + j.unit)}</span>` : ""}</button>`).join("")}</div>
+        <div id="qtyBox" style="display:none">
+          <label id="qtyLbl"></label>
+          <div class="stepper qty"><button id="qm">−</button><input id="qty" type="number" inputmode="decimal" min="1" value="1"/><button id="qp">+</button></div>
+          <div class="muted xsmall" id="qtyNote">${t("qty_note")}</div>
         </div>
-        <div class="muted small">حرّك الخريطة لحد ما الدبوس يبقى على مكانك بالظبط</div>
-
-        <label>نوع الشغلانة</label>
-        <div class="chips" id="jobs">${jobs.map((j) => `<button class="chip" data-j="${j.id}">${esc(j.name_ar)}</button>`).join("")}</div>
-
-        <div class="card" id="priceCard" style="margin-top:14px;display:none">
-          <div class="row between"><span class="muted">متوسط سعر السوق</span><span class="strike" id="mk"></span></div>
-          <div class="center" style="margin-top:8px"><div class="muted small">اعرض سعرك للمصنعية</div></div>
+        <div class="card price-card" id="priceCard" style="margin-top:14px;display:none">
+          <div class="row between"><span class="muted">${t("market_avg")}</span><span class="strike" id="mk"></span></div>
+          <div class="center" style="margin-top:8px"><div class="muted small">${t("offer_your_fare")}</div></div>
           <div class="stepper"><button id="minus">−</button><div class="val" id="pv"></div><button id="plus">+</button></div>
           <div class="center" style="margin-top:6px"><span class="save" id="sv"></span></div>
           <div class="muted small center" id="ph2" style="margin-top:4px"></div>
+          ${Number(S.profile.credit) > 0 ? `<label class="switch slim" style="margin-top:12px"><span class="toggle sm"><input type="checkbox" id="uc" checked/><i></i></span><span class="grow small">${ic("gift", "xs")} ${t("use_credit", { n: money(S.profile.credit) })}</span></label>` : ""}
         </div>
-
-        <label>اوصف المشكلة</label>
-        <textarea id="desc" placeholder="مثلاً: الحنفية في المطبخ بتنقط ومحتاجة تتغير"></textarea>
+        <div id="inspect"></div>
+        <label>${t("describe")}</label>
+        <textarea id="desc" placeholder="${t("describe_ph")}"></textarea>
         <div class="photos" id="prev"><label class="photo-add" for="phf" style="margin:0">${ic("camera")}</label></div>
         <input id="phf" type="file" accept="image/*" multiple class="hidden" />
-
-        <label>العنوان بالتفصيل</label>
-        <input id="addr" placeholder="الشارع، رقم العمارة، الدور، الشقة" />
-
-        <label>إمتى؟</label>
-        <div class="seg" id="when">${Object.entries(WHEN).map(([k, v]) => `<button data-w="${k}" class="${k === when ? "on" : ""}">${v}</button>`).join("")}</div>
-
-        <div class="muted small" style="margin-top:12px">قطع الغيار بتتحسب لوحدها بالفاتورة.</div>
-        <button class="btn" id="send">اطلب صنايعي</button>
+        <label>${t("address")}</label>
+        <input id="addr" placeholder="${t("address_ph")}" />
+        <label class="switch slim" style="margin-top:10px"><span class="toggle sm"><input type="checkbox" id="saveAddr"/><i></i></span><span class="grow small">${t("save_address")}</span></label>
+        <input id="addrLbl" placeholder="${t("addr_label_ph")}" style="display:none;margin-top:8px"/>
+        <label>${t("when")}</label>
+        <div class="seg" id="when">${WHENS.map((k) => `<button data-w="${k}" class="${k === when ? "on" : ""}">${t("when_" + k)}</button>`).join("")}</div>
+        <div class="muted small" style="margin-top:12px">${t("parts_note")}</div>
+        <div id="sups"></div>
+        <button class="btn" id="send">${t("find_tech")}</button>
       </div>`, true);
 
     const map = makeMap($("#nmap"), S.lastLoc || CAIRO, S.lastLoc ? 17 : 12);
-    const center = () => { const c = map.getCenter(); return [c.lat, c.lng]; };
     let located = !!S.lastLoc;
     const locate = (silent) => getPosition().then((l) => { located = true; map.setView(l, 17); }).catch((e) => { if (!silent) toast(errMsg(e), true); });
     $("#me").onclick = () => locate(false);
     if (!S.lastLoc) locate(true);
     map.on("movestart", () => { located = true; });
+    const drawSups = () => { const c = map.getCenter(); $("#sups").innerHTML = suppliersBlock(service, true, [c.lat, c.lng]); hydrateSuppliers(); };
+    drawSups();
+    let supT = null;
+    map.on("moveend", () => { clearTimeout(supT); supT = setTimeout(drawSups, 900); });
 
+    $$(".addr").forEach((b) => (b.onclick = () => {
+      const a = addrs.find((x) => x.id === b.dataset.id);
+      if (!a) return;
+      map.setView([a.lat, a.lng], 17); located = true;
+      $("#addr").value = a.address;
+      $$(".addr").forEach((x) => x.classList.toggle("on", x === b));
+    }));
+    $("#saveAddr").onchange = () => { $("#addrLbl").style.display = $("#saveAddr").checked ? "" : "none"; };
+    if ($("#uc")) $("#uc").onchange = () => { useCredit = $("#uc").checked; };
+
+    const market = () => Math.round(Number(jt.market_price) * (unitOf(jt) === "job" ? 1 : qty));
     const showPrice = () => {
       if (!jt) return;
-      const mk = Number(jt.market_price), ap = appPrice(mk), fl = floorPrice(ap);
+      const mk = market(), ap = appPrice(mk), fl = floorPrice(ap);
       price = Math.min(Math.max(price || ap, fl), mk);
       $("#priceCard").style.display = "";
       $("#mk").textContent = money(mk);
-      $("#pv").innerHTML = `${num(price)}<small>ج</small>`;
-      $("#sv").innerHTML = mk > price ? `${ic("check", "sm")} هتوفر ${money(mk - price)} عن السوق` : "";
-      $("#ph2").textContent = `السعر المقترح ${money(ap)} • من ${money(fl)} لـ ${money(mk)}`;
+      $("#pv").innerHTML = money(price);
+      $("#sv").innerHTML = mk > price ? `${ic("check", "sm")} ${t("you_save", { n: money(mk - price) })}` : "";
+      $("#ph2").textContent = unitOf(jt) === "job" ? t("suggested", { a: money(ap), f: money(fl), m: money(mk) })
+        : `${t("per_unit", { p: money(jt.market_price), u: t("u_" + jt.unit) })} • ${t("suggested", { a: money(ap), f: money(fl), m: money(mk) })}`;
       $("#minus").disabled = price <= fl; $("#plus").disabled = price >= mk;
     };
+    const stepAmt = () => (price >= 2000 ? 50 : 10);
     $$("#jobs .chip").forEach((b) => (b.onclick = () => {
       jt = jobType(Number(b.dataset.j)); price = 0;
       $$("#jobs .chip").forEach((x) => x.classList.toggle("on", x === b));
+      const u = unitOf(jt);
+      $("#qtyBox").style.display = u === "job" ? "none" : "";
+      if (u !== "job") { $("#qtyLbl").textContent = t("qty_" + u); qty = u === "m2" ? 20 : 1; $("#qty").value = qty; }
+      else qty = 1;
+      const items = checklist(jt);
+      $("#inspect").innerHTML = items.length ? `<details class="card inspect-prev"><summary><div class="row"><div class="li-ic" style="background:#EEE8FF;color:#5B3CC4">${ic("shieldok")}</div><div class="grow"><b>${t("inspect_preview")}</b><div class="muted small">${t("inspect_preview_sub")}</div></div>${ic("chev", "sm chev-d")}</div></summary>${checklistBlock(jt, false)}</details>` : "";
       showPrice();
     }));
-    $("#minus").onclick = () => { price -= 10; showPrice(); };
-    $("#plus").onclick = () => { price += 10; showPrice(); };
-    $$("#when button").forEach((b) => (b.onclick = () => {
-      when = b.dataset.w; $$("#when button").forEach((x) => x.classList.toggle("on", x === b));
-    }));
+    const setQty = (v) => { qty = Math.max(1, Math.min(10000, Math.round(v * 10) / 10 || 1)); $("#qty").value = qty; price = 0; showPrice(); };
+    $("#qm").onclick = () => setQty(qty - (unitOf(jt) === "m2" ? 5 : 1));
+    $("#qp").onclick = () => setQty(qty + (unitOf(jt) === "m2" ? 5 : 1));
+    $("#qty").onchange = () => setQty(Number($("#qty").value));
+    $("#minus").onclick = () => { price -= stepAmt(); showPrice(); };
+    $("#plus").onclick = () => { price += stepAmt(); showPrice(); };
+    $$("#when button").forEach((b) => (b.onclick = () => { when = b.dataset.w; $$("#when button").forEach((x) => x.classList.toggle("on", x === b)); }));
     $("#phf").onchange = () => {
       files.length = 0;
       Array.from($("#phf").files).slice(0, 3).forEach((f) => files.push(f));
-      $("#prev").innerHTML = files.map((f) => `<img src="${URL.createObjectURL(f)}" />`).join("") +
-        `<label class="photo-add" for="phf" style="margin:0">${ic("camera")}</label>`;
+      $("#prev").innerHTML = files.map((f) => `<img src="${URL.createObjectURL(f)}" />`).join("") + `<label class="photo-add" for="phf" style="margin:0">${ic("camera")}</label>`;
     };
-
     $("#send").onclick = (e) => run(e.currentTarget, async () => {
       const description = $("#desc").value.trim();
-      if (!jt) throw new Error("اختار نوع الشغلانة");
-      if (!description) throw new Error("اوصف المشكلة في كلمتين");
-      if (!located) throw new Error("حدد مكانك على الخريطة");
-      if (!$("#addr").value.trim()) throw new Error("اكتب العنوان بالتفصيل");
-      const loc = center();
+      if (!jt) throw new Error(t("e_job"));
+      if (!description) throw new Error(t("e_desc"));
+      if (!located) throw new Error(t("e_loc"));
+      const address = $("#addr").value.trim();
+      if (!address) throw new Error(t("e_addr"));
+      const c = map.getCenter();
       const btn = $("#send");
-      btn.textContent = "جاري الإرسال...";
-      const photos = [];
-      for (let i = 0; i < files.length; i++) photos.push(publicUrl(await upload("photos", files[i], "p" + i)));
-      const { data, error } = await sb.from("requests").insert({
-        customer_id: S.profile.id, service, job_type_id: jt.id, description, photos,
-        lat: loc[0], lng: loc[1], address: $("#addr").value.trim(),
-        when_text: when, offered_price: price,
-      }).select().single();
-      if (error) { btn.textContent = "اطلب صنايعي"; throw error; }
-      location.hash = "#/req/" + data.id;
+      btn.textContent = t("sending");
+      try {
+        const photos = [];
+        for (let i = 0; i < files.length; i++) photos.push(publicUrl(await upload("photos", files[i], "p" + i)));
+        const row = {
+          customer_id: S.profile.id, service, job_type_id: jt.id, description, photos, quantity: qty,
+          lat: c.lat, lng: c.lng, address, when_text: when, offered_price: price, use_credit: useCredit && Number(S.profile.credit) > 0,
+        };
+        if (prefTech) row.preferred_tech = prefTech;
+        const { data, error } = await sb.from("requests").insert(row).select().single();
+        if (error) throw error;
+        if ($("#saveAddr").checked) await sb.from("addresses").insert({ user_id: S.profile.id, label: $("#addrLbl").value.trim(), address, lat: c.lat, lng: c.lng });
+        location.hash = "#/req/" + data.id;
+      } catch (err) { btn.textContent = t("find_tech"); throw err; }
     });
+  }
+
+  // -------- live tracking panel (customer) --------
+  function mountTracking(r, tp) {
+    const home = [r.lat, r.lng];
+    const map = makeMap($("#tmap"), home, 14);
+    L.marker(home, { icon: pinIcon("home", "#0B1526") }).addTo(map);
+    let car = null, route = null, layers = [], lastRouteAt = 0, lastPos = null, alerted = { near: false, arrived: false };
+    const eta = $("#eta"), banner = $("#tbanner");
+    const setBanner = (kind) => {
+      if (!banner) return;
+      banner.className = "t-banner " + (kind || "");
+      banner.innerHTML = kind === "arrived" ? `${ic("pin", "sm")} ${t("tech_arrived")}` : kind === "near" ? `${ic("clock", "sm")} ${t("tech_near")}` : "";
+    };
+    if (r.status === "arrived") setBanner("arrived");
+    const update = async (pos, ts) => {
+      const first = !car;
+      if (!car) { car = L.marker(pos, { icon: carIcon(), zIndexOffset: 500 }).addTo(map); }
+      else { rotateCar(car, bearing(lastPos || pos, pos)); glide(car, pos); }
+      lastPos = pos;
+      const moved = route ? dKm(route.origin, pos) : Infinity;
+      const rem0 = route && remaining(route, pos);
+      if (!route || (rem0 && rem0.off > 0.12) || moved > 0.6 || Date.now() - lastRouteAt > 90000) {
+        lastRouteAt = Date.now();
+        route = await fetchRoute(pos, home);
+        layers = drawRoute(map, route.coords, layers);
+        if (first) map.fitBounds(L.latLngBounds([pos, home]), { padding: [50, 50] });
+      }
+      const rem = remaining(route, pos) || { km: dKm(pos, home), min: 1 };
+      const straight = dKm(pos, home);
+      if (eta) {
+        eta.innerHTML = r.status === "arrived" || straight < 0.08
+          ? `<span class="eta-big">${ic("pin", "sm")}</span><span>${t("tech_arrived")}</span>`
+          : `<span class="eta-big">${digits(rem.min)}<small>${t("minutes")}</small></span><span class="muted small">${fmtDist(rem.km)}${route.ok ? "" : " • " + t("route_approx")}</span><span class="live-tag">${t("live")}</span>`;
+      }
+      if (r.status !== "arrived") {
+        if (straight < 0.15 && !alerted.arrived) { alerted.arrived = true; setBanner("arrived"); beep(); }
+        else if ((rem.min <= 3 || straight < 0.8) && !alerted.near && !alerted.arrived) { alerted.near = true; setBanner("near"); beep(); }
+      }
+      if ($("#lastfix")) $("#lastfix").textContent = fmtTime(ts || Date.now());
+    };
+    if (tp.lat != null) update([tp.lat, tp.lng]);
+    else if (eta) eta.innerHTML = `<span class="muted small">${t("tracking_wait")}</span>`;
+    // fast path: 5-second broadcast from the technician's phone
+    const chs = [];
+    chs.push(sb.channel("track-" + r.id, { config: { broadcast: { self: false } } })
+      .on("broadcast", { event: "pos" }, ({ payload }) => { if (payload && payload.lat != null) update([payload.lat, payload.lng], payload.ts).catch(console.error); })
+      .subscribe());
+    // fallback: DB position (every ~20 s)
+    chs.push(sb.channel("techpos-" + Math.random().toString(36).slice(2))
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "profiles", filter: `id=eq.${tp.id}` }, (p) => {
+        const n = p.new; if (n && n.lat != null && (!lastPos || dKm(lastPos, [n.lat, n.lng]) > 0.03)) update([n.lat, n.lng]).catch(console.error);
+      }).subscribe());
+    chs.forEach((c) => S.channels.push(c));
+    $("#recenter") && ($("#recenter").onclick = () => { if (lastPos) map.fitBounds(L.latLngBounds([lastPos, home]), { padding: [50, 50] }); });
+    return () => { chs.forEach((c) => { sb.removeChannel(c); S.channels = S.channels.filter((x) => x !== c); }); if (car && car._glide) cancelAnimationFrame(car._glide); };
+  }
+
+  async function chatBadge(reqId) {
+    const seen = localStorage.getItem("chatSeen-" + reqId) || "1970-01-01";
+    const { count } = await sb.from("messages").select("id", { count: "exact", head: true }).eq("request_id", reqId).neq("sender_id", S.profile.id).gt("created_at", seen);
+    const el = $("#chatN");
+    if (el) { el.textContent = count ? num(count) : ""; el.classList.toggle("hidden", !count); }
   }
 
   async function viewCustomerRequest(id) {
     render(`<div class="loading"><div class="spinner"></div></div>`);
-    let lastOfferCount = -1;
-    let techMarker = null, map = null, techId = null;
+    await loadSuppliers();
+    let seen = null, busy = false, lastStatus = null, disposeTrack = null;
 
     const draw = async () => {
-      const { data: r, error } = await sb.from("requests").select("*").eq("id", id).single();
-      if (error) throw error;
-      S.maps.forEach((m) => m.remove()); S.maps = []; techMarker = null; map = null; techId = r.technician_id;
-
-      const head = `
-        <div class="row" style="margin-bottom:12px">
-          <a href="#/my" class="icon-btn">${ic("back")}</a>
-          ${svcIcon(r.service, "li-ic")}
-          <div class="grow"><h3>${esc(jobName(r) || svcName(r.service))}</h3><div class="muted small">${timeAgo(r.created_at)} • ${WHEN[r.when_text] || ""}</div></div>
-          ${badge(r.status)}
-        </div>`;
-
-      if (r.status === "open") {
-        const { data: offers } = await sb.from("offers").select("*").eq("request_id", id).eq("status", "pending").order("price");
-        const fresh = (offers || []).filter((o) => minutesAgo(o.updated_at) < OFFER_TTL_MIN);
-        if (lastOfferCount >= 0 && fresh.length > lastOfferCount) { beep(); toast("وصلك عرض جديد 🔔"); }
-        lastOfferCount = fresh.length;
-        const techs = await profilesMap(fresh.map((o) => o.technician_id));
-        const room = r.market_price ? Number(r.market_price) - Number(r.offered_price) : 100;
-        let body = head;
-        if (!fresh.length) {
-          body += `
-            <div class="card center">
-              <div class="radar"><span></span><span></span><span></span><div class="core">${ic((SERVICES[r.service] || {}).icon || "tools")}</div></div>
-              <h3>بندور على صنايعية قريبين</h3>
-              <div class="muted small">العروض هتظهر هنا أول ما توصل</div>
-              <div class="divider"></div>
-              <div class="row between"><span class="muted">سعرك</span><span class="price brand">${money(r.offered_price)}</span></div>
-              ${r.market_price ? `<div class="row between"><span class="muted small">سعر السوق</span><span class="strike small">${money(r.market_price)}</span></div>` : ""}
-              ${minutesAgo(r.created_at) > 3 && room > 0 ? `
-                <div class="muted small" style="margin-top:12px">زوّد سعرك شوية عشان تجيلك عروض أسرع</div>
-                <div class="row" style="justify-content:center;margin-top:8px">
-                  ${[10, 20, 50].filter((n) => n <= room).map((n) => `<button class="btn light small raise" data-n="${n}">+${num(n)}</button>`).join("")}
-                </div>` : ""}
-            </div>`;
-        } else {
-          body += `<div class="row between" style="margin-bottom:8px"><h2 style="margin:0">${num(fresh.length)} عرض</h2><span class="muted small">سعرك ${money(r.offered_price)}</span></div>`;
-          body += fresh.map((o) => {
-            const t = techs[o.technician_id] || {};
-            const left = Math.max(0, OFFER_TTL_MIN - minutesAgo(o.updated_at));
-            const save = r.market_price ? Number(r.market_price) - Number(o.price) : 0;
-            return `<div class="card offer">
-              <div class="row top">
-                <div class="avatar">${initial(t.full_name)}</div>
-                <div class="grow">
-                  <h3>${esc(t.full_name || "صنايعي")}</h3>
-                  <div class="small">${stars(t.rating_avg, t.rating_count)} • ${num(t.jobs_count || 0)} شغلانة</div>
-                  <div class="muted small">${ic("clock", "sm")} يوصل خلال ${num(o.eta_minutes)} دقيقة</div>
-                </div>
-                <div style="text-align:left"><div class="price">${money(o.price)}</div>${save > 0 ? `<div class="save small">وفرت ${money(save)}</div>` : ""}</div>
-              </div>
-              ${o.customer_counter ? `<div class="guide">عرضت عليه ${money(o.customer_counter)} — مستنيين رده</div>` : ""}
-              <div class="row" style="margin-top:12px">
-                <button class="btn ok small grow accept" data-id="${o.id}" data-p="${o.price}" data-n="${esc(t.full_name || "")}">قبول</button>
-                ${o.rounds < 2 ? `<button class="btn ghost small counter" data-id="${o.id}" data-p="${o.price}">سعر تاني</button>` : ""}
-              </div>
-              <div class="timer" style="width:${(left / OFFER_TTL_MIN) * 100}%"></div>
-            </div>`;
-          }).join("");
-        }
-        body += `<button class="btn link" id="cancel">إلغاء الطلب</button>`;
-        render(body);
-      } else if (r.status !== "cancelled") {
-        const t = (await profilesMap([r.technician_id]))[r.technician_id] || {};
-        const idx = JOB_FLOW.indexOf(r.status);
-        const live = ["assigned", "on_the_way", "arrived"].includes(r.status);
-        let body = head + `
-          ${live ? `<div id="tmap" class="map" style="margin-bottom:12px"></div>` : ""}
-          <div class="card">
-            <div class="row top">
-              <div class="avatar lg">${initial(t.full_name)}</div>
-              <div class="grow"><h3>${esc(t.full_name || "الصنايعي")}</h3><div class="small">${stars(t.rating_avg, t.rating_count)} • ${num(t.jobs_count || 0)} شغلانة</div></div>
-              <div style="text-align:left"><div class="price">${money(r.final_price)}</div>
-                ${r.market_price && Number(r.market_price) > Number(r.final_price) ? `<div class="save small">وفرت ${money(Number(r.market_price) - Number(r.final_price))}</div>` : ""}</div>
-            </div>
-            <div class="track"><div class="bar" style="width:calc(${(idx / 4) * 100}% - ${idx === 4 ? 24 : 0}px)"></div>
-              ${FLOW_AR.map((s, i) => `<div class="st ${i <= idx ? "on" : ""}"><div class="dot">${i <= idx ? ic("check") : ""}</div>${s}</div>`).join("")}
-            </div>
-            ${r.status !== "done" ? `<a class="btn dark" href="tel:${esc(t.phone)}">${ic("phone", "sm")} اتصل بالصنايعي</a>` : ""}
+      if (busy) return; busy = true;
+      try {
+        const { data: r, error } = await sb.from("requests").select("*").eq("id", id).single();
+        if (error) throw error;
+        // keep the live map alive while nothing structural changed
+        if (lastStatus === r.status && LIVE.includes(r.status) && $("#tmap")) return;
+        lastStatus = r.status;
+        if (disposeTrack) { disposeTrack(); disposeTrack = null; }
+        S.maps.forEach((m) => m.remove()); S.maps = [];
+        const jt = jobType(r.job_type_id);
+        const head = `
+          <div class="row" style="margin-bottom:12px">
+            ${backBtn("#/my")}${svcIcon(r.service, "li-ic")}
+            <div class="grow"><h3>${esc(jobName(r))}</h3><div class="muted small">${timeAgo(r.created_at)} • ${t("when_" + r.when_text)}${qtyText(r) ? " • " + qtyText(r) : ""}</div></div>
+            ${badge(r.status)}
           </div>`;
-        if (r.status === "done") {
-          const { data: rt } = await sb.from("ratings").select("*").eq("request_id", id).maybeSingle();
-          body += rt
-            ? `<div class="card center"><div class="stars" style="font-size:24px">${"★".repeat(rt.stars)}</div><div class="muted">${esc(rt.comment)}</div></div>`
-            : `<div class="card center"><h3>الشغل كان عامل إيه؟</h3>
-                <div class="big-stars" id="st">${[1, 2, 3, 4, 5].map((n) => `<button data-n="${n}">${ic("star")}</button>`).join("")}</div>
-                <textarea id="cm" placeholder="رأيك (اختياري)"></textarea>
-                <button class="btn" id="rate">إرسال التقييم</button></div>`;
-        }
-        body += `<div class="card flat row"><div class="grow small muted">📍 ${esc(r.address)}</div></div>
-          <button class="btn link" id="report">${ic("alert", "sm")} عندي مشكلة في الطلب ده</button>`;
-        render(body);
-        if (live && $("#tmap")) {
-          map = makeMap($("#tmap"), [r.lat, r.lng], 14);
-          L.marker([r.lat, r.lng], { icon: pinIcon("home", "#0E1726") }).addTo(map);
-          if (t.lat) {
-            techMarker = L.marker([t.lat, t.lng], { icon: pinIcon("tools", "#FF7A1A") }).addTo(map);
-            map.fitBounds([[r.lat, r.lng], [t.lat, t.lng]], { padding: [40, 40] });
+
+        if (r.status === "open") {
+          const { data: offers } = await sb.from("offers").select("*").eq("request_id", id).eq("status", "pending").order("price");
+          const live = (offers || []).filter((o) => offerDeadline(o) > Date.now());
+          const ids = new Set(live.map((o) => o.id));
+          if (seen && [...ids].some((x) => !seen.has(x))) { beep(); toast(t("new_offer")); }
+          seen = ids;
+          const techs = await profilesMap(live.map((o) => o.technician_id));
+          const deadline = searchDeadline(r);
+          const timeUp = deadline <= Date.now();
+          const room = r.market_price ? Number(r.market_price) - Number(r.offered_price) : 100;
+          let body = head;
+
+          if (live.length) {
+            body += `<div class="row between" style="margin:4px 0 10px">
+              <h2 style="margin:0">${t("offers_n", { n: num(live.length) })}</h2>
+              <span class="muted small">${t("your_fare")} <b>${money(r.offered_price)}</b></span></div>`;
+            body += live.map((o, i) => {
+              const tp = techs[o.technician_id] || {};
+              const save = r.market_price ? Number(r.market_price) - Number(o.price) : 0;
+              return `<div class="card offer sec ${i === 0 ? "best" : ""}" data-deadline="${offerDeadline(o)}" data-total="${OFFER_SEC * 1000}">
+                ${i === 0 && live.length > 1 ? `<div class="best-tag">${t("best")}</div>` : ""}
+                <div class="row top">
+                  <a href="#/tech/${tp.id}">${avatar(tp)}</a>
+                  <div class="grow">
+                    <h3><a href="#/tech/${tp.id}" class="plain">${esc(tp.full_name || t("technician"))}</a> ${verifiedTag(tp)}</h3>
+                    <div class="small">${stars(tp.rating_avg, tp.rating_count)} • ${num(tp.jobs_count || 0)} ${t("jobs")}${tp.years_exp ? ` • ${t("years_exp", { n: num(tp.years_exp) })}` : ""}</div>
+                    <div class="muted small">${ic("clock", "sm")} ${t("arrives_in", { n: num(o.eta_minutes) })}</div>
+                  </div>
+                  <div style="text-align:end"><div class="price-lg">${money(o.price)}</div>
+                    ${save > 0 ? `<div class="save small">${t("saved_n", { n: money(save) })}</div>` : ""}
+                    <div class="cd-pill">${ic("clock", "sm")} <span class="cd-time"></span></div></div>
+                </div>
+                <div class="actions">
+                  <button class="btn ghost decline" data-id="${o.id}">${t("decline")}</button>
+                  <button class="btn accept" data-id="${o.id}" data-p="${o.price}" data-n="${esc(tp.full_name || "")}">${t("accept")}</button>
+                </div>
+                <div class="cd-track"></div><div class="cd-bar"></div>
+              </div>`;
+            }).join("");
+            if (!timeUp) body += `<div class="card flat row" style="margin-top:4px">${ring(deadline, SEARCH_SEC * 1000, "", "sm")}<div class="grow"><b>${t("searching")}</b><div class="muted small">${t("time_left")}</div></div></div>`;
+          } else if (!timeUp) {
+            body += `
+              <div class="card center">
+                ${ring(deadline, SEARCH_SEC * 1000, t("time_left"))}
+                <h3><span class="pulse-dot"></span> ${t("searching")}</h3>
+                <div class="muted small">${t("searching_sub")}</div>
+                <div class="divider"></div>
+                <div class="row between"><span class="muted">${t("your_fare")}</span><span class="price brand">${money(r.offered_price)}</span></div>
+                ${r.market_price ? `<div class="row between"><span class="muted small">${t("market")}</span><span class="strike small">${money(r.market_price)}</span></div>` : ""}
+                ${room > 0 ? `<div class="muted small" style="margin-top:12px">${t("raise_hint")}</div>
+                  <div class="quick">${[10, 20, 50].filter((n) => n <= room).map((n) => `<button class="raise" data-n="${n}">+${num(n)}</button>`).join("")}</div>` : ""}
+              </div>`;
+          } else {
+            const opts = [0, 10, 20, 50].filter((n) => n <= Math.max(0, room)).slice(0, 3);
+            body += `
+              <div class="card center">
+                <div class="times-up-ic">${ic("clock", "lg")}</div>
+                <h3>${t("times_up")}</h3>
+                <div class="muted small">${t("times_up_sub")}</div>
+                ${opts.map((n, i) => `<button class="btn ${i === opts.length - 1 ? "" : "light"} again" data-n="${n}">${t("search_again", { n: money(Number(r.offered_price) + n) })}</button>`).join("")}
+              </div>`;
           }
+          body += suppliersBlock(r.service, true, [r.lat, r.lng]);
+          body += `<button class="btn link" id="cancel">${t("cancel_req")}</button>`;
+          render(body);
+        } else if (r.status !== "cancelled") {
+          const tp = (await profilesMap([r.technician_id]))[r.technician_id] || {};
+          const live = LIVE.includes(r.status);
+          const gEnd = guaranteeEnd(r);
+          const cash = Number(r.final_price) - Number(r.credit_used || 0);
+          let body = head;
+          if (live) body += `
+            <div class="track-wrap">
+              <div id="tmap" class="map track-map"></div>
+              <div id="tbanner" class="t-banner"></div>
+              <div class="eta-chip" id="eta"></div>
+              <button class="recenter" id="recenter">${ic("locate", "sm")}</button>
+            </div>`;
+          body += `
+            <div class="card">
+              <div class="row top">
+                <a href="#/tech/${tp.id}">${avatar(tp, "lg")}</a>
+                <div class="grow"><h3><a class="plain" href="#/tech/${tp.id}">${esc(tp.full_name || t("technician"))}</a> ${verifiedTag(tp)}</h3>
+                  <div class="small">${stars(tp.rating_avg, tp.rating_count)} • ${num(tp.jobs_count || 0)} ${t("jobs")}</div>
+                  ${guaranteeChip()}</div>
+                <div style="text-align:end"><div class="price-lg">${money(r.final_price)}</div>
+                  ${r.market_price && Number(r.market_price) > Number(r.final_price) ? `<div class="save small">${t("saved_n", { n: money(Number(r.market_price) - Number(r.final_price)) })}</div>` : ""}
+                  ${Number(r.credit_used) > 0 ? `<div class="muted xsmall">${t("pay_cash")}: <b>${money(cash)}</b></div>` : ""}</div>
+              </div>
+              ${trackStepper(r.status)}
+              ${CHAT_OPEN.includes(r.status) ? `<div class="row">
+                <a class="btn dark small grow" href="tel:${esc(tp.phone)}">${ic("phone", "sm")} ${t("call_tech")}</a>
+                <a class="btn light small grow chat-btn" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("chat")} <span class="dot-n hidden" id="chatN"></span></a>
+              </div>` : ""}
+            </div>`;
+          if (r.status === "review" || r.status === "working") {
+            const items = checklist(jt);
+            body += `<div class="card review-card ${r.status === "review" ? "hot" : ""}">
+              <div class="row"><div class="li-ic" style="background:#EEE8FF;color:#5B3CC4">${ic("shieldok")}</div><div class="grow"><h3>${t("inspect_title")}</h3><div class="muted small">${t("inspect_sub")}</div></div></div>
+              ${checklistBlock(jt, r.status === "review")}
+              ${r.status === "review" ? `<div class="review-cd" data-deadline="${new Date(r.review_at).getTime() + REVIEW_SEC * 1000}" data-total="${REVIEW_SEC * 1000}">
+                  <div class="cd-track"></div><div class="cd-bar"></div><span class="muted xsmall">${ic("clock", "xs")} <span class="cd-time"></span></span></div>
+                <button class="btn ok" id="confirm" ${items.length ? "disabled" : ""}>${ic("check", "sm")} ${t("confirm_receipt")}</button>
+                <button class="btn link" id="issue">${ic("flag", "sm")} ${t("has_issue")}</button>` : ""}
+            </div>`;
+          }
+          if (r.status === "done") {
+            const { data: rt } = await sb.from("ratings").select("*").eq("request_id", id).maybeSingle();
+            const valid = gEnd && gEnd > new Date();
+            body += `<div class="card g-card ${valid ? "" : "ended"}">
+              <div class="row"><div class="g-badge sm">${ic("shieldok")}</div><div class="grow"><b>${t("guarantee")}</b><div class="muted small">${valid ? t("guarantee_until", { d: fmtDate(gEnd) }) : t("guarantee_ended")}</div></div>
+              ${valid ? `<button class="btn small light" id="claim" style="width:auto;margin:0">${t("claim_guarantee")}</button>` : ""}</div>
+            </div>
+            <a class="btn" href="#/new/${r.service}/tech/${r.technician_id}">${ic("refresh", "sm")} ${t("rebook")}</a>
+            <a class="btn light" href="#/receipt/${r.id}" style="margin-bottom:12px">${ic("receipt", "sm")} ${t("view_receipt")}</a>`;
+            body += rt
+              ? `<div class="card center"><div class="stars" style="font-size:24px">${"★".repeat(rt.stars)}</div><div class="muted">${esc(rt.comment)}</div></div>`
+              : `<div class="card center"><h3>${t("how_was")}</h3>
+                  <div class="big-stars" id="st">${[1, 2, 3, 4, 5].map((n) => `<button data-n="${n}">${ic("star")}</button>`).join("")}</div>
+                  <textarea id="cm" placeholder="${t("rate_ph")}"></textarea>
+                  <button class="btn" id="rate">${t("send_rating")}</button></div>`;
+          }
+          if (r.status !== "done") body += suppliersBlock(r.service, true, [r.lat, r.lng]);
+          body += `<div class="card flat row">${ic("pin", "sm")}<div class="grow small muted">${esc(r.address)}</div></div>
+            <button class="btn link" id="report">${ic("alert", "sm")} ${t("problem")}</button>`;
+          render(body);
+          if (live) disposeTrack = mountTracking(r, tp);
+          if (CHAT_OPEN.includes(r.status)) chatBadge(r.id);
+        } else {
+          render(head + `<div class="card empty">${ic("close")}<div>${t("cancelled_msg")}</div><a class="btn" href="#/new/${r.service}">${t("order_again")}</a></div>`);
         }
-      } else {
-        render(head + `<div class="card empty">${ic("close")}<div>الطلب ده اتلغى</div><a class="btn" href="#/">اطلب تاني</a></div>`);
-      }
-      bind(r);
+        bind(r);
+      } finally { busy = false; }
     };
 
     const bind = (r) => {
       $$(".accept").forEach((b) => (b.onclick = () => run(b, async () => {
-        if (!(await confirmBox(`تقبل عرض ${b.dataset.n}؟`, `هتدفعله ${money(b.dataset.p)} للمصنعية بعد ما يخلص.`, "قبول العرض"))) return;
+        if (!(await confirmBox(t("accept_q", { n: b.dataset.n }), t("accept_sub", { p: money(b.dataset.p) }), t("accept_ok")))) return;
         const { error } = await sb.rpc("accept_offer", { p_offer: b.dataset.id });
         if (error) throw error;
-        toast("تمام! الصنايعي جايلك ✅");
+        toast(t("accepted_toast"));
+        await loadProfile(); setNav();
         await draw();
       })));
-      $$(".counter").forEach((b) => (b.onclick = () => run(b, async () => {
-        const v = await askNumber("اعرض سعر تاني", "الصنايعي هيوافق أو يرفض", Math.round(Number(b.dataset.p) * 0.95), "ابعت السعر");
-        if (!v) return;
-        const { error } = await sb.rpc("counter_offer", { p_offer: b.dataset.id, p_price: v });
+      $$(".decline").forEach((b) => (b.onclick = () => run(b, async () => {
+        b.closest(".offer").classList.add("out");
+        const { error } = await sb.rpc("decline_offer", { p_offer: b.dataset.id });
         if (error) throw error;
-        toast("اتبعت للصنايعي");
-        await draw();
+        setTimeout(() => draw().catch(console.error), 250);
       })));
+      const bump = async (n) => {
+        const { error } = await sb.from("requests").update({
+          offered_price: Number(r.offered_price) + n, search_started_at: new Date().toISOString(),
+        }).eq("id", r.id);
+        if (error) throw error;
+        if (n) toast(t("raised"));
+        await draw();
+      };
       $$(".raise").forEach((b) => (b.onclick = () => run(b, async () => {
         const { error } = await sb.from("requests").update({ offered_price: Number(r.offered_price) + Number(b.dataset.n) }).eq("id", r.id);
         if (error) throw error;
-        toast("سعرك اتزود ✅");
+        toast(t("raised"));
         await draw();
       })));
+      $$(".again").forEach((b) => (b.onclick = () => run(b, () => bump(Number(b.dataset.n)))));
       if ($("#cancel")) $("#cancel").onclick = (e) => run(e.currentTarget, async () => {
-        if (!(await confirmBox("إلغاء الطلب؟", "الصنايعية مش هيشوفوا طلبك تاني.", "إلغاء الطلب", true))) return;
+        if (!(await confirmBox(t("cancel_q"), t("cancel_sub"), t("cancel_req"), true))) return;
         const { error } = await sb.from("requests").update({ status: "cancelled" }).eq("id", r.id);
         if (error) throw error;
         await draw();
       });
+      // inspection checklist
+      const cks = $$(".ck");
+      const syncCk = () => { if ($("#confirm")) $("#confirm").disabled = cks.some((c) => !c.checked); };
+      cks.forEach((c) => (c.onchange = () => { c.closest(".chk").classList.toggle("on", c.checked); syncCk(); }));
+      if ($("#confirm")) $("#confirm").onclick = (e) => run(e.currentTarget, async () => {
+        if (cks.some((c) => !c.checked)) throw new Error(t("check_all"));
+        if (!(await confirmBox(t("confirm_q"), t("confirm_sub"), t("confirm_receipt")))) return;
+        const { error } = await sb.rpc("confirm_job", { p_request: r.id });
+        if (error) throw error;
+        toast(t("received_ok"));
+        await draw();
+      });
+      const report = async (kind, q) => {
+        const body = await askText(q, t("problem_ph"));
+        if (!body) return;
+        const { error } = await sb.from("reports").insert({ request_id: r.id, reporter_id: S.profile.id, body, kind });
+        if (error) throw error;
+        toast(kind === "warranty" ? t("claim_sent") : t("problem_sent"));
+      };
+      if ($("#issue")) $("#issue").onclick = (e) => run(e.currentTarget, () => report("inspection", t("problem_q")));
+      if ($("#claim")) $("#claim").onclick = (e) => run(e.currentTarget, () => report("warranty", t("claim_q")));
       let chosen = 0;
       $$("#st button").forEach((b) => (b.onclick = () => {
         chosen = Number(b.dataset.n);
         $$("#st button").forEach((x) => x.classList.toggle("on", Number(x.dataset.n) <= chosen));
       }));
       if ($("#rate")) $("#rate").onclick = (e) => run(e.currentTarget, async () => {
-        if (!chosen) throw new Error("اختار عدد النجوم");
+        if (!chosen) throw new Error(t("rate_stars"));
         const { error } = await sb.rpc("rate_job", { p_request: r.id, p_stars: chosen, p_comment: $("#cm").value });
         if (error) throw error;
-        toast("شكراً على تقييمك 🙏");
-        await draw();
+        toast(t("thanks_rating"));
+        lastStatus = null; await draw();
       });
-      if ($("#report")) $("#report").onclick = (e) => run(e.currentTarget, async () => {
-        const body = await askText("إيه المشكلة؟", "اكتب اللي حصل وهنتواصل معاك");
-        if (!body) return;
-        const { error } = await sb.from("reports").insert({ request_id: r.id, reporter_id: S.profile.id, body });
-        if (error) throw error;
-        toast("وصلتنا الشكوى، هنتواصل معاك ✅");
-      });
+      if ($("#report")) $("#report").onclick = (e) => run(e.currentTarget, () => report("problem", t("problem_q")));
     };
 
     await draw();
+    startTicker(() => { lastStatus = null; draw().catch(console.error); });
     listen("offers", "offers", `request_id=eq.${id}`, () => draw().catch(console.error));
-    listen("req", "requests", `id=eq.${id}`, () => draw().catch(console.error));
-    listen("techpos", "profiles", null, (p) => {
-      const n = p.new;
-      if (!n || n.id !== techId || n.lat == null || !map) return;
-      if (techMarker) techMarker.setLatLng([n.lat, n.lng]);
-      else techMarker = L.marker([n.lat, n.lng], { icon: pinIcon("tools", "#FF7A1A") }).addTo(map);
-    });
+    listen("req", "requests", `id=eq.${id}`, () => { lastStatus = null; draw().catch(console.error); });
+    listen("msgs", "messages", `request_id=eq.${id}`, () => chatBadge(id), "INSERT");
     every(30000, () => draw().catch(console.error));
+  }
+
+  // ======================= TECHNICIAN PUBLIC PROFILE =======================
+  async function viewTechProfile(techId) {
+    render(`<div class="loading"><div class="spinner"></div></div>`);
+    const [pm, { data: rts }] = await Promise.all([
+      profilesMap([techId]),
+      sb.from("ratings").select("stars,comment,created_at").eq("technician_id", techId).order("created_at", { ascending: false }).limit(30),
+    ]);
+    const tp = pm[techId];
+    if (!tp) { render(`<div class="empty">${ic("user")}<div>${t("error_title")}</div></div>`); return; }
+    const dist = [5, 4, 3, 2, 1].map((s) => [s, (rts || []).filter((r) => r.stars === s).length]);
+    const total = (rts || []).length || 1;
+    render(`
+      <div class="row" style="margin-bottom:8px">${backLink()}<span class="grow"></span></div>
+      <div class="tp-hero">
+        ${avatar(tp, "xxl")}
+        <h1>${esc(tp.full_name)}</h1>
+        <div>${verifiedTag(tp)} ${guaranteeChip()}</div>
+        ${tp.area ? `<div class="muted small">${ic("pin", "xs")} ${esc(tp.area)}</div>` : ""}
+      </div>
+      <div class="kpis three">
+        <div class="card"><div class="num">★ ${num(Number(tp.rating_avg || 0).toFixed(1))}</div><div class="muted small">${t("rating")}</div></div>
+        <div class="card"><div class="num">${num(tp.jobs_count || 0)}</div><div class="muted small">${t("jobs")}</div></div>
+        <div class="card"><div class="num">${num(tp.years_exp || 0)}</div><div class="muted small">${t("years")}</div></div>
+      </div>
+      ${tp.bio ? `<div class="card"><p style="margin:0">${esc(tp.bio)}</p></div>` : ""}
+      <div class="card"><div class="muted small" style="margin-bottom:8px">${t("services_lbl")}</div>
+        <div class="chips">${(tp.services || []).map((k) => `<span class="chip on">${ic(SERVICES[k] || "tools", "xs")} ${svcName(k)}</span>`).join("")}</div>
+        <div class="muted xsmall" style="margin-top:10px">${t("member_since", { d: fmtDate(tp.created_at) })}</div>
+      </div>
+      <h2>${t("reviews")}</h2>
+      ${(rts || []).length ? `<div class="card">
+          ${dist.map(([s, n]) => `<div class="dist"><span>${num(s)} ★</span><div class="dist-bar"><i style="width:${(n / total) * 100}%"></i></div><span class="muted small">${num(n)}</span></div>`).join("")}
+        </div>
+        ${rts.filter((r) => r.comment).map((r) => `<div class="card review"><div class="row between"><span class="stars">${"★".repeat(r.stars)}<span class="muted">${"★".repeat(5 - r.stars)}</span></span><span class="muted xsmall">${timeAgo(r.created_at)}</span></div><div>${esc(r.comment)}</div></div>`).join("")}`
+        : `<div class="card flat muted small">${t("no_reviews")}</div>`}
+      ${S.profile.role === "customer" && (tp.services || []).length ? `<div class="card book-card"><h3>${t("rebook")}</h3><div class="chips" style="margin-top:8px">${tp.services.map((k) => `<a class="btn small" href="#/new/${k}/tech/${tp.id}" style="width:auto;margin:0">${ic(SERVICES[k], "xs")} ${svcName(k)}</a>`).join("")}</div></div>` : ""}`);
+  }
+
+  // ======================= RECEIPT =======================
+  async function viewReceipt(id) {
+    render(`<div class="loading"><div class="spinner"></div></div>`);
+    const { data: r, error } = await sb.from("requests").select("*").eq("id", id).single();
+    if (error) throw error;
+    const pm = await profilesMap([r.customer_id, r.technician_id]);
+    const tp = pm[r.technician_id] || {}, cp = pm[r.customer_id] || (r.customer_id === S.profile.id ? S.profile : {});
+    const no = r.id.split("-")[0].toUpperCase();
+    const saved = Math.max(0, Number(r.market_price || 0) - Number(r.final_price || 0));
+    const cash = Number(r.final_price || 0) - Number(r.credit_used || 0);
+    const gEnd = guaranteeEnd(r);
+    const line = (k, v, cls = "") => `<div class="rc-line ${cls}"><span>${k}</span><b>${v}</b></div>`;
+    render(`
+      <div class="row no-print" style="margin-bottom:12px">${backBtn(S.profile.role === "customer" ? "#/req/" + id : "#/job/" + id)}<h1 class="grow" style="margin:0">${t("receipt_t")}</h1></div>
+      <div class="receipt" id="rc">
+        <div class="rc-head">
+          <div class="rc-brand"><span class="logo-mark"></span><span class="wordmark">inwork</span></div>
+          <div class="rc-ok">${ic("check")}</div>
+          <div class="rc-total">${money(r.final_price)}</div>
+          <div class="muted small">${esc(jobName(r))}${qtyText(r) ? " • " + qtyText(r) : ""}</div>
+        </div>
+        <div class="rc-cut"></div>
+        <div class="rc-body">
+          ${line(t("receipt_no"), `<span dir="ltr">#${no}</span>`)}
+          ${line(t("date"), fmtDate(r.done_at || r.created_at))}
+          ${line(t("technician"), `${esc(tp.full_name || "")} ${verifiedTag(tp)}`)}
+          ${line(t("the_customer"), esc(cp.full_name || ""))}
+          ${line(svcName(r.service), esc(jobName(r)))}
+          ${r.quantity && Number(r.quantity) !== 1 ? line(t("qty"), qtyText(r)) : ""}
+          <div class="rc-sep"></div>
+          ${r.market_price ? line(t("market_ref"), `<span class="strike">${money(r.market_price)}</span>`) : ""}
+          ${line(t("labour"), money(r.final_price))}
+          ${saved ? line(t("you_saved"), money(saved), "ok") : ""}
+          ${Number(r.credit_used) > 0 ? line(t("credit_used"), "− " + money(r.credit_used), "ok") : ""}
+          <div class="rc-sep"></div>
+          ${line(t("pay_cash"), money(cash), "big")}
+          ${gEnd ? `<div class="rc-g">${ic("shieldok", "sm")} ${t("guarantee_until", { d: fmtDate(gEnd) })}</div>` : ""}
+          <div class="muted xsmall" style="margin-top:10px">${t("receipt_note")}</div>
+        </div>
+      </div>
+      <div class="row no-print" style="gap:10px;margin-top:14px">
+        <button class="btn light grow" id="pr">${ic("doc", "sm")} ${t("print")}</button>
+        <button class="btn grow" id="sh">${ic("share", "sm")} ${t("share")}</button>
+      </div>`);
+    $("#pr").onclick = () => window.print();
+    $("#sh").onclick = async () => {
+      const txt = `inwork — ${t("receipt_t")} #${no}\n${jobName(r)}${qtyText(r) ? " (" + qtyText(r) + ")" : ""}\n${t("technician")}: ${tp.full_name || ""}\n${t("labour")}: ${money(r.final_price)}\n${saved ? t("you_saved") + ": " + money(saved) + "\n" : ""}${t("pay_cash")}: ${money(cash)}\n${gEnd ? t("guarantee_until", { d: fmtDate(gEnd) }) : ""}`;
+      if (navigator.share) { try { await navigator.share({ title: t("receipt_t"), text: txt }); } catch (e) { /* cancelled */ } }
+      else { try { await navigator.clipboard.writeText(txt); toast(t("copied")); } catch (e) { /* ignore */ } }
+    };
+  }
+
+  // ======================= CHAT =======================
+  async function viewChat(id) {
+    render(`<div class="loading"><div class="spinner"></div></div>`);
+    const { data: r, error } = await sb.from("requests").select("*").eq("id", id).single();
+    if (error) throw error;
+    const otherId = r.customer_id === S.profile.id ? r.technician_id : r.customer_id;
+    const other = (await profilesMap([otherId]))[otherId] || {};
+    const open = CHAT_OPEN.includes(r.status);
+    const backTo = S.profile.role === "customer" ? "#/req/" + id : "#/job/" + id;
+    render(`
+      <div class="chat">
+        <div class="chat-head">${backBtn(backTo)}${avatar(other)}<div class="grow"><b>${esc(other.full_name || "")}</b> ${verifiedTag(other)}<div class="muted xsmall">${esc(jobName(r))}</div></div>
+          ${other.phone && open ? `<a class="icon-btn" href="tel:${esc(other.phone)}">${ic("phone", "sm")}</a>` : ""}</div>
+        <div class="chat-body" id="cb"><div class="loading"><div class="spinner"></div></div></div>
+        ${open ? `<form class="chat-input" id="cf"><input id="ci" autocomplete="off" placeholder="${t("type_msg")}" maxlength="1000"/><button class="send-btn" type="submit">${ic("send", "rtl-flip")}</button></form>`
+          : `<div class="chat-closed muted small">${t("chat_closed")}</div>`}
+      </div>`, true);
+    const msgs = [];
+    const bubble = (m) => `<div class="msg ${m.sender_id === S.profile.id ? "me" : ""}"><div class="b">${esc(m.body)}</div><span class="tm">${fmtTime(m.created_at)}</span></div>`;
+    const paint = () => {
+      const cb = $("#cb"); if (!cb) return;
+      cb.innerHTML = msgs.length ? msgs.map(bubble).join("") : `<div class="chat-empty">${ic("chat", "lg")}<div class="muted small">${t("no_msgs")}</div></div>`;
+      cb.scrollTop = cb.scrollHeight;
+      localStorage.setItem("chatSeen-" + id, new Date().toISOString());
+    };
+    const { data } = await sb.from("messages").select("*").eq("request_id", id).order("created_at").limit(300);
+    (data || []).forEach((m) => msgs.push(m));
+    paint();
+    listen("chat", "messages", `request_id=eq.${id}`, (x) => {
+      if (x.new && !msgs.find((m) => m.id === x.new.id)) { msgs.push(x.new); paint(); if (x.new.sender_id !== S.profile.id) beep(); }
+    }, "INSERT");
+    if (open) $("#cf").onsubmit = (e) => {
+      e.preventDefault();
+      const body = $("#ci").value.trim();
+      if (!body) return;
+      $("#ci").value = "";
+      run(null, async () => {
+        const { data: m, error: e2 } = await sb.from("messages").insert({ request_id: id, sender_id: S.profile.id, body }).select().single();
+        if (e2) throw e2;
+        if (!msgs.find((x) => x.id === m.id)) { msgs.push(m); paint(); }
+      });
+    };
   }
 
   // ======================= TECHNICIAN =======================
@@ -801,29 +1632,31 @@
     const p = S.profile;
     const chosen = new Set(p.services || []);
     render(`
-      <h1>كمّل بياناتك كصنايعي</h1>
-      <div class="muted" style="margin-bottom:12px">مرة واحدة بس، عشان الزباين يثقوا فيك.</div>
+      <h1>${t("tech_onb")}</h1>
+      <div class="muted" style="margin-bottom:12px">${t("tech_onb_sub")}</div>
       <div class="card">
-        <label style="margin-top:0">شغلتك إيه؟</label>
-        <div class="tiles" id="svcs">${Object.keys(SERVICES).map((k) => `<div class="tile ${chosen.has(k) ? "on" : ""}" data-s="${k}" style="${chosen.has(k) ? "border-color:#0E1726" : ""}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></div>`).join("")}</div>
-        <label>المنطقة اللي بتشتغل فيها</label><input id="area" placeholder="مثلاً: مدينة نصر" value="${esc(p.area)}" />
-        <label>صورة البطاقة (وش)</label><input id="idf" type="file" accept="image/*" />
-        <label>صورة البطاقة (ضهر)</label><input id="idb" type="file" accept="image/*" />
-        <div class="card flat row" style="margin-top:12px">${ic("shield")}<div class="muted small">صور البطاقة بيشوفها فريق المراجعة بس.</div></div>
-        <button class="btn" id="go">إرسال للمراجعة</button>
+        <label style="margin-top:0">${t("your_trade")}</label>
+        ${GROUPS.map(([g, list]) => `<div class="grp-h">${t(g)}</div><div class="tiles" id="svcs-${g}">${list.map((k) => `<div class="tile pick ${chosen.has(k) ? "on" : ""}" data-s="${k}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></div>`).join("")}</div>`).join("")}
+        <label>${t("work_area")}</label><input id="area" placeholder="${t("area_ph")}" value="${esc(p.area)}" />
+        <label>${t("years")}</label><input id="yrs" type="number" inputmode="numeric" min="0" max="60" value="${p.years_exp ?? ""}" />
+        <label>${t("id_front")}</label><input id="idf" type="file" accept="image/*" />
+        <label>${t("id_back")}</label><input id="idb" type="file" accept="image/*" />
+        <div class="card flat row" style="margin-top:12px">${ic("shield")}<div class="muted small">${t("id_note")}</div></div>
+        <button class="btn" id="go">${t("submit_review")}</button>
       </div>`);
-    $$("#svcs .tile").forEach((b) => (b.onclick = () => {
+    $$(".tile.pick").forEach((b) => (b.onclick = () => {
       const k = b.dataset.s;
       chosen.has(k) ? chosen.delete(k) : chosen.add(k);
-      b.style.borderColor = chosen.has(k) ? "#0E1726" : "transparent";
+      b.classList.toggle("on", chosen.has(k));
     }));
     $("#go").onclick = (e) => run(e.currentTarget, async () => {
-      if (!chosen.size) throw new Error("اختار شغلتك");
-      if (!$("#area").value.trim()) throw new Error("اكتب منطقتك");
-      if (!$("#idf").files[0] || !$("#idb").files[0]) throw new Error("ارفع صورة البطاقة الوش والضهر");
+      if (!chosen.size) throw new Error(t("e_trade"));
+      if (!$("#area").value.trim()) throw new Error(t("e_area"));
+      if (!$("#idf").files[0] || !$("#idb").files[0]) throw new Error(t("e_ids"));
       const f = await upload("private", $("#idf").files[0], "id_front");
       const b = await upload("private", $("#idb").files[0], "id_back");
       const upd = { services: [...chosen], area: $("#area").value.trim(), id_front_path: f, id_back_path: b };
+      if ($("#yrs").value !== "") upd.years_exp = Math.max(0, Math.min(60, Number($("#yrs").value)));
       const { error } = await sb.from("profiles").update(upd).eq("id", p.id);
       if (error) throw error;
       Object.assign(S.profile, upd);
@@ -837,29 +1670,40 @@
     render(`
       <div class="card center" style="margin-top:20px">
         ${blocked ? ic("alert", "lg") : `<div class="radar"><span></span><span></span><span></span><div class="core">${ic("shield")}</div></div>`}
-        <h3>${blocked ? "حسابك موقوف" : "حسابك تحت المراجعة"}</h3>
-        <div class="muted">${blocked ? "تواصل معانا لو فيه سوء فهم." : "بنراجع بياناتك وصور البطاقة، وهنفعّل حسابك قريب. هتلاقي الصفحة دي اتغيرت لوحدها أول ما يتفعّل."}</div>
+        <h3>${t(blocked ? "blocked" : "in_review")}</h3>
+        <div class="muted">${t(blocked ? "blocked_sub" : "in_review_sub")}</div>
       </div>
-      <button class="btn ghost" id="out">${ic("logout", "sm")} تسجيل خروج</button>`);
+      <button class="btn ghost" id="out">${ic("logout", "sm")} ${t("logout")}</button>`);
     $("#out").onclick = async () => { await sb.auth.signOut(); };
     listen("me", "profiles", `id=eq.${p.id}`, (x) => {
-      if (x.new && x.new.status === "approved") { Object.assign(S.profile, x.new); toast("حسابك اتفعّل 🎉"); router(); }
+      if (x.new && x.new.status === "approved") { Object.assign(S.profile, x.new); toast(t("activated")); router(); }
     });
   }
 
+  // Technician home: requests arrive one at a time as a card with a countdown (inDrive style)
   async function viewTechHome() {
     const p = S.profile;
     const online = localStorage.getItem("online") === "1";
     if (online) startSharing();
+    const skipped = new Set(JSON.parse(sessionStorage.getItem("skipped") || "[]"));
+    const saveSkipped = () => sessionStorage.setItem("skipped", JSON.stringify([...skipped]));
+    let eta = 30, known = null, busy = false, lastMine = {};
+
+    // an active job always comes first
+    const { data: act } = await sb.from("requests").select("*").eq("technician_id", p.id).in("status", ["assigned", "on_the_way", "arrived", "working", "review"]).order("created_at", { ascending: false }).limit(1);
+    const activeJob = act && act[0];
+
     render(`
+      ${activeJob ? `<a class="active-job" href="#/job/${activeJob.id}">${svcIcon(activeJob.service, "li-ic")}<div class="grow"><b>${esc(jobName(activeJob))}</b><div>${LIVE.includes(activeJob.status) ? `<span class="live-tag">${t("live")}</span> ` : ""}${badge(activeJob.status)}</div></div>${ic("chev", "rtl-flip")}</a>` : ""}
       <div class="card">
         <label class="switch" style="margin:0">
           <span class="toggle"><input type="checkbox" id="on" ${online ? "checked" : ""}/><i></i></span>
-          <div class="grow"><b>${online ? "متاح للشغل" : "مش متاح"}</b><div class="muted small">${online ? `بتستقبل طلبات في دايرة ${num(RADIUS_KM)} كم` : "شغّل عشان تستقبل طلبات"}</div></div>
+          <div class="grow"><b>${t(online ? "online" : "offline")}</b><div class="muted small">${online ? t("online_sub", { n: num(RADIUS_KM) }) : t("offline_sub")}</div></div>
         </label>
       </div>
-      <h2>طلبات قريبة منك</h2>
-      <div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
+      ${online && pushSupported() && !pushOn() ? `<button class="notif-nudge" id="nudge">${ic("bell", "sm")} ${t("notif_enable")} <span class="muted xsmall">${t("notif_sub")}</span></button>` : ""}
+      <div id="stage"></div>`);
+    if ($("#nudge")) $("#nudge").onclick = (e) => run(e.currentTarget, async () => { if (await enablePush(false)) $("#nudge").remove(); });
     $("#on").onchange = async (e) => {
       const v = e.target.checked;
       localStorage.setItem("online", v ? "1" : "0");
@@ -868,191 +1712,413 @@
         catch (err) { toast(errMsg(err), true); }
         startSharing();
       } else {
-        stopSharing();
+        if (!S.track.ch) stopSharing();
         await sb.from("profiles").update({ online: false }).eq("id", p.id);
       }
       router();
     };
-
-    let known = null;
-    const draw = async () => {
-      const [{ data: reqs }, { data: mine }, { data: me }] = await Promise.all([
-        sb.from("requests").select("*").eq("status", "open").in("service", p.services.length ? p.services : ["none"]).order("created_at", { ascending: false }).limit(50),
-        sb.from("offers").select("*").eq("technician_id", p.id).eq("status", "pending"),
-        sb.from("profiles").select("wallet_balance,lat,lng").eq("id", p.id).single(),
-      ]);
-      if (me) { Object.assign(S.profile, me); setNav(); }
-      const myOffers = {};
-      (mine || []).forEach((o) => (myOffers[o.request_id] = o));
-      const list = (reqs || []).map((r) => ({ ...r, km: distanceKm(S.profile.lat, S.profile.lng, r.lat, r.lng) }))
-        .filter((r) => r.km == null || r.km <= RADIUS_KM)
-        .sort((a, b) => (a.km ?? 99) - (b.km ?? 99));
-      const ids = new Set(list.map((r) => r.id));
-      if (known && [...ids].some((x) => !known.has(x))) { beep(); toast("طلب جديد قريب منك 🔔"); }
-      known = ids;
-      const noLoc = S.profile.lat == null ? `<div class="guide" style="margin-bottom:12px">شغّل "متاح للشغل" عشان نحدد مكانك ونوريك الطلبات القريبة بس.</div>` : "";
-      $("#list").innerHTML = noLoc + (list.length ? list.map((r) => techRequestCard(r, myOffers[r.id])).join("")
-        : `<div class="empty">${ic("radar")}<div>مفيش طلبات قريبة دلوقتي</div><div class="small">هننبهك أول ما يجي طلب 🔔</div></div>`);
-      bindTechCards(list);
-    };
-    await draw();
-    listen("open", "requests", null, () => draw().catch(console.error));
-    listen("myoffers", "offers", `technician_id=eq.${p.id}`, (x) => {
-      if (x.new && x.new.status === "accepted") { beep(); toast("الزبون قبل عرضك! 🎉"); location.hash = "#/job/" + x.new.request_id; return; }
-      draw().catch(console.error);
-    });
-    every(30000, () => draw().catch(console.error));
-  }
-
-  function techRequestCard(r, o) {
-    const fee = (Number(r.offered_price) * S.settings.commission_pct) / 100;
-    let offerBox;
-    if (o) {
-      const expired = minutesAgo(o.updated_at) >= OFFER_TTL_MIN;
-      offerBox = `<div class="guide">
-        <div class="row between"><span>عرضك: <b>${money(o.price)}</b></span>${expired ? `<span class="badge red">انتهى</span>` : `<span class="badge amber">مستني رد الزبون</span>`}</div>
-        ${o.customer_counter ? `<div style="margin-top:8px">💬 الزبون عرض <b>${money(o.customer_counter)}</b></div>
-          <button class="btn ok small acc-counter" data-id="${o.id}" style="margin-top:8px">موافق على ${money(o.customer_counter)}</button>` : ""}
-        <button class="btn link withdraw" data-id="${o.id}" style="padding:6px 0 0">سحب العرض</button>
-      </div>`;
-    } else {
-      offerBox = `
-        <div class="row" style="margin-top:12px">
-          <button class="btn ok small grow take" data-id="${r.id}" data-p="${r.offered_price}">قبول بـ ${money(r.offered_price)}</button>
-          <button class="btn ghost small offer" data-id="${r.id}">سعر تاني</button>
-        </div>
-        <div class="row between" style="margin-top:8px">
-          <span class="muted small">هوصل خلال</span>
-          <select id="e-${r.id}" style="width:130px;padding:8px 10px">${[15, 30, 45, 60, 90].map((m) => `<option value="${m}">${num(m)} دقيقة</option>`).join("")}</select>
-        </div>
-        <div class="muted small" style="margin-top:6px">عمولة التطبيق لو اتقبلت: حوالي ${money(fee)}</div>`;
+    if (!online) {
+      $("#stage").innerHTML = `<div class="empty" style="padding-top:40px">${ic("radar")}<div><b>${t("go_online")}</b></div></div>`;
+      return;
     }
-    return `<div class="card">
-      <div class="row top">
-        ${svcIcon(r.service, "li-ic")}
-        <div class="grow"><b>${esc(jobName(r) || svcName(r.service))}</b>
-          <div class="muted small">${r.km != null ? `${ic("pin", "sm")} ${num(r.km.toFixed(1))} كم • ` : ""}${WHEN[r.when_text] || ""} • ${timeAgo(r.created_at)}</div></div>
-        <div class="price brand">${money(r.offered_price)}</div>
-      </div>
-      <div style="margin-top:8px">${esc(r.description)}</div>
-      ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
-      ${offerBox}
-    </div>`;
-  }
 
-  function bindTechCards(list) {
-    const p = S.profile;
-    const send = async (reqId, price, eta) => {
-      const fee = (price * S.settings.commission_pct) / 100;
-      if (Number(p.wallet_balance) < fee) throw new Error(`رصيدك مش كفاية للعمولة (${money(fee)}). اشحن رصيدك الأول.`);
-      const { error } = await sb.from("offers").insert({ request_id: reqId, technician_id: p.id, price, eta_minutes: eta });
-      if (error) throw error;
-      toast("عرضك اتبعت للزبون ✅");
+    const draw = async () => {
+      if (busy) return; busy = true;
+      try {
+        const since = new Date(Date.now() - SEARCH_SEC * 1000).toISOString();
+        const [{ data: reqs }, { data: mine }, { data: me }] = await Promise.all([
+          sb.from("requests").select("*").eq("status", "open").gte("search_started_at", since)
+            .in("service", p.services.length ? p.services : ["none"]).order("created_at", { ascending: true }).limit(50),
+          sb.from("offers").select("*").eq("technician_id", p.id).eq("status", "pending"),
+          sb.from("profiles").select("wallet_balance,lat,lng").eq("id", p.id).single(),
+        ]);
+        if (me) { Object.assign(S.profile, me); setNav(); }
+        const myLive = (mine || []).filter((o) => offerDeadline(o) > Date.now());
+        (mine || []).filter((o) => offerDeadline(o) <= Date.now() - 15000).forEach((o) => sb.from("offers").update({ status: "expired" }).eq("id", o.id));
+        Object.keys(lastMine).forEach((rid) => {
+          if (!myLive.find((o) => o.request_id === rid)) { toast(t(offerDeadline(lastMine[rid]) <= Date.now() ? "offer_expired" : "customer_declined")); skipped.add(rid); saveSkipped(); }
+        });
+        lastMine = {}; myLive.forEach((o) => (lastMine[o.request_id] = o));
+
+        const list = (reqs || []).map((r) => ({ ...r, km: distanceKm(S.profile.lat, S.profile.lng, r.lat, r.lng), mine: r.preferred_tech === p.id }))
+          // a "book again" request is reserved for its technician for the first 2 minutes
+          .filter((r) => r.mine || !r.preferred_tech || minutesAgo(r.search_started_at || r.created_at) > 2)
+          .filter((r) => (r.mine || r.km == null || r.km <= RADIUS_KM) && searchDeadline(r) > Date.now())
+          .sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0));
+        const ids = new Set(list.map((r) => r.id));
+        if (known && [...ids].some((x) => !known.has(x))) { beep(); toast(t("new_request")); }
+        known = ids;
+
+        const stage = $("#stage");
+        if (!stage) return;
+        const waiting = myLive.find((o) => ids.has(o.request_id));
+        if (waiting) {
+          const r = list.find((x) => x.id === waiting.request_id);
+          stage.innerHTML = `
+            <div class="incoming">
+              <div class="inc-head">${svcIcon(r.service, "li-ic")}<div class="grow"><b>${esc(jobName(r))}</b><div class="small" style="color:#AEB7C6">${r.km != null ? `${num(r.km.toFixed(1))} ${t("km")} • ` : ""}${t("when_" + r.when_text)}</div></div></div>
+              <div class="inc-body waiting-card">
+                ${ring(offerDeadline(waiting), OFFER_SEC * 1000, t("waiting_customer"), "sec")}
+                <div class="muted">${t("your_offer")}</div>
+                <div class="price-lg" style="font-size:34px">${money(waiting.price)}</div>
+                <button class="btn link withdraw" data-id="${waiting.id}">${t("withdraw")}</button>
+              </div>
+            </div>`;
+        } else {
+          const queue = list.filter((r) => !skipped.has(r.id) && !myLive.find((o) => o.request_id === r.id));
+          if (!queue.length) {
+            stage.innerHTML = `<div class="card center" style="padding:26px 16px">
+              <div class="radar"><span></span><span></span><span></span><div class="core">${ic("radar")}</div></div>
+              <h3>${t("waiting_requests")}</h3><div class="muted small">${t("waiting_requests_sub")}</div></div>
+              ${S.profile.lat == null ? `<div class="guide">${t("no_loc")}</div>` : ""}`;
+          } else {
+            const r = queue[0];
+            const max = r.market_price ? Number(r.market_price) : Number(r.offered_price) + 100;
+            const stepN = Number(r.offered_price) >= 2000 ? 50 : 10;
+            const quick = [1, 2, 3].map((n) => Number(r.offered_price) + n * stepN).filter((v) => v <= max);
+            const fee = (Number(r.offered_price) * S.settings.commission_pct) / 100;
+            stage.innerHTML = `
+              <div class="incoming ${r.mine ? "mine" : ""}">
+                ${r.mine ? `<div class="mine-tag">${ic("star", "xs")} ${t("rebook_tag")}</div>` : ""}
+                <div class="inc-head">
+                  ${ring(searchDeadline(r), SEARCH_SEC * 1000, "", "sm")}
+                  <div class="grow"><div class="small" style="color:#AEB7C6">${t("new_request")}</div><b style="font-size:18px">${esc(jobName(r))}</b>
+                    <div class="small" style="color:#AEB7C6">${r.km != null ? `${ic("pin", "sm")} ${num(r.km.toFixed(1))} ${t("km")} • ` : ""}${t("when_" + r.when_text)}${qtyText(r) ? " • " + qtyText(r) : ""}</div></div>
+                  ${svcIcon(r.service, "li-ic")}
+                </div>
+                <div class="inc-body">
+                  <div>${esc(r.description)}</div>
+                  ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
+                  <div class="mini-map" id="rmap"></div>
+                  <div class="fare"><div class="muted small">${t("customer_fare")}</div><div class="price-lg">${money(r.offered_price)}</div></div>
+                  <label style="margin-top:4px">${t("eta")}</label>
+                  <div class="seg" id="eta">${[15, 30, 45, 60].map((m) => `<button data-m="${m}" class="${m === eta ? "on" : ""}">${num(m)} ${t("minutes")}</button>`).join("")}</div>
+                  <button class="btn take" data-p="${r.offered_price}">${t("accept_for", { n: money(r.offered_price) })}</button>
+                  ${quick.length ? `<div class="muted small center" style="margin-top:12px">${t("or_offer")}</div>
+                    <div class="quick">${quick.map((v) => `<button class="q" data-p="${v}">${money(v)}</button>`).join("")}</div>` : ""}
+                  <div class="muted small center" style="margin-top:10px">${t("commission_note", { n: money(fee) })} • ${t("max_market", { n: money(max) })}</div>
+                  <button class="btn ghost skip">${ic("skip", "sm ltr-flip")} ${t("skip")}</button>
+                </div>
+              </div>
+              ${queue.length > 1 ? `<div class="queue-note">${t("more_requests", { n: num(queue.length - 1) })}</div>` : ""}`;
+            S.maps.forEach((m) => m.remove()); S.maps = [];
+            const mm = makeMap($("#rmap"), [r.lat, r.lng], 14, { dragging: false, scrollWheelZoom: false, touchZoom: false, doubleClickZoom: false });
+            L.marker([r.lat, r.lng], { icon: pinIcon("home", "#0B1526") }).addTo(mm);
+            if (S.profile.lat != null) {
+              const me2 = [S.profile.lat, S.profile.lng];
+              L.marker(me2, { icon: pinIcon("tools", "#0EA371") }).addTo(mm);
+              mm.fitBounds(L.latLngBounds([me2, [r.lat, r.lng]]), { padding: [30, 30], maxZoom: 15 });
+              fetchRoute(me2, [r.lat, r.lng]).then((rt) => { if (S.maps.includes(mm)) drawRoute(mm, rt.coords); });
+            }
+            $$("#eta button").forEach((b) => (b.onclick = () => { eta = Number(b.dataset.m); $$("#eta button").forEach((x) => x.classList.toggle("on", x === b)); }));
+            const send = (price) => run(null, async () => {
+              const fee2 = (price * S.settings.commission_pct) / 100;
+              if (Number(S.profile.wallet_balance) < fee2) throw new Error(t("e_balance", { n: money(fee2) }));
+              const { error } = await sb.from("offers").insert({ request_id: r.id, technician_id: p.id, price, eta_minutes: eta });
+              if (error) throw error;
+              toast(t("offer_sent"));
+              await reload();
+            });
+            $(".take").onclick = () => send(Number(r.offered_price));
+            $$(".q").forEach((b) => (b.onclick = () => send(Number(b.dataset.p))));
+            $(".skip").onclick = () => { skipped.add(r.id); saveSkipped(); reload(); };
+          }
+        }
+        $$(".withdraw").forEach((b) => (b.onclick = () => run(b, async () => {
+          const { error } = await sb.from("offers").delete().eq("id", b.dataset.id);
+          if (error) throw error;
+          delete lastMine[(myLive.find((o) => o.id === b.dataset.id) || {}).request_id];
+          await reload();
+        })));
+      } finally { busy = false; }
     };
-    $$(".take").forEach((b) => (b.onclick = () => run(b, () => send(b.dataset.id, Number(b.dataset.p), Number($("#e-" + b.dataset.id).value)))));
-    $$(".offer").forEach((b) => (b.onclick = () => run(b, async () => {
-      const req = list.find((x) => x.id === b.dataset.id);
-      const max = req && req.market_price ? Number(req.market_price) : null;
-      const v = await askNumber("اعرض سعرك", max ? `أقصى سعر مسموح ${money(max)} (سعر السوق)` : "", Number(req ? req.offered_price : 0), "ابعت العرض");
-      if (!v) return;
-      if (max && v > max) throw new Error(`أعلى سعر مسموح ${money(max)} (سعر السوق)`);
-      await send(b.dataset.id, v, Number($("#e-" + b.dataset.id).value));
-    })));
-    $$(".acc-counter").forEach((b) => (b.onclick = () => run(b, async () => {
-      const { error } = await sb.rpc("accept_counter", { p_offer: b.dataset.id });
-      if (error) throw error;
-      toast("وافقت على سعر الزبون، مستنيين يأكد");
-    })));
-    $$(".withdraw").forEach((b) => (b.onclick = () => run(b, async () => {
-      const { error } = await sb.from("offers").delete().eq("id", b.dataset.id);
-      if (error) throw error;
-      toast("اتسحب العرض");
-    })));
+    const reload = () => draw().catch(console.error);
+    await draw();
+    startTicker(reload);
+    listen("open", "requests", null, reload);
+    listen("myoffers", "offers", `technician_id=eq.${p.id}`, (x) => {
+      if (x.new && x.new.status === "accepted") { beep(); toast(t("customer_accepted")); location.hash = "#/job/" + x.new.request_id; return; }
+      reload();
+    });
+    every(15000, reload);
   }
 
+  // ---------- earnings dashboard + job history ----------
   async function viewTechJobs() {
-    render(`<h1>شغلاناتي</h1><div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
-    const { data, error } = await sb.from("requests").select("*").eq("technician_id", S.profile.id).order("created_at", { ascending: false }).limit(50);
+    render(`<h1>${t("earnings")}</h1><div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
+    const { data, error } = await sb.from("requests").select("*").eq("technician_id", S.profile.id).order("created_at", { ascending: false }).limit(300);
     if (error) throw error;
-    const done = (data || []).filter((r) => r.status === "done");
-    const earned = done.reduce((s, r) => s + Number(r.final_price || 0) - Number(r.commission || 0), 0);
-    $("#list").innerHTML = `<div class="hero"><div class="muted" style="color:#C3C9D4">صافي أرباحك</div><div class="price" style="color:#fff;font-size:30px">${money(earned)}</div><div class="small" style="color:#C3C9D4">${num(done.length)} شغلانة خلصت</div></div>` +
-      ((data || []).length ? data.map((r) => `
+    const all = data || [];
+    const done = all.filter((r) => r.status === "done");
+    const net = (r) => Number(r.final_price || 0) - Number(r.commission || 0);
+    const at = (r) => new Date(r.done_at || r.created_at);
+    const sod = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+    const today = sod(new Date());
+    const weekStart = new Date(today.getTime() - 6 * 864e5);
+    const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+    const sum = (arr, f) => arr.reduce((s, r) => s + f(r), 0);
+    const wk = done.filter((r) => at(r) >= weekStart), mo = done.filter((r) => at(r) >= monthStart);
+    const days = [...Array(7)].map((_, i) => {
+      const d = new Date(weekStart.getTime() + i * 864e5);
+      const v = sum(done.filter((r) => sod(at(r)).getTime() === d.getTime()), net);
+      return { d, v };
+    });
+    const max = Math.max(1, ...days.map((x) => x.v));
+    const started = all.filter((r) => r.status !== "cancelled").length;
+    const dayLbl = (d) => d.toLocaleDateString(LANG === "ar" ? "ar-EG" : "en-GB", { weekday: "short" });
+    $("#list").innerHTML = `
+      <div class="earn-hero">
+        <div class="row between"><div><div class="small" style="color:#AEB7C6">${t("this_week")}</div><div class="price" style="color:#fff;font-size:32px">${money(sum(wk, net))}</div></div>
+          <div style="text-align:end"><div class="small" style="color:#AEB7C6">${t("this_month")}</div><div class="price" style="color:#7FE0B8;font-size:20px">${money(sum(mo, net))}</div></div></div>
+        <div class="bars">${days.map((x, i) => `<div class="bar-col ${i === 6 ? "today" : ""}"><span class="bv">${x.v ? num(Math.round(x.v)) : ""}</span><div class="bar-fill" style="height:${Math.max(4, (x.v / max) * 100)}%"></div><span class="bl">${dayLbl(x.d)}</span></div>`).join("")}</div>
+        <div class="small" style="color:#AEB7C6;margin-top:4px">${t("last7")} • ${t("net_earn")}</div>
+      </div>
+      <div class="kpis">
+        <div class="card"><div class="num">${money(sum(done, net))}</div><div class="muted small">${t("all_time")} • ${t("net_earn")}</div></div>
+        <div class="card"><div class="num">${done.length ? money(sum(done, net) / done.length) : "—"}</div><div class="muted small">${t("avg_job")}</div></div>
+        <div class="card"><div class="num">★ ${num(Number(S.profile.rating_avg || 0).toFixed(1))}</div><div class="muted small">${t("rating")} (${num(S.profile.rating_count || 0)})</div></div>
+        <div class="card"><div class="num">${started ? num(Math.round((done.length / started) * 100)) + "%" : "—"}</div><div class="muted small">${t("completion")}</div></div>
+        <div class="card"><div class="num">${money(sum(done, (r) => Number(r.final_price || 0)))}</div><div class="muted small">${t("gross")}</div></div>
+        <div class="card"><div class="num">${money(sum(done, (r) => Number(r.commission || 0)))}</div><div class="muted small">${t("fees")}</div></div>
+      </div>
+      <h2>${t("nav_jobs")}</h2>` +
+      (all.length ? all.map((r) => `
         <a class="card click list-item" href="#/job/${r.id}">
           ${svcIcon(r.service, "li-ic")}
           <div class="grow">
-            <div class="row between"><b>${esc(jobName(r) || svcName(r.service))}</b>${badge(r.status)}</div>
-            <div class="row between"><span class="muted small">${timeAgo(r.created_at)}</span><b>${money(r.final_price)}</b></div>
+            <div class="row between"><b>${esc(jobName(r))}</b>${badge(r.status)}</div>
+            <div class="row between"><span class="muted small">${timeAgo(r.created_at)}${qtyText(r) ? " • " + qtyText(r) : ""}</span><b>${money(r.final_price)}</b></div>
           </div>
-        </a>`).join("") : `<div class="empty">${ic("tools")}<div>لسه مفيش شغلانات</div></div>`);
+        </a>`).join("") : `<div class="empty">${ic("tools")}<div>${t("no_jobs")}</div></div>`);
   }
 
+  // ---------- one job (technician) ----------
   async function viewTechJob(id) {
+    await loadSuppliers();
+    let disposeLive = null, busy = false;
     const draw = async () => {
-      const { data: r, error } = await sb.from("requests").select("*").eq("id", id).single();
-      if (error) throw error;
-      const cust = (await profilesMap([r.customer_id]))[r.customer_id] || {};
-      const next = NEXT_STEP[r.status];
-      const idx = JOB_FLOW.indexOf(r.status);
-      S.maps.forEach((m) => m.remove()); S.maps = [];
-      render(`
-        <div class="row" style="margin-bottom:12px">
-          <a href="#/myjobs" class="icon-btn">${ic("back")}</a>
-          ${svcIcon(r.service, "li-ic")}
-          <div class="grow"><h3>${esc(jobName(r) || svcName(r.service))}</h3><div class="muted small">${timeAgo(r.created_at)}</div></div>
-          ${badge(r.status)}
-        </div>
-        <div id="jmap" class="map" style="margin-bottom:12px"></div>
-        <div class="card">
-          <div class="row top">
-            <div class="avatar">${initial(cust.full_name)}</div>
-            <div class="grow"><h3>${esc(cust.full_name || "الزبون")}</h3><div class="muted small">📍 ${esc(r.address)}</div></div>
-            <div class="price">${money(r.final_price)}</div>
-          </div>
-          <div style="margin-top:10px">${esc(r.description)}</div>
-          ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
-          <div class="track"><div class="bar" style="width:calc(${(idx / 4) * 100}% - ${idx === 4 ? 24 : 0}px)"></div>
-            ${FLOW_AR.map((s, i) => `<div class="st ${i <= idx ? "on" : ""}"><div class="dot">${i <= idx ? ic("check") : ""}</div>${s}</div>`).join("")}
-          </div>
-          ${r.status !== "done" ? `<div class="row">
-            <a class="btn dark small grow" href="tel:${esc(cust.phone)}">${ic("phone", "sm")} اتصل</a>
-            <a class="btn light small grow" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}">${ic("nav", "sm")} الطريق</a>
-          </div>` : ""}
-        </div>
-        ${next ? `<button class="btn" id="next">${next[1]}</button>` : ""}
-        ${r.status === "done" ? `<div class="card center">${ic("check", "lg")}<h3>الشغلانة خلصت</h3><div class="muted small">العمولة اللي اتخصمت: ${money(r.commission)}</div></div>` : ""}`);
-      const m = makeMap($("#jmap"), [r.lat, r.lng], 15);
-      L.marker([r.lat, r.lng], { icon: pinIcon("home", "#0E1726") }).addTo(m);
-      if (["assigned", "on_the_way", "arrived"].includes(r.status)) startSharing();
-      if ($("#next")) $("#next").onclick = (e) => run(e.currentTarget, async () => {
-        if (next[0] === "done" && !(await confirmBox("الشغل خلص؟", "الزبون هيقدر يقيّمك بعد كده.", "أيوه خلص"))) return;
-        if (next[0] === "on_the_way") startSharing();
-        const { error } = await sb.rpc("update_job_status", { p_request: r.id, p_status: next[0] });
+      if (busy) return; busy = true;
+      try {
+        const { data: r, error } = await sb.from("requests").select("*").eq("id", id).single();
         if (error) throw error;
-        await draw();
-      });
+        if (disposeLive) { disposeLive(); disposeLive = null; }
+        const cust = (await profilesMap([r.customer_id]))[r.customer_id] || {};
+        const next = NEXT_STEP[r.status];
+        const jt = jobType(r.job_type_id);
+        const live = LIVE.includes(r.status);
+        if (live) startBroadcast(r.id); else if (S.track.reqId === r.id) stopBroadcast();
+        const reviewEnd = r.review_at ? new Date(r.review_at).getTime() + REVIEW_SEC * 1000 : 0;
+        S.maps.forEach((m) => m.remove()); S.maps = [];
+        render(`
+          <div class="row" style="margin-bottom:12px">
+            ${backBtn("#/myjobs")}${svcIcon(r.service, "li-ic")}
+            <div class="grow"><h3>${esc(jobName(r))}</h3><div class="muted small">${timeAgo(r.created_at)}${qtyText(r) ? " • " + qtyText(r) : ""}</div></div>
+            ${badge(r.status)}
+          </div>
+          ${r.status !== "done" && r.status !== "cancelled" ? `
+          <div class="track-wrap">
+            <div id="jmap" class="map track-map"></div>
+            ${live ? `<div class="eta-chip" id="eta"><span class="muted small">${t("tracking_wait")}</span></div>
+              <a class="nav-fab" href="#/nav/${r.id}">${ic("nav")} ${t("nav_open")}</a>` : ""}
+          </div>` : ""}
+          <div class="card">
+            <div class="row top">
+              ${avatar(cust)}
+              <div class="grow"><h3>${esc(cust.full_name || t("the_customer"))}</h3><div class="muted small">${ic("pin", "sm")} ${esc(r.address)}</div></div>
+              <div style="text-align:end"><div class="price-lg">${money(r.final_price)}</div>
+                ${Number(r.credit_used) > 0 ? `<div class="muted xsmall">${t("pay_cash")}: <b>${money(Number(r.final_price) - Number(r.credit_used))}</b></div>` : ""}</div>
+            </div>
+            ${Number(r.credit_used) > 0 ? `<div class="guide small">${ic("gift", "xs")} ${t("promo_credit_tech", { n: money(r.credit_used) })}</div>` : ""}
+            <div style="margin-top:10px">${esc(r.description)}</div>
+            ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
+            ${trackStepper(r.status)}
+            ${CHAT_OPEN.includes(r.status) ? `<div class="row">
+              <a class="btn dark small grow" href="tel:${esc(cust.phone)}">${ic("phone", "sm")} ${t("call")}</a>
+              <a class="btn light small grow chat-btn" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("chat")} <span class="dot-n hidden" id="chatN"></span></a>
+            </div>` : ""}
+          </div>
+          ${next ? `<button class="btn ${next === "review" ? "ok" : ""}" id="next">${t("next_" + next)}</button>` : ""}
+          ${r.status === "review" ? `<div class="card center review-wait">
+              ${ring(reviewEnd, REVIEW_SEC * 1000, t("review_waiting"))}
+              <div class="muted small">${t("review_wait_sub")}</div>
+              ${reviewEnd <= Date.now() ? `<button class="btn" id="close">${t("next_done")}</button>` : ""}
+            </div>` : ""}
+          ${r.status === "done" ? `<div class="card center">${ic("check", "lg")}<h3>${t("job_done")}</h3><div class="muted small">${t("commission_taken", { n: money(r.commission) })}</div>
+              <a class="btn light" href="#/receipt/${r.id}">${ic("receipt", "sm")} ${t("view_receipt")}</a></div>` : ""}
+          ${checklist(jt).length && r.status !== "done" ? `<div class="card"><div class="row"><div class="li-ic" style="background:#EEE8FF;color:#5B3CC4">${ic("shieldok")}</div><div class="grow"><h3>${t("inspect_title")}</h3><div class="muted small">${t("inspect_preview_sub")}</div></div></div>${checklistBlock(jt, false)}</div>` : ""}
+          ${r.status !== "done" ? suppliersBlock(r.service, false, [r.lat, r.lng]) : ""}`);
+        if ($("#jmap")) disposeLive = mountTechMap(r, live);
+        if (CHAT_OPEN.includes(r.status)) chatBadge(r.id);
+        if ($("#next")) $("#next").onclick = (e) => run(e.currentTarget, async () => {
+          if (next === "review" && !(await confirmBox(t("review_q"), t("review_sub"), t("review_ok")))) return;
+          if (next === "on_the_way") startBroadcast(r.id);
+          const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: next });
+          if (e2) throw e2;
+          if (next === "on_the_way") { location.hash = "#/nav/" + r.id; return; }
+          await draw();
+        });
+        if ($("#close")) $("#close").onclick = (e) => run(e.currentTarget, async () => {
+          const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: "done" });
+          if (e2) throw e2;
+          await draw();
+        });
+      } finally { busy = false; }
     };
     await draw();
+    startTicker(() => draw().catch(console.error));
+    listen("job", "requests", `id=eq.${id}`, () => draw().catch(console.error), "UPDATE");
+    listen("msgs", "messages", `request_id=eq.${id}`, () => chatBadge(id), "INSERT");
+  }
+
+  // small live map on the job page: my position -> customer, route + ETA
+  function mountTechMap(r, live) {
+    const dest = [r.lat, r.lng];
+    const map = makeMap($("#jmap"), dest, 15);
+    L.marker(dest, { icon: pinIcon("home", "#0B1526") }).addTo(map);
+    if (!live) return () => {};
+    let me = null, route = null, layers = [], prev = null, stopped = false;
+    const upd = async (pos) => {
+      if (stopped) return;
+      if (!me) { me = L.marker(pos, { icon: carIcon(), zIndexOffset: 500 }).addTo(map); map.fitBounds(L.latLngBounds([pos, dest]), { padding: [50, 50] }); }
+      else { rotateCar(me, bearing(prev || pos, pos)); glide(me, pos); }
+      prev = pos;
+      const rem0 = route && remaining(route, pos);
+      if (!route || (rem0 && rem0.off > 0.1)) { route = await fetchRoute(pos, dest); layers = drawRoute(map, route.coords, layers); }
+      const rem = remaining(route, pos);
+      if ($("#eta") && rem) $("#eta").innerHTML = `<span class="eta-big">${digits(rem.min)}<small>${t("minutes")}</small></span><span class="muted small">${fmtDist(rem.km)}</span><span class="live-tag">${t("live")}</span>`;
+    };
+    if (S.lastLoc) upd(S.lastLoc);
+    else getPosition().then(upd).catch(() => {});
+    const iv = setInterval(() => { if (S.lastLoc) upd(S.lastLoc); }, TRACK_MS);
+    S.timers.push(iv);
+    return () => { stopped = true; clearInterval(iv); };
+  }
+
+  // ======================= IN-APP NAVIGATION (technician) =======================
+  async function viewNavigation(id) {
+    const { data: r, error } = await sb.from("requests").select("*").eq("id", id).single();
+    if (error) throw error;
+    if (!LIVE.includes(r.status)) { location.hash = "#/job/" + id; return; }
+    startBroadcast(r.id);
+    document.body.classList.add("nav-mode");
+    const dest = [r.lat, r.lng];
+    render(`
+      <div class="nav-view">
+        <div id="nmap" class="nav-map"></div>
+        <div class="nav-top">
+          <div class="nav-turn" id="turn"><div class="turn-ic">${ic("nav")}</div><div class="grow"><div class="turn-dist" id="tdist">—</div><div class="turn-txt" id="ttxt">${t("nav_recalc")}</div></div></div>
+        </div>
+        <button class="nav-close" id="nclose">${ic("close")}</button>
+        <button class="nav-follow on" id="follow">${ic("locate")}</button>
+        <div class="nav-bottom">
+          <div class="row between">
+            <div><div class="nav-eta" id="neta">—</div><div class="muted small" id="nsub"></div></div>
+            <a class="btn light small" style="width:auto;margin:0" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}&travelmode=driving">${ic("link", "xs")} ${t("nav_google")}</a>
+          </div>
+          <div class="nav-hint muted xsmall" id="nhint">${ic("bolt", "xs")} ${t("nav_screen")}</div>
+          ${r.status === "on_the_way" || r.status === "assigned" ? `<button class="btn ok" id="arr">${ic("pin", "sm")} ${t(r.status === "assigned" ? "next_on_the_way" : "next_arrived")}</button>` : ""}
+        </div>
+      </div>`, true);
+    try { if ("wakeLock" in navigator) S.wake = await navigator.wakeLock.request("screen"); } catch (e) { /* not supported */ }
+    const map = makeMap($("#nmap"), S.lastLoc || dest, 17, { zoomControl: false });
+    L.marker(dest, { icon: pinIcon("home", "#0B1526") }).addTo(map);
+    let me = null, route = null, layers = [], stepIdx = 0, follow = true, prev = null, routing = false, lastRoute = 0;
+    $("#follow").onclick = () => { follow = !follow; $("#follow").classList.toggle("on", follow); if (follow && prev) map.setView(prev, 17); };
+    map.on("dragstart", () => { follow = false; $("#follow").classList.remove("on"); });
+    $("#nclose").onclick = () => { location.hash = "#/job/" + id; };
+
+    const mvText = (st) => {
+      const m = st.maneuver || {};
+      const name = st.name ? " " + t("onto", { s: esc(st.name) }) : "";
+      if (m.type === "arrive") return t("mv_arrive");
+      if (m.type === "depart") return t("mv_depart") + name;
+      if (m.type === "roundabout" || m.type === "rotary") return t("mv_roundabout", { n: num(m.exit || 1) }) + name;
+      const mod = (m.modifier || "straight").replace(" ", "_");
+      const key = { left: "mv_left", right: "mv_right", slight_left: "mv_slight_left", slight_right: "mv_slight_right", sharp_left: "mv_sharp_left", sharp_right: "mv_sharp_right", uturn: "mv_uturn", straight: "mv_straight" }[mod] || "mv_straight";
+      return t(key) + name;
+    };
+    const turnDeg = (st) => {
+      const mod = ((st.maneuver || {}).modifier || "straight");
+      return { left: -90, right: 90, "slight left": -45, "slight right": 45, "sharp left": -135, "sharp right": 135, uturn: 180, straight: 0 }[mod] || 0;
+    };
+    const paint = (pos) => {
+      if (!route) return;
+      const rem = remaining(route, pos);
+      const steps = route.steps || [];
+      // advance to the next manoeuvre once we pass it
+      while (stepIdx < steps.length - 1) {
+        const loc = steps[stepIdx + 1].maneuver.location;
+        if (dKm(pos, [loc[1], loc[0]]) < 0.025) stepIdx++; else break;
+      }
+      const nxt = steps[Math.min(stepIdx + 1, steps.length - 1)];
+      if (nxt) {
+        const loc = nxt.maneuver.location;
+        const dd = dKm(pos, [loc[1], loc[0]]);
+        $("#tdist").textContent = dd < 1 ? t("in_m", { n: num(Math.max(10, Math.round(dd * 100) * 10)) }) : t("in_km", { n: num(dd.toFixed(1)) });
+        $("#ttxt").innerHTML = mvText(nxt);
+        const ti = $("#turn .turn-ic svg"); if (ti) ti.style.transform = `rotate(${turnDeg(nxt)}deg)`;
+      } else if (!route.ok) {
+        $("#tdist").textContent = fmtDist(dKm(pos, dest));
+        $("#ttxt").textContent = t("route_approx");
+      }
+      if (rem) {
+        const arrive = new Date(Date.now() + rem.min * 60000);
+        $("#neta").innerHTML = `${digits(rem.min)} <small>${t("minutes")}</small>`;
+        $("#nsub").textContent = `${fmtDist(rem.km)} • ${fmtTime(arrive)}`;
+        if (rem.km < 0.15) $("#nhint").innerHTML = `${ic("pin", "xs")} ${t("nav_close_hint")}`;
+      }
+    };
+    const onPos = async (pos, heading) => {
+      if (!me) { me = L.marker(pos, { icon: carIcon(), zIndexOffset: 500 }).addTo(map); }
+      else { glide(me, pos, 900); }
+      const hd = heading != null && !isNaN(heading) ? heading : (prev ? bearing(prev, pos) : null);
+      if (hd != null && (!prev || dKm(prev, pos) > 0.003)) rotateCar(me, hd);
+      prev = pos;
+      if (follow) map.setView(pos, Math.max(map.getZoom(), 16), { animate: true });
+      const rem = route && remaining(route, pos);
+      if (!routing && (!route || (rem && rem.off > 0.06) || Date.now() - lastRoute > 120000)) {
+        routing = true; lastRoute = Date.now();
+        if (route) $("#ttxt").textContent = t("nav_recalc");
+        route = await fetchRoute(pos, dest, true); stepIdx = 0; routing = false;
+        layers = drawRoute(map, route.coords, layers);
+      }
+      paint(pos);
+    };
+    if (S.lastLoc) onPos(S.lastLoc);
+    if (navigator.geolocation) {
+      S.viewGeo = navigator.geolocation.watchPosition((p) => {
+        const pos = [p.coords.latitude, p.coords.longitude];
+        S.lastLoc = pos;
+        onPos(pos, p.coords.heading).catch(console.error);
+      }, (e) => toast(t("e_gps"), true), { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+    }
+    if ($("#arr")) $("#arr").onclick = (e) => run(e.currentTarget, async () => {
+      const nx = r.status === "assigned" ? "on_the_way" : "arrived";
+      const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: nx });
+      if (e2) throw e2;
+      if (nx === "arrived") { stopBroadcast(); location.hash = "#/job/" + r.id; }
+      else { r.status = "on_the_way"; $("#arr").innerHTML = `${ic("pin", "sm")} ${t("next_arrived")}`; }
+    });
   }
 
   async function viewWallet() {
     const p = S.profile;
     render(`
       <div class="hero">
-        <div style="color:#C3C9D4">رصيدك</div>
+        <div style="color:#AEB7C6">${t("balance")}</div>
         <div class="price" id="bal" style="color:#fff;font-size:34px">${money(p.wallet_balance)}</div>
-        <div class="small" style="color:#C3C9D4">عمولة التطبيق ${num(S.settings.commission_pct)}% من كل شغلانة بتتقبل</div>
+        <div class="small" style="color:#AEB7C6">${t("commission_line", { n: num(S.settings.commission_pct) })}</div>
       </div>
       <div class="card">
-        <h3>اشحن رصيد</h3>
+        <h3>${t("topup")}</h3>
         <div class="guide">${esc(CFG.PAYMENT_INFO)}</div>
-        <label>المبلغ (جنيه)</label><input id="amt" type="number" inputmode="numeric" />
-        <label>طريقة التحويل</label>
+        <label>${t("amount")}</label><input id="amt" type="number" inputmode="numeric" />
+        <label>${t("method")}</label>
         <div class="seg" id="mth">${["Vodafone Cash", "InstaPay", "Fawry"].map((m, i) => `<button data-m="${m}" class="${i === 0 ? "on" : ""}">${m}</button>`).join("")}</div>
-        <label>صورة التحويل</label><input id="shot" type="file" accept="image/*" />
-        <button class="btn" id="send">ابعت طلب الشحن</button>
+        <label>${t("receipt")}</label><input id="shot" type="file" accept="image/*" />
+        <button class="btn" id="send">${t("send_topup")}</button>
       </div>
-      <h2>العمليات</h2><div id="tx"><div class="loading"><div class="spinner"></div></div></div>`);
+      <h2>${t("transactions")}</h2><div id="tx"><div class="loading"><div class="spinner"></div></div></div>`);
     let method = "Vodafone Cash";
     $$("#mth button").forEach((b) => (b.onclick = () => { method = b.dataset.m; $$("#mth button").forEach((x) => x.classList.toggle("on", x === b)); }));
     const draw = async () => {
@@ -1061,31 +2127,28 @@
         sb.from("profiles").select("wallet_balance").eq("id", p.id).single(),
       ]);
       if (me) { S.profile.wallet_balance = me.wallet_balance; $("#bal").textContent = money(me.wallet_balance); setNav(); }
-      const st = { pending: ["تحت المراجعة", "amber"], approved: ["تم", "ok"], rejected: ["مرفوض", "red"] };
-      $("#tx").innerHTML = (tx || []).length ? `<div class="card">${tx.map((t) => `
+      const st = { pending: "amber", approved: "ok", rejected: "red" };
+      $("#tx").innerHTML = (tx || []).length ? `<div class="card">${tx.map((x) => `
         <div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line)">
-          <div><b>${t.type === "topup" ? "شحن" : "عمولة"}</b><div class="muted small">${timeAgo(t.created_at)}</div></div>
-          <div style="text-align:left"><b style="color:${t.amount < 0 ? "var(--red)" : "var(--ok)"};direction:ltr;display:inline-block">${t.amount > 0 ? "+" : ""}${num(Number(t.amount))}</b>
-          <div><span class="badge ${st[t.status][1]}">${st[t.status][0]}</span></div></div>
-        </div>`).join("")}</div>` : `<div class="empty">${ic("wallet")}<div>مفيش عمليات لسه</div></div>`;
+          <div><b>${t("tx_" + x.type)}</b><div class="muted small">${timeAgo(x.created_at)}</div></div>
+          <div style="text-align:end"><b style="color:${x.amount < 0 ? "var(--red)" : "var(--ok)"};direction:ltr;display:inline-block">${x.amount > 0 ? "+" : ""}${num(Number(x.amount))}</b>
+          <div><span class="badge ${st[x.status]}">${t(x.status)}</span></div></div>
+        </div>`).join("")}</div>` : `<div class="empty">${ic("wallet")}<div>${t("no_tx")}</div></div>`;
     };
     await draw();
     $("#send").onclick = (e) => run(e.currentTarget, async () => {
       const amount = Number($("#amt").value);
-      if (!(amount > 0)) throw new Error("اكتب المبلغ");
-      if (!$("#shot").files[0]) throw new Error("ارفع صورة التحويل");
+      if (!(amount > 0)) throw new Error(t("e_amount"));
+      if (!$("#shot").files[0]) throw new Error(t("e_receipt"));
       const path = await upload("private", $("#shot").files[0], "topup");
-      const { error } = await sb.from("wallet_tx").insert({
-        technician_id: p.id, type: "topup", amount, method, screenshot_path: path, status: "pending",
-      });
+      const { error } = await sb.from("wallet_tx").insert({ technician_id: p.id, type: "topup", amount, method, screenshot_path: path, status: "pending" });
       if (error) throw error;
       $("#amt").value = ""; $("#shot").value = "";
-      toast("طلب الشحن اتبعت، هيتراجع قريب ✅");
+      toast(t("topup_sent"));
       await draw();
     });
     listen("me", "profiles", `id=eq.${p.id}`, () => draw().catch(console.error));
   }
-
   // ======================= ADMIN =======================
   async function viewAdmin(tab) {
     if (tab === "more") return adminMore();
@@ -1094,80 +2157,85 @@
     if (tab === "reports") return adminReports();
     if (tab === "settings") return adminSettings();
     if (tab === "stats") return adminStats();
+    if (tab === "suppliers") return adminSuppliers();
+    if (tab === "promos") return adminPromos();
     return adminTechs();
   }
 
   function adminMore() {
-    const item = (href, i, t) => `<a class="card click list-item" href="${href}"><div class="li-ic" style="background:#0E1726">${ic(i)}</div><b class="grow">${t}</b>${ic("chev")}</a>`;
-    render(`<h1>لوحة التحكم</h1>
-      ${item("#/admin/stats", "chart", "الإحصائيات")}
-      ${item("#/admin/settings", "gear", "الأسعار والعمولة")}
-      ${item("#/admin/reports", "alert", "الشكاوى")}
-      ${item("#/profile", "user", "حسابي")}`);
+    const item = (href, i, k) => `<a class="card click list-item" href="${href}"><div class="li-ic" style="background:#0B1526">${ic(i)}</div><b class="grow">${t(k)}</b>${ic("chev", "rtl-flip")}</a>`;
+    render(`<h1>${t("dashboard")}</h1>
+      ${item("#/admin/stats", "chart", "stats")}
+      ${item("#/admin/settings", "gear", "pricing")}
+      ${item("#/admin/reports", "alert", "reports")}
+      ${item("#/admin/suppliers", "store", "sup_admin")}
+      ${item("#/admin/promos", "gift", "promos_admin")}
+      ${item("#/help", "help", "help")}
+      ${item("#/profile", "user", "nav_profile")}`);
   }
 
   async function adminTechs() {
-    render(`<h1>الصنايعية</h1><div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
+    render(`<h1>${t("techs")}</h1><div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
     const { data, error } = await sb.from("profiles").select("*").eq("role", "technician").order("created_at", { ascending: false });
     if (error) throw error;
     const order = { pending: 0, approved: 1, blocked: 2 };
     data.sort((a, b) => order[a.status] - order[b.status]);
-    const rows = await Promise.all(data.map(async (t) => {
-      const [f, b] = await Promise.all([signedUrl(t.id_front_path), signedUrl(t.id_back_path)]);
-      const flagged = t.rating_count >= 5 && Number(t.rating_avg) < 3;
+    const rows = await Promise.all(data.map(async (x) => {
+      const [f, b] = await Promise.all([signedUrl(x.id_front_path), signedUrl(x.id_back_path)]);
+      const flagged = x.rating_count >= 5 && Number(x.rating_avg) < 3;
       return `<div class="card">
         <div class="row top">
-          <div class="avatar">${initial(t.full_name)}</div>
-          <div class="grow"><h3>${esc(t.full_name)}</h3>
-            <div class="muted small" style="direction:ltr;text-align:right">${esc(t.phone)}</div>
-            <div class="small">${(t.services || []).map(svcName).join(" • ")} • ${esc(t.area)}</div></div>
-          <span class="badge ${t.status === "pending" ? "amber" : t.status === "blocked" ? "red" : "ok"}">${{ pending: "مستني مراجعة", approved: "مفعّل", blocked: "موقوف" }[t.status]}</span>
+          <div class="avatar">${initial(x.full_name)}</div>
+          <div class="grow"><h3>${esc(x.full_name)}</h3>
+            <div class="muted small" style="direction:ltr;text-align:start">${esc(x.phone)}</div>
+            <div class="small">${(x.services || []).map(svcName).join(" • ")} • ${esc(x.area)}</div></div>
+          <span class="badge ${x.status === "pending" ? "amber" : x.status === "blocked" ? "red" : "ok"}">${t("t_" + x.status)}</span>
         </div>
-        <div class="small" style="margin-top:6px">${stars(t.rating_avg, t.rating_count)} • ${num(t.jobs_count)} شغلانة • رصيد ${money(t.wallet_balance)} ${flagged ? `<span class="badge red">تقييم ضعيف</span>` : ""}</div>
+        <div class="small" style="margin-top:6px">${stars(x.rating_avg, x.rating_count)} • ${num(x.jobs_count)} ${t("jobs")} • ${t("balance_n", { n: money(x.wallet_balance) })} ${flagged ? `<span class="badge red">${t("low_rating")}</span>` : ""}</div>
         <div class="photos">${f ? `<a href="${f}" target="_blank"><img src="${f}"/></a>` : ""}${b ? `<a href="${b}" target="_blank"><img src="${b}"/></a>` : ""}</div>
         <div class="row" style="margin-top:10px">
-          ${t.status !== "approved" ? `<button class="btn ok small grow st" data-id="${t.id}" data-s="approved">تفعيل</button>` : ""}
-          ${t.status !== "blocked" ? `<button class="btn ghost small grow st" data-id="${t.id}" data-s="blocked">إيقاف</button>` : ""}
-          <a class="icon-btn" href="tel:${esc(t.phone)}">${ic("phone", "sm")}</a>
+          ${x.status !== "approved" ? `<button class="btn ok small grow st" data-id="${x.id}" data-s="approved">${t("activate")}</button>` : ""}
+          ${x.status !== "blocked" ? `<button class="btn ghost small grow st" data-id="${x.id}" data-s="blocked">${t("block")}</button>` : ""}
+          <a class="icon-btn" href="tel:${esc(x.phone)}">${ic("phone", "sm")}</a>
         </div></div>`;
     }));
-    $("#list").innerHTML = rows.join("") || `<div class="empty">${ic("workers")}<div>مفيش صنايعية لسه</div></div>`;
+    $("#list").innerHTML = rows.join("") || `<div class="empty">${ic("workers")}<div>${t("no_techs")}</div></div>`;
     $$(".st").forEach((b) => (b.onclick = () => run(b, async () => {
       const { error } = await sb.from("profiles").update({ status: b.dataset.s }).eq("id", b.dataset.id);
       if (error) throw error;
-      toast("اتحدث ✅");
+      toast(t("updated"));
       adminTechs();
     })));
   }
 
   async function adminTopups() {
-    render(`<h1>طلبات الشحن</h1><div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
+    render(`<h1>${t("topups")}</h1><div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
     const { data, error } = await sb.from("wallet_tx").select("*").eq("type", "topup").order("created_at", { ascending: false }).limit(50);
     if (error) throw error;
-    const techs = await profilesMap(data.map((t) => t.technician_id));
+    const techs = await profilesMap(data.map((x) => x.technician_id));
     data.sort((a, b) => (a.status === "pending" ? -1 : 0) - (b.status === "pending" ? -1 : 0));
-    const rows = await Promise.all(data.map(async (t) => {
-      const u = await signedUrl(t.screenshot_path);
+    const rows = await Promise.all(data.map(async (x) => {
+      const u = await signedUrl(x.screenshot_path);
       return `<div class="card">
-        <div class="row between"><h3>${esc((techs[t.technician_id] || {}).full_name || "")}</h3><span class="price">${money(t.amount)}</span></div>
-        <div class="muted small">${esc(t.method)} • ${timeAgo(t.created_at)} • ${{ pending: "مستني", approved: "اتقبل", rejected: "اترفض" }[t.status]}</div>
+        <div class="row between"><h3>${esc((techs[x.technician_id] || {}).full_name || "")}</h3><span class="price">${money(x.amount)}</span></div>
+        <div class="muted small">${esc(x.method)} • ${timeAgo(x.created_at)} • ${t(x.status)}</div>
         ${u ? `<div class="photos"><a href="${u}" target="_blank"><img src="${u}"/></a></div>` : ""}
-        ${t.status === "pending" ? `<div class="row" style="margin-top:10px">
-          <button class="btn ok small grow rv" data-id="${t.id}" data-a="1">قبول</button>
-          <button class="btn ghost small grow rv" data-id="${t.id}" data-a="0">رفض</button></div>` : ""}
+        ${x.status === "pending" ? `<div class="row" style="margin-top:10px">
+          <button class="btn ok small grow rv" data-id="${x.id}" data-a="1">${t("approve")}</button>
+          <button class="btn ghost small grow rv" data-id="${x.id}" data-a="0">${t("reject")}</button></div>` : ""}
       </div>`;
     }));
-    $("#list").innerHTML = rows.join("") || `<div class="empty">${ic("cash")}<div>مفيش طلبات شحن</div></div>`;
+    $("#list").innerHTML = rows.join("") || `<div class="empty">${ic("cash")}<div>${t("no_topups")}</div></div>`;
     $$(".rv").forEach((b) => (b.onclick = () => run(b, async () => {
       const { error } = await sb.rpc("review_topup", { p_tx: b.dataset.id, p_approve: b.dataset.a === "1" });
       if (error) throw error;
-      toast("تم ✅");
+      toast(t("done_ok2"));
       adminTopups();
     })));
   }
 
   async function adminRequests() {
-    render(`<h1>كل الطلبات</h1><div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
+    render(`<h1>${t("all_requests")}</h1><div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
     const draw = async () => {
       const { data, error } = await sb.from("requests").select("*").order("created_at", { ascending: false }).limit(50);
       if (error) throw error;
@@ -1175,26 +2243,26 @@
       $("#list").innerHTML = data.map((r) => `<div class="card list-item">
         ${svcIcon(r.service, "li-ic")}
         <div class="grow">
-          <div class="row between"><b>${esc(jobName(r) || svcName(r.service))}</b>${badge(r.status)}</div>
-          <div class="muted small">👤 ${esc((ppl[r.customer_id] || {}).full_name || "")} ${r.technician_id ? `• 👷 ${esc((ppl[r.technician_id] || {}).full_name || "")}` : ""} • ${timeAgo(r.created_at)}</div>
-          <div class="small">${money(r.final_price || r.offered_price)} ${r.commission ? `• عمولة ${money(r.commission)}` : ""}</div>
-        </div></div>`).join("") || `<div class="empty">${ic("list")}<div>مفيش طلبات</div></div>`;
+          <div class="row between"><b>${esc(jobName(r))}</b>${badge(r.status)}</div>
+          <div class="muted small">${ic("user", "sm")} ${esc((ppl[r.customer_id] || {}).full_name || "")} ${r.technician_id ? `• ${ic("tools", "sm")} ${esc((ppl[r.technician_id] || {}).full_name || "")}` : ""} • ${timeAgo(r.created_at)}</div>
+          <div class="small">${money(r.final_price || r.offered_price)} ${r.commission ? `• ${t("commission_n", { n: money(r.commission) })}` : ""}</div>
+        </div></div>`).join("") || `<div class="empty">${ic("list")}<div>${t("no_all")}</div></div>`;
     };
     await draw();
     listen("allreq", "requests", null, () => draw().catch(console.error));
   }
 
   async function adminReports() {
-    render(`<h1>الشكاوى</h1><div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
+    render(`<h1>${t("reports")}</h1><div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
     const { data, error } = await sb.from("reports").select("*").order("created_at", { ascending: false }).limit(50);
     if (error) throw error;
     const ppl = await profilesMap(data.map((r) => r.reporter_id));
     $("#list").innerHTML = data.map((r) => `<div class="card">
-      <div class="row between"><h3>${esc((ppl[r.reporter_id] || {}).full_name || "")}</h3><span class="badge ${r.status === "open" ? "amber" : "ok"}">${r.status === "open" ? "مفتوحة" : "اتقفلت"}</span></div>
+      <div class="row between"><h3>${esc((ppl[r.reporter_id] || {}).full_name || "")}</h3><span>${r.kind === "warranty" ? `<span class="badge violet">${t("k_warranty")}</span> ` : ""}<span class="badge ${r.status === "open" ? "amber" : "ok"}">${t(r.status === "open" ? "r_open" : "r_closed")}</span></span></div>
       <div>${esc(r.body)}</div>
-      <div class="muted small" style="direction:ltr;text-align:right">${esc((ppl[r.reporter_id] || {}).phone || "")} • ${timeAgo(r.created_at)}</div>
-      ${r.status === "open" ? `<button class="btn light small close-r" data-id="${r.id}" style="margin-top:10px">قفل الشكوى</button>` : ""}
-    </div>`).join("") || `<div class="empty">${ic("check")}<div>مفيش شكاوى 🎉</div></div>`;
+      <div class="muted small" style="direction:ltr;text-align:start">${esc((ppl[r.reporter_id] || {}).phone || "")} • ${timeAgo(r.created_at)}</div>
+      ${r.status === "open" ? `<button class="btn light small close-r" data-id="${r.id}" style="margin-top:10px">${t("close_report")}</button>` : ""}
+    </div>`).join("") || `<div class="empty">${ic("check")}<div>${t("no_reports")}</div></div>`;
     $$(".close-r").forEach((b) => (b.onclick = () => run(b, async () => {
       const { error } = await sb.from("reports").update({ status: "closed" }).eq("id", b.dataset.id);
       if (error) throw error;
@@ -1209,42 +2277,43 @@
     const avg = {};
     (recent || []).forEach((r) => { (avg[r.job_type_id] = avg[r.job_type_id] || []).push(Number(r.final_price)); });
     const st = S.settings;
-    render(`<h1>الأسعار والعمولة</h1>
+    render(`<h1>${t("pricing")}</h1>
       <div class="card">
-        <label style="margin-top:0">نسبة العمولة من الصنايعي %</label><input id="pct" type="number" value="${st.commission_pct}" />
-        <label>خصم سعر التطبيق عن سعر السوق %</label><input id="disc" type="number" value="${st.discount_pct}" />
-        <label>أقل سعر يقدر الزبون يقترحه (% من سعر التطبيق)</label><input id="minp" type="number" value="${st.min_offer_pct}" />
-        <div class="guide">مثال: سعر السوق 200 والخصم 10% ← سعر التطبيق 180. لو الحد الأدنى 90% ← الزبون ميقدرش يقترح أقل من 162، والصنايعي ميقدرش يعرض أكتر من 200.</div>
+        <label style="margin-top:0">${t("commission_pct")}</label><input id="pct" type="number" value="${st.commission_pct}" />
+        <label>${t("discount_pct")}</label><input id="disc" type="number" value="${st.discount_pct}" />
+        <label>${t("min_pct")}</label><input id="minp" type="number" value="${st.min_offer_pct}" />
+        <label>${t("referral_reward")}</label><input id="refr" type="number" value="${st.referral_reward ?? 50}" />
+        <div class="guide">${t("pricing_example")}</div>
       </div>
-      <h2>أسعار السوق لكل شغلانة</h2>
-      <div class="muted small" style="margin-bottom:8px">"المتوسط الفعلي" = متوسط الأسعار اللي اتفق عليها آخر 30 يوم.</div>
+      <h2>${t("market_prices")}</h2>
+      <div class="muted small" style="margin-bottom:8px">${t("real_avg_note")}</div>
       ${Object.keys(SERVICES).map((k) => `<div class="card"><div class="row" style="margin-bottom:6px">${svcIcon(k, "li-ic")}<h3>${svcName(k)}</h3></div>
         <table>${S.jobTypes.filter((j) => j.service === k).map((j) => {
           const a = avg[j.id]; const m = a ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
           return `<tr>
-            <td>${esc(j.name_ar)}<div class="muted small">${m ? `المتوسط الفعلي ${money(m)} (${num(a.length)})` : "لسه مفيش شغلانات"} • التطبيق ${money(appPrice(Number(j.market_price)))}</div></td>
+            <td>${esc(jtName(j))}${j.unit !== "job" ? ` <span class="unit-tag">/${t("u_" + j.unit)}</span>` : ""}<div class="muted small">${m ? t("real_avg", { n: money(m), c: num(a.length) }) : t("no_data")} • ${t("app_n", { n: money(appPrice(Number(j.market_price))) })}</div></td>
             <td style="width:100px"><input type="number" class="mp" data-id="${j.id}" value="${Number(j.market_price)}" style="padding:10px" /></td>
-            <td style="width:40px"><span class="toggle" style="width:44px;height:26px"><input type="checkbox" class="act" data-id="${j.id}" ${j.active ? "checked" : ""} /><i></i></span></td>
+            <td style="width:52px"><label class="toggle" style="width:44px;height:26px;margin:0"><input type="checkbox" class="act" data-id="${j.id}" ${j.active ? "checked" : ""} /><i></i></label></td>
           </tr>`;
         }).join("")}</table>
         <div class="row" style="margin-top:10px">
-          <input class="grow" id="nn-${k}" placeholder="شغلانة جديدة" />
-          <input style="width:90px" id="np-${k}" type="number" placeholder="السعر" />
-          <button class="btn light small add" data-s="${k}">إضافة</button>
+          <input class="grow" id="nn-${k}" placeholder="${t("new_job")}" />
+          <input style="width:90px" id="np-${k}" type="number" placeholder="${t("price")}" />
+          <select id="nu-${k}" style="width:74px">${["job", "m2", "m", "day", "trip"].map((u) => `<option value="${u}">${u === "job" ? "—" : t("u_" + u)}</option>`).join("")}</select>
+          <button class="btn light small add" data-s="${k}">${t("add")}</button>
         </div></div>`).join("")}
-      <button class="btn" id="save">حفظ كل التعديلات</button>`);
-    $$(".toggle").forEach((t) => (t.onclick = (e) => { if (e.target.tagName !== "INPUT") { const i = $("input", t); i.checked = !i.checked; } }));
+      <button class="btn" id="save">${t("save_all")}</button>`);
     $$(".add").forEach((b) => (b.onclick = () => run(b, async () => {
-      const k = b.dataset.s, name_ar = $("#nn-" + k).value.trim(), market_price = Number($("#np-" + k).value);
-      if (!name_ar || !(market_price > 0)) throw new Error("اكتب اسم الشغلانة وسعرها");
-      const { error } = await sb.from("job_types").insert({ service: k, name_ar, market_price, sort: 50 });
+      const k = b.dataset.s, name = $("#nn-" + k).value.trim(), market_price = Number($("#np-" + k).value);
+      if (!name || !(market_price > 0)) throw new Error(t("e_newjob"));
+      const { error } = await sb.from("job_types").insert({ service: k, name_ar: name, name_en: name, market_price, unit: $("#nu-" + k).value, sort: 50 });
       if (error) throw error;
-      toast("اتضافت ✅");
+      toast(t("added"));
       adminSettings();
     })));
     $("#save").onclick = (e) => run(e.currentTarget, async () => {
       const { error } = await sb.from("settings").update({
-        commission_pct: Number($("#pct").value), discount_pct: Number($("#disc").value), min_offer_pct: Number($("#minp").value),
+        commission_pct: Number($("#pct").value), discount_pct: Number($("#disc").value), min_offer_pct: Number($("#minp").value), referral_reward: Number($("#refr").value),
       }).eq("id", 1);
       if (error) throw error;
       for (const inp of $$(".mp")) {
@@ -1256,13 +2325,13 @@
           if (e2) throw e2;
         }
       }
-      toast("اتحفظ ✅");
+      toast(t("saved"));
       adminSettings();
     });
   }
 
   async function adminStats() {
-    render(`<h1>الإحصائيات</h1><div id="k"><div class="loading"><div class="spinner"></div></div></div>`);
+    render(`<h1>${t("stats")}</h1><div id="k"><div class="loading"><div class="spinner"></div></div></div>`);
     const { data: reqs } = await sb.from("requests").select("status,final_price,commission,created_at").limit(5000);
     const { count: techs } = await sb.from("profiles").select("id", { count: "exact", head: true }).eq("role", "technician").eq("status", "approved");
     const { count: custs } = await sb.from("profiles").select("id", { count: "exact", head: true }).eq("role", "customer");
@@ -1274,28 +2343,136 @@
     const tmon = agreed.filter((r) => new Date(r.created_at) >= month);
     $("#k").className = "kpis";
     $("#k").innerHTML = [
-      ["كل الطلبات", num((reqs || []).length)], ["شغلانات اتفق عليها", num(agreed.length)],
-      ["عمولة النهارده", money(sum(tday, "commission"))], ["عمولة الشهر", money(sum(tmon, "commission"))],
-      ["قيمة الشغل الشهر ده", money(sum(tmon, "final_price"))], ["إجمالي العمولة", money(sum(agreed, "commission"))],
-      ["صنايعية مفعّلين", num(techs || 0)], ["زباين", num(custs || 0)],
-    ].map(([t, v]) => `<div class="card"><div class="num">${v}</div><div class="muted small">${t}</div></div>`).join("");
+      ["k_all", num((reqs || []).length)], ["k_agreed", num(agreed.length)],
+      ["k_today", money(sum(tday, "commission"))], ["k_month", money(sum(tmon, "commission"))],
+      ["k_value", money(sum(tmon, "final_price"))], ["k_total", money(sum(agreed, "commission"))],
+      ["k_techs", num(techs || 0)], ["k_custs", num(custs || 0)],
+    ].map(([k, v]) => `<div class="card"><div class="num">${v}</div><div class="muted small">${t(k)}</div></div>`).join("");
+  }
+
+
+  async function adminSuppliers() {
+    render(`<div class="row" style="margin-bottom:8px">${backBtn("#/admin/more")}<h1 class="grow" style="margin:0">${t("sup_admin")}</h1></div><div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
+    const [{ data, error }, { data: brs }] = await Promise.all([
+      sb.from("suppliers").select("*").order("sort"),
+      sb.from("supplier_branches").select("*").order("id"),
+    ]);
+    if (error) throw error;
+    S.suppliers = null;
+    const brOf = (id) => (brs || []).filter((b) => b.supplier_id === id);
+    $("#list").innerHTML = `
+      <div class="card">
+        <h3>${t("add")}</h3>
+        <label>${t("sup_name")}</label><input id="sn"/>
+        <label>${t("sup_phone")}</label><input id="sp" type="tel" style="direction:ltr"/>
+        <label>WhatsApp</label><input id="sw" placeholder="${t("sup_wa_ph")}" style="direction:ltr"/>
+        <label>${t("sup_web")}</label><input id="ss" type="url" style="direction:ltr"/>
+        <label>${t("sup_area")}</label><input id="sa"/>
+        <label>${t("sup_note")}</label><input id="so"/>
+        <label>${t("sup_services")}</label>
+        <div class="chips" id="sv">${Object.keys(SERVICES).map((k) => `<button class="chip" data-s="${k}">${svcName(k)}</button>`).join("")}</div>
+        <button class="btn" id="add">${t("add")}</button>
+      </div>
+      ${(data || []).map((s) => `<div class="card">
+        <div class="row between"><h3>${esc(s.name_ar)}${s.name_en ? ` <span class="muted small">${esc(s.name_en)}</span>` : ""}</h3>
+          <label class="toggle" style="width:44px;height:26px;margin:0"><input type="checkbox" class="sact" data-id="${s.id}" ${s.active ? "checked" : ""}/><i></i></label></div>
+        <div class="muted small">${(s.services || []).map(svcName).join(" • ")}</div>
+        <div class="small" style="direction:ltr;text-align:start">${esc(s.phone)} ${s.whatsapp ? "• WA " + esc(s.whatsapp) : ""}</div>
+        ${s.website ? `<a class="small" target="_blank" href="${esc(s.website)}">${esc(s.website)}</a>` : ""}
+        ${s.source_url ? `<div class="muted xsmall">source: <a target="_blank" href="${esc(s.source_url)}">${esc(s.source_url.slice(0, 60))}</a></div>` : ""}
+        <details style="margin-top:8px"><summary class="small"><b>${t("branches")} (${num(brOf(s.id).length)})</b></summary>
+          ${brOf(s.id).map((b) => `<div class="branch-row"><span>${esc(b.name_ar)} — <span class="muted">${esc(b.address)}</span></span><a target="_blank" href="${dirUrl(b.lat, b.lng)}">${ic("pin", "xs")}</a></div>`).join("") || `<div class="muted xsmall">${t("no_branches")}</div>`}
+          <div class="add-br" data-id="${s.id}">
+            <input class="bn" placeholder="${t("branch_name")}" style="margin-top:8px"/>
+            <input class="ba" placeholder="${t("branch_addr")}" style="margin-top:6px"/>
+            <input class="bp" placeholder="${t("sup_phone")}" type="tel" style="margin-top:6px;direction:ltr"/>
+            <input class="bl" placeholder="${t("branch_link")}" style="margin-top:6px;direction:ltr"/>
+            <button class="btn small light addb" style="margin-top:8px">${ic("plus", "xs")} ${t("add_branch")}</button>
+          </div>
+        </details>
+      </div>`).join("")}`;
+    const chosen = new Set();
+    $$("#sv .chip").forEach((b) => (b.onclick = () => { const k = b.dataset.s; chosen.has(k) ? chosen.delete(k) : chosen.add(k); b.classList.toggle("on", chosen.has(k)); }));
+    $("#add").onclick = (e) => run(e.currentTarget, async () => {
+      const name = $("#sn").value.trim();
+      if (!name || !chosen.size) throw new Error(t("e_sup"));
+      const { error: e2 } = await sb.from("suppliers").insert({
+        name_ar: name, name_en: name, services: [...chosen], phone: $("#sp").value.trim(), whatsapp: $("#sw").value.replace(/[^\d]/g, ""),
+        website: $("#ss").value.trim(), area_ar: $("#sa").value.trim(), area_en: $("#sa").value.trim(), note_ar: $("#so").value.trim(), note_en: $("#so").value.trim(), sort: 60,
+      });
+      if (e2) throw e2;
+      toast(t("added")); adminSuppliers();
+    });
+    // accepts links like .../@30.05,31.34,17z  or  ...?q=30.05,31.34  or a plain "30.05, 31.34"
+    const parseLoc = (s) => { const m = String(s).match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || String(s).match(/(?:q=|query=|ll=|destination=)(-?\d+\.\d+),\s*(-?\d+\.\d+)/) || String(s).match(/^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*$/); return m ? [Number(m[1]), Number(m[2])] : null; };
+    $$(".addb").forEach((btn) => (btn.onclick = () => run(btn, async () => {
+      const box = btn.closest(".add-br");
+      const name = $(".bn", box).value.trim(), loc = parseLoc($(".bl", box).value);
+      if (!name || !loc) throw new Error(t("e_branch"));
+      const { error: e2 } = await sb.from("supplier_branches").insert({ supplier_id: Number(box.dataset.id), name_ar: name, name_en: name, address: $(".ba", box).value.trim(), phone: $(".bp", box).value.trim(), lat: loc[0], lng: loc[1] });
+      if (e2) throw e2;
+      toast(t("added")); adminSuppliers();
+    })));
+    $$(".sact").forEach((c) => (c.onchange = () => run(null, async () => {
+      const { error: e2 } = await sb.from("suppliers").update({ active: c.checked }).eq("id", Number(c.dataset.id));
+      if (e2) throw e2; toast(t("updated"));
+    })));
+  }
+
+  async function adminPromos() {
+    render(`<div class="row" style="margin-bottom:8px">${backBtn("#/admin/more")}<h1 class="grow" style="margin:0">${t("promos_admin")}</h1></div><div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
+    const { data, error } = await sb.from("promo_codes").select("*").order("created_at", { ascending: false });
+    if (error) throw error;
+    $("#list").innerHTML = `
+      <div class="card">
+        <div class="row"><input id="pc" class="grow" placeholder="${t("promo_code_lbl")}" style="text-transform:uppercase;direction:ltr"/><input id="pa" type="number" placeholder="${t("promo_amount")}" style="width:110px"/></div>
+        <label>${t("promo_max")}</label><input id="pm" type="number" value="1000"/>
+        <button class="btn" id="add">${t("add")}</button>
+      </div>
+      ${(data || []).map((p) => `<div class="card row between">
+        <div><b dir="ltr">${esc(p.code)}</b><div class="muted small">${money(p.amount)} • ${t("promo_uses", { u: num(p.used), m: num(p.max_uses) })}</div></div>
+        <label class="toggle" style="width:44px;height:26px;margin:0"><input type="checkbox" class="pact" data-c="${esc(p.code)}" ${p.active ? "checked" : ""}/><i></i></label>
+      </div>`).join("")}`;
+    $("#add").onclick = (e) => run(e.currentTarget, async () => {
+      const code = $("#pc").value.trim().toUpperCase(), amount = Number($("#pa").value);
+      if (!code || !(amount > 0)) throw new Error(t("e_promo"));
+      const { error: e2 } = await sb.from("promo_codes").insert({ code, amount, max_uses: Number($("#pm").value) || 1000 });
+      if (e2) throw e2;
+      toast(t("added")); adminPromos();
+    });
+    $$(".pact").forEach((c) => (c.onchange = () => run(null, async () => {
+      const { error: e2 } = await sb.from("promo_codes").update({ active: c.checked }).eq("code", c.dataset.c);
+      if (e2) throw e2; toast(t("updated"));
+    })));
   }
 
   // ---------------- boot ----------------
   async function boot() {
+    // invite links: inwork.vercel.app/?ref=CODE
+    const ref = new URLSearchParams(location.search).get("ref");
+    if (ref) localStorage.setItem("ref", ref.toUpperCase());
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+    const t0 = Date.now();
     const { data } = await sb.auth.getSession();
     S.session = data.session;
-    if (S.session) await loadSettings().catch(console.error);
+    if (S.session) await Promise.all([loadSettings().catch(console.error), loadSuppliers().catch(console.error)]);
     sb.auth.onAuthStateChange((ev, session) => {
       const was = !!S.session;
       S.session = session;
       setTimeout(async () => {
-        if (ev === "SIGNED_OUT") { S.profile = null; stopSharing(); location.hash = "#/"; router(); }
-        else if (ev === "SIGNED_IN" && !was) { S.profile = null; await loadSettings().catch(console.error); location.hash = "#/"; router(); }
+        if (ev === "SIGNED_OUT") { S.profile = null; stopBroadcast(); stopSharing(); location.hash = "#/"; router(); }
+        else if (ev === "SIGNED_IN" && !was) {
+          S.profile = null; await Promise.all([loadSettings().catch(console.error), loadSuppliers().catch(console.error)]);
+          localStorage.setItem("onboarded", "1"); location.hash = "#/"; router();
+        }
       }, 0);
     });
     window.addEventListener("hashchange", router);
-    router();
+    // notification taps open the right screen
+    if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.url) location.hash = e.data.url; });
+    await router();
+    if (S.session && S.profile) enablePush(true).catch(() => {});
+    setTimeout(hideSplash, Math.max(0, 1100 - (Date.now() - t0)));
   }
   boot();
 })();
