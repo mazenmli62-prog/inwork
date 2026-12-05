@@ -96,6 +96,11 @@
     ["grp_finishing", ["painting", "plastering", "tiling", "gypsum", "insulation"]],
     ["grp_labour", ["demolition"]],
   ];
+  // Engineering finishing, in the order the work is done on site
+  const STAGES = [
+    [1, "demolition"], [2, "electrical"], [3, "plumbing"], [4, "insulation"], [5, "ac"], [6, "plastering"], [7, "plastering"],
+    [8, "gypsum"], [9, "tiling"], [10, "painting"], [11, "carpentry"], [12, "electrical"], [13, "painting"], [14, "demolition"],
+  ];
   const STATUS_CLS = { open: "amber", assigned: "blue", on_the_way: "blue", arrived: "blue", working: "blue", review: "violet", done: "ok", cancelled: "red" };
   const JOB_FLOW = ["assigned", "on_the_way", "arrived", "working", "review", "done"];
   const NEXT_STEP = { assigned: "on_the_way", on_the_way: "arrived", arrived: "working", working: "review" };
@@ -110,7 +115,8 @@
   const TRACK_MS = 5000;           // live position every 5 seconds
   const TRAFFIC = 1.35;            // Cairo traffic factor on OSRM durations
   const CAIRO = [30.0444, 31.2357];
-  const TILES = "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+  // Base map: Google Maps (official Map Tiles API) when a key is set, otherwise free fallbacks.
+  const OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
   const OSRM = "https://router.project-osrm.org/route/v1/driving/";
   const APP_URL = location.origin + location.pathname;
 
@@ -331,10 +337,114 @@
     return data && data.signedUrl;
   }
 
+  // ---------------- base map ----------------
+  async function googleSession() {
+    const key = CFG.GOOGLE_MAPS_KEY;
+    if (!key) return null;
+    const lang = LANG === "en" ? "en-US" : "ar-EG";
+    const cacheKey = "gm-session-" + lang;
+    try {
+      const c = JSON.parse(localStorage.getItem(cacheKey) || "null");
+      if (c && c.session && Number(c.expiry) * 1000 > Date.now() + 3600e3) return c.session;
+    } catch (e) { /* ignore */ }
+    if (S.gmPending) return S.gmPending;
+    S.gmPending = (async () => {
+      const hi = (window.devicePixelRatio || 1) > 1;
+      const r = await fetch(`https://tile.googleapis.com/v1/createSession?key=${encodeURIComponent(key)}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mapType: "roadmap", language: lang, region: "EG", ...(hi ? { scale: "scaleFactor2x", highDpi: true } : {}) }),
+      });
+      if (!r.ok) throw new Error("google session " + r.status);
+      const j = await r.json();
+      localStorage.setItem(cacheKey, JSON.stringify({ session: j.session, expiry: j.expiry }));
+      return j.session;
+    })();
+    try { return await S.gmPending; } finally { S.gmPending = null; }
+  }
+  async function addBaseLayer(m) {
+    try {
+      const session = await googleSession();
+      if (session) {
+        const key = encodeURIComponent(CFG.GOOGLE_MAPS_KEY);
+        const layer = L.tileLayer(`https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${session}&key=${key}`, { maxZoom: 21, tileSize: 256, attribution: "Google" }).addTo(m);
+        let fails = 0;
+        layer.on("tileerror", () => { if (++fails === 6) { m.removeLayer(layer); localStorage.removeItem("gm-session-ar-EG"); localStorage.removeItem("gm-session-en-US"); fallbackLayer(m); } });
+        // Google requires showing the copyright of what is on screen
+        const credit = async () => {
+          try {
+            const b = m.getBounds();
+            const u = `https://tile.googleapis.com/tile/v1/viewport?session=${session}&key=${key}&zoom=${m.getZoom()}&north=${b.getNorth()}&south=${b.getSouth()}&east=${b.getEast()}&west=${b.getWest()}`;
+            const j = await (await fetch(u)).json();
+            m.attributionControl.setPrefix(`<span class="g-logo">Google</span>${j.copyright ? " " + esc(j.copyright) : ""}`);
+          } catch (e) { m.attributionControl.setPrefix(`<span class="g-logo">Google</span>`); }
+        };
+        let ct = null;
+        m.on("moveend", () => { clearTimeout(ct); ct = setTimeout(credit, 600); });
+        credit();
+        return;
+      }
+    } catch (e) { console.warn("Google map unavailable, using fallback", e); }
+    fallbackLayer(m);
+  }
+  // Free base maps, tried in order. If one can't load on this phone/network, the next one is used
+  // automatically; only if all fail do we show the "open in Google Maps" card.
+  const FREE_MAPS = [
+    () => CFG.CARTO_KEY ? L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CFG.CARTO_KEY)}`, { maxZoom: 19, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO", referrerPolicy: "strict-origin-when-cross-origin" }) : null,
+    () => L.tileLayer(OSM_TILES, { maxZoom: 19, attribution: "© OpenStreetMap", referrerPolicy: "strict-origin-when-cross-origin" }),
+    () => L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "© Esri, © OpenStreetMap" }),
+  ];
+  // remember which map works on this device so the next screens open instantly
+  function fallbackLayer(m) {
+    const box = m.getContainer();
+    const saved = Number(localStorage.getItem("mapProvider") || 0);
+    const order = [saved, ...FREE_MAPS.map((_, k) => k).filter((k) => k !== saved)].filter((k) => k < FREE_MAPS.length);
+    let pos = 0;
+    const tryNext = () => {
+      while (pos < order.length) {
+        const idx = order[pos++];
+        const layer = FREE_MAPS[idx]();
+        if (!layer) continue;
+        let ok = 0, bad = 0, done = false;
+        const fail = () => {
+          if (done || ok) return;
+          done = true; m.removeLayer(layer);
+          tryNext();
+        };
+        layer.on("tileload", () => {
+          ok++;
+          if (ok === 1) { localStorage.setItem("mapProvider", String(idx)); box.classList.remove("map-failed"); }
+        });
+        layer.on("tileerror", () => { if (++bad >= 3) fail(); });
+        setTimeout(() => { if (!ok) fail(); }, 9000);
+        layer.addTo(m);
+        return;
+      }
+      localStorage.removeItem("mapProvider");
+      box.classList.add("map-failed");
+    };
+    tryNext();
+  }
+  // Google Maps links: a place, or a route between two points
+  const gmPlace = (p) => `https://www.google.com/maps/search/?api=1&query=${p[0]},${p[1]}`;
+  const gmRoute = (to, from) => `https://www.google.com/maps/dir/?api=1${from ? `&origin=${from[0]},${from[1]}` : ""}&destination=${to[0]},${to[1]}&travelmode=driving`;
+
   // ---------------- maps & location ----------------
+  // opts.gmaps: () => url — adds a "Google Maps" button that opens the same place / route
   function makeMap(el, center, zoom = 14, opts = {}) {
-    const m = L.map(el, { zoomControl: false, attributionControl: true, ...opts }).setView(center, zoom);
-    L.tileLayer(TILES, { maxZoom: 19, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO" }).addTo(m);
+    const { gmaps, ...mapOpts } = opts;
+    const m = L.map(el, { zoomControl: false, attributionControl: true, ...mapOpts }).setView(center, zoom);
+    m.attributionControl.setPrefix(false);
+    addBaseLayer(m);
+    const urlFn = gmaps || (() => { const c = m.getCenter(); return gmPlace([c.lat, c.lng]); });
+    const open = (e) => { e.preventDefault(); e.stopPropagation(); window.open(urlFn(), "_blank", "noopener"); };
+    const btn = L.DomUtil.create("a", "gm-btn", el);
+    btn.href = "#"; btn.innerHTML = `${ic("pin", "xs")} ${t("gm_open")}`;
+    btn.onclick = open;
+    L.DomEvent.disableClickPropagation(btn);
+    const fail = L.DomUtil.create("div", "gm-fail", el);
+    fail.innerHTML = `<div class="gm-fail-card">${ic("alert", "sm")}<div class="small">${t("gm_fail")}</div><a href="#" class="btn small">${ic("pin", "xs")} ${t("gm_open_long")}</a></div>`;
+    $("a", fail).onclick = open;
+    L.DomEvent.disableClickPropagation(fail);
     S.maps.push(m);
     setTimeout(() => m.invalidateSize(), 200);
     return m;
@@ -509,6 +619,23 @@
   const qtyText = (r) => {
     const u = unitOf(jobType(r.job_type_id));
     return u === "job" ? "" : `${num(Number(r.quantity))} ${t("u_" + u)}`;
+  };
+  const jtFactors = (j) => (j && Array.isArray(j.factors) ? j.factors.filter((f) => f && f.k && Array.isArray(f.o)) : []);
+  const optIdx = (f, answers) => { const i = Number((answers || {})[f.k]); return Number.isInteger(i) && i >= 0 && i < f.o.length ? i : 0; };
+  const factorMult = (j, answers) => Math.min(3, Math.max(0.5, jtFactors(j).reduce((m, f) => m * Number(f.o[optIdx(f, answers)].m || 1), 1)));
+  const isUrgent = (j, when) => j && j.kind === "repair" && when === "now";
+  // Mirrors the server: unit price x quantity x description factors (+ urgency for repairs), never below the minimum charge
+  const fairMarket = (j, qty, answers, when) => {
+    const q = unitOf(j) === "job" ? 1 : qty;
+    const base = Number(j.market_price) * q * factorMult(j, answers) * (isUrgent(j, when) ? 1 + Number(S.settings.urgent_pct || 10) / 100 : 1);
+    return { market: Math.round(Math.max(base, Number(j.min_charge) || 0)), minApplied: base < (Number(j.min_charge) || 0) };
+  };
+  const fText = (o) => (LANG === "en" && o.en ? o.en : o.ar);
+  const fQ = (f) => (LANG === "en" && f.q_en ? f.q_en : f.q_ar);
+  const answersHtml = (r) => {
+    const j = jobType(r.job_type_id), fs = jtFactors(j);
+    if (!fs.length) return "";
+    return `<div class="ans-list">${fs.map((f) => `<span class="ans"><span class="muted">${esc(fQ(f))}:</span> ${esc(fText(f.o[optIdx(f, r.answers)]))}</span>`).join("")}</div>`;
   };
   const appPrice = (market) => Math.round(market * (1 - S.settings.discount_pct / 100));
   const floorPrice = (ap) => Math.ceil(ap * S.settings.min_offer_pct / 100);
@@ -700,7 +827,8 @@
       if (parts[0] === "receipt" && parts[1]) return viewReceipt(parts[1]);
       if (parts[0] === "chat" && parts[1]) return viewChat(parts[1]);
       if (role === "customer") {
-        if (parts[0] === "new" && parts[1]) return viewNewRequest(parts[1], parts[2] === "tech" ? parts[3] : null);
+        if (parts[0] === "finish") return viewFinishStages(parts[1]);
+        if (parts[0] === "new" && parts[1]) return viewNewRequest(parts[1], parts[2] === "tech" ? parts[3] : null, parts[2] === "job" ? Number(parts[3]) : null);
         if (parts[0] === "req" && parts[1]) return viewCustomerRequest(parts[1]);
         if (parts[0] === "my") return viewMyRequests();
         if (parts[0] === "home") return viewHomeFile();
@@ -901,7 +1029,7 @@
           <div class="row" style="margin-top:12px"><input id="promo" class="grow" placeholder="${t("promo_ph")}" style="text-transform:uppercase;direction:ltr"/><button class="btn small light" id="apply" style="margin:0;width:auto">${t("apply")}</button></div>
         </div>
         <div class="card invite">
-          <div class="row"><div class="li-ic" style="background:#E8F7F0;color:#0B7A55">${ic("share")}</div><div class="grow"><h3>${t("invite")}</h3><div class="muted small">${t("invite_sub", { n: money(reward) })}</div></div></div>
+          <div class="row"><div class="li-ic" style="background:#F1F3F6;color:#0B1526">${ic("share")}</div><div class="grow"><h3>${t("invite")}</h3><div class="muted small">${t("invite_sub", { n: money(reward) })}</div></div></div>
           <div class="code-box"><span class="muted small">${t("your_code")}</span><b dir="ltr">${esc(p.referral_code || "")}</b><button class="chip-btn" id="cpy">${ic("doc", "xs")} ${t("copy")}</button></div>
           <button class="btn" id="shr">${ic("share", "sm")} ${t("share")}</button>
         </div>
@@ -1018,17 +1146,21 @@
         <div class="grab"></div>
         <h3 style="font-size:19px">${t("need_what", { n: firstName(S.profile.full_name) })}</h3>
         <div id="active"></div>
-        ${GROUPS.map(([g, list]) => `
-          <div class="grp-h">${t(g)}</div>
-          <div class="tiles c${Math.min(5, Math.max(4, list.length))}">
-            ${list.map((k) => `<a class="tile" href="#/new/${k}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></a>`).join("")}
-          </div>`).join("")}
+        <a class="finish-card" href="#/finish">
+          <div class="fc-steps">${[1, 2, 3].map((n) => `<i>${num(n)}</i>`).join("")}</div>
+          <div class="grow"><b>${t("finish_title")}</b><div class="muted small">${t("finish_sub", { n: num(STAGES.length) })}</div></div>
+          ${ic("chev", "rtl-flip")}
+        </a>
+        <div class="grp-h">${t("grp_repairs")}</div>
+        <div class="tiles c4">
+          ${Object.keys(SERVICES).map((k) => `<a class="tile" href="#/new/${k}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></a>`).join("")}
+        </div>
         <div class="home-trust">
           <span>${ic("check", "xs")} ${t("below_market")}</span>
           <span>${ic("shieldok", "xs")} ${t("guarantee")}</span>
         </div>
       </div>`, true);
-    const map = makeMap($("#hmap"), S.lastLoc || CAIRO, S.lastLoc ? 15 : 12);
+    const map = makeMap($("#hmap"), S.lastLoc || CAIRO, S.lastLoc ? 15 : 12, { gmaps: () => gmPlace(S.lastLoc || CAIRO) });
     let me = null;
     const showMe = (loc) => {
       if (me) me.setLatLng(loc); else me = L.marker(loc, { icon: pinIcon("user", "#0B1526") }).addTo(map);
@@ -1072,11 +1204,38 @@
     listen("myreq", "requests", `customer_id=eq.${S.profile.id}`, () => draw().catch(console.error));
   }
 
-  async function viewNewRequest(service, prefTech) {
+  // -------- finishing, stage by stage --------
+  function viewFinishStages(open) {
+    const active = (S.jobTypes || []).filter((j) => j.active && j.kind === "finish");
+    const openN = Number(open) || null;
+    render(`
+      <div class="row" style="margin-bottom:6px">${backBtn("#/")}<h1 class="grow" style="margin:0">${t("finish_title")}</h1></div>
+      <p class="muted small" style="margin-top:4px">${t("finish_intro")}</p>
+      <div class="stages">
+        ${STAGES.map(([n]) => {
+          const items = active.filter((j) => Number(j.stage) === n);
+          if (!items.length) return "";
+          return `<details class="stage" ${n === openN ? "open" : ""} id="st-${n}">
+            <summary><span class="st-n">${num(n)}</span><div class="grow"><b>${t("st_" + n)}</b><div class="muted xsmall">${(items.length === 1 ? t("st_item1") : items.length === 2 ? t("st_item2") : t("st_items", { n: num(items.length) }))}</div></div>${ic("chev", "sm chev-d")}</summary>
+            <div class="st-body">
+              <div class="st-note">${ic("alert", "xs")} <span>${t("stn_" + n)}</span></div>
+              ${items.map((j) => `<a class="st-item" href="#/new/${j.service}/job/${j.id}">${svcIcon(j.service, "li-ic sm")}<div class="grow"><div>${esc(jtName(j))}</div><div class="muted xsmall">${svcName(j.service)} • ${t("from_price", { p: money(j.market_price) })}${j.unit !== "job" ? " / " + t("u_" + j.unit) : ""}</div></div>${ic("chev", "rtl-flip sm")}</a>`).join("")}
+            </div>
+          </details>`;
+        }).join("")}
+      </div>
+      <div class="guide small" style="margin-top:14px">${ic("shieldok", "xs")} ${t("finish_foot")}</div>`);
+    if (openN && $("#st-" + openN)) $("#st-" + openN).scrollIntoView({ block: "center" });
+  }
+
+  async function viewNewRequest(service, prefTech, jobId) {
     if (!SERVICES[service]) { location.hash = "#/"; return; }
-    let jt = null, price = 0, when = "now", qty = 1, useCredit = Number(S.profile.credit) > 0;
+    let jt = null, price = 0, when = "now", qty = 1, useCredit = Number(S.profile.credit) > 0, answers = {};
     const files = [];
     const jobs = S.jobTypes.filter((j) => j.service === service && j.active);
+    const pre = jobId ? jobs.find((j) => j.id === jobId) : null;
+    const repJobs = jobs.filter((j) => j.kind !== "finish"), finJobs = jobs.filter((j) => j.kind === "finish");
+    const chip = (j) => `<button class="chip" data-j="${j.id}">${esc(jtName(j))}${j.unit !== "job" ? ` <span class="unit-tag">/${t("u_" + j.unit)}</span>` : ""}</button>`;
     const [addrRes, techMap] = await Promise.all([
       sb.from("addresses").select("*").eq("user_id", S.profile.id).order("created_at", { ascending: false }),
       prefTech ? profilesMap([prefTech]) : Promise.resolve({}),
@@ -1096,18 +1255,25 @@
         ${addrs.length ? `<div class="addr-chips">${addrs.map((a) => `<button class="chip addr" data-id="${a.id}">${ic("home", "xs")} ${esc(a.label || a.address.slice(0, 18))}</button>`).join("")}</div>` : ""}
         <div class="muted small">${t("move_map")}</div>
         <label>${t("job_type")}</label>
-        <div class="chips" id="jobs">${jobs.map((j) => `<button class="chip" data-j="${j.id}">${esc(jtName(j))}${j.unit !== "job" ? ` <span class="unit-tag">/${t("u_" + j.unit)}</span>` : ""}</button>`).join("")}</div>
+        <div id="jobs">
+          ${pre && pre.kind === "finish" ? `<div class="stage-tag">${t("stage_n", { n: num(pre.stage) })} • ${t("st_" + pre.stage)}</div>` : ""}
+          ${repJobs.length && !(pre && pre.kind === "finish") ? `<div class="sub-h">${t("kind_repair")}</div><div class="chips">${repJobs.map(chip).join("")}</div>` : ""}
+          ${finJobs.length ? `<div class="sub-h">${t("kind_finish")}</div><div class="chips">${finJobs.map(chip).join("")}</div>` : ""}
+          ${pre && pre.kind === "finish" && repJobs.length ? `<div class="sub-h">${t("kind_repair")}</div><div class="chips">${repJobs.map(chip).join("")}</div>` : ""}
+        </div>
         <div id="qtyBox" style="display:none">
           <label id="qtyLbl"></label>
           <div class="stepper qty"><button id="qm">−</button><input id="qty" type="number" inputmode="decimal" min="1" value="1"/><button id="qp">+</button></div>
           <div class="muted xsmall" id="qtyNote">${t("qty_note")}</div>
         </div>
+        <div id="factors"></div>
         <div class="card price-card" id="priceCard" style="margin-top:14px;display:none">
           <div class="row between"><span class="muted">${t("market_avg")}</span><span class="strike" id="mk"></span></div>
           <div class="center" style="margin-top:8px"><div class="muted small">${t("offer_your_fare")}</div></div>
           <div class="stepper"><button id="minus">−</button><div class="val" id="pv"></div><button id="plus">+</button></div>
           <div class="center" style="margin-top:6px"><span class="save" id="sv"></span></div>
           <div class="muted small center" id="ph2" style="margin-top:4px"></div>
+          <details class="fair-why"><summary>${ic("check", "xs")} ${t("fair_why")}</summary><div id="basis"></div></details>
           ${Number(S.profile.credit) > 0 ? `<label class="switch slim" style="margin-top:12px"><span class="toggle sm"><input type="checkbox" id="uc" checked/><i></i></span><span class="grow small">${ic("gift", "xs")} ${t("use_credit", { n: money(S.profile.credit) })}</span></label>` : ""}
         </div>
         <div id="inspect"></div>
@@ -1126,7 +1292,7 @@
         <button class="btn" id="send">${t("find_tech")}</button>
       </div>`, true);
 
-    const map = makeMap($("#nmap"), S.lastLoc || CAIRO, S.lastLoc ? 17 : 12);
+    const map = makeMap($("#nmap"), S.lastLoc || CAIRO, S.lastLoc ? 17 : 12, { gmaps: () => { const c = map.getCenter(); return gmPlace([c.lat, c.lng]); } });
     let located = !!S.lastLoc;
     const locate = (silent) => getPosition().then((l) => { located = true; map.setView(l, 17); }).catch((e) => { if (!silent) toast(errMsg(e), true); });
     $("#me").onclick = () => locate(false);
@@ -1147,9 +1313,32 @@
     $("#saveAddr").onchange = () => { $("#addrLbl").style.display = $("#saveAddr").checked ? "" : "none"; };
     if ($("#uc")) $("#uc").onchange = () => { useCredit = $("#uc").checked; };
 
-    const market = () => Math.round(Number(jt.market_price) * (unitOf(jt) === "job" ? 1 : qty));
+    const market = () => fairMarket(jt, qty, answers, when).market;
+    const drawBasis = () => {
+      const fm = fairMarket(jt, qty, answers, when), u = unitOf(jt), lines = [];
+      lines.push(`<div class="row between"><span>${t("basis_unit")}</span><b>${money(jt.market_price)}${u !== "job" ? " / " + t("u_" + u) : ""}</b></div>`);
+      if (u !== "job") lines.push(`<div class="row between"><span>${t("basis_qty")}</span><b>${num(qty)} ${t("u_" + u)}</b></div>`);
+      jtFactors(jt).forEach((f) => { const o = f.o[optIdx(f, answers)], m = Number(o.m); if (m !== 1) lines.push(`<div class="row between"><span>${esc(fText(o))}</span><b dir="ltr">${m > 1 ? "+" : "−"}${num(Math.round(Math.abs(m - 1) * 100))}%</b></div>`); });
+      if (isUrgent(jt, when)) lines.push(`<div class="row between"><span>${t("basis_urgent")}</span><b dir="ltr">+${num(Number(S.settings.urgent_pct || 10))}%</b></div>`);
+      if (fm.minApplied) lines.push(`<div class="row between"><span>${t("basis_min")}</span><b>${money(jt.min_charge)}</b></div>`);
+      lines.push(`<div class="row between basis-total"><span>${t("market_avg")}</span><b>${money(fm.market)}</b></div>`);
+      lines.push(`<div class="muted xsmall" style="margin-top:6px">${t("fair_note")}</div>`);
+      $("#basis").innerHTML = lines.join("");
+    };
+    const drawFactors = () => {
+      const fs = jtFactors(jt);
+      $("#factors").innerHTML = fs.length ? `<div class="fq-box"><div class="fq-h">${t("fq_title")}</div>${fs.map((f) => `
+        <div class="fq"><div class="fq-q">${esc(fQ(f))}</div>
+          <div class="seg wrap" data-k="${esc(f.k)}">${f.o.map((o, i) => `<button data-i="${i}" class="${i === optIdx(f, answers) ? "on" : ""}">${esc(fText(o))}</button>`).join("")}</div></div>`).join("")}</div>` : "";
+      $$("#factors .seg").forEach((g) => $$("button", g).forEach((b) => (b.onclick = () => {
+        answers[g.dataset.k] = Number(b.dataset.i);
+        $$("button", g).forEach((x) => x.classList.toggle("on", x === b));
+        price = 0; showPrice();
+      })));
+    };
     const showPrice = () => {
       if (!jt) return;
+      drawBasis();
       const mk = market(), ap = appPrice(mk), fl = floorPrice(ap);
       price = Math.min(Math.max(price || ap, fl), mk);
       $("#priceCard").style.display = "";
@@ -1162,14 +1351,15 @@
     };
     const stepAmt = () => (price >= 2000 ? 50 : 10);
     $$("#jobs .chip").forEach((b) => (b.onclick = () => {
-      jt = jobType(Number(b.dataset.j)); price = 0;
+      jt = jobType(Number(b.dataset.j)); price = 0; answers = {};
       $$("#jobs .chip").forEach((x) => x.classList.toggle("on", x === b));
       const u = unitOf(jt);
       $("#qtyBox").style.display = u === "job" ? "none" : "";
-      if (u !== "job") { $("#qtyLbl").textContent = t("qty_" + u); qty = u === "m2" ? 20 : 1; $("#qty").value = qty; }
+      if (u !== "job") { $("#qtyLbl").textContent = t("qty_" + u); qty = u === "m2" ? 20 : u === "point" ? 10 : 1; $("#qty").value = qty; }
       else qty = 1;
+      drawFactors();
       const items = checklist(jt);
-      $("#inspect").innerHTML = items.length ? `<details class="card inspect-prev"><summary><div class="row"><div class="li-ic" style="background:#EEE8FF;color:#5B3CC4">${ic("shieldok")}</div><div class="grow"><b>${t("inspect_preview")}</b><div class="muted small">${t("inspect_preview_sub")}</div></div>${ic("chev", "sm chev-d")}</div></summary>${checklistBlock(jt, false)}</details>` : "";
+      $("#inspect").innerHTML = items.length ? `<details class="card inspect-prev"><summary><div class="row"><div class="li-ic" style="background:#F1F3F6;color:#0B1526">${ic("shieldok")}</div><div class="grow"><b>${t("inspect_preview")}</b><div class="muted small">${t("inspect_preview_sub")}</div></div>${ic("chev", "sm chev-d")}</div></summary>${checklistBlock(jt, false)}</details>` : "";
       showPrice();
     }));
     const setQty = (v) => { qty = Math.max(1, Math.min(10000, Math.round(v * 10) / 10 || 1)); $("#qty").value = qty; price = 0; showPrice(); };
@@ -1178,7 +1368,8 @@
     $("#qty").onchange = () => setQty(Number($("#qty").value));
     $("#minus").onclick = () => { price -= stepAmt(); showPrice(); };
     $("#plus").onclick = () => { price += stepAmt(); showPrice(); };
-    $$("#when button").forEach((b) => (b.onclick = () => { when = b.dataset.w; $$("#when button").forEach((x) => x.classList.toggle("on", x === b)); }));
+    $$("#when button").forEach((b) => (b.onclick = () => { when = b.dataset.w; $$("#when button").forEach((x) => x.classList.toggle("on", x === b)); if (jt) { price = 0; showPrice(); } }));
+    if (pre) { const pb = $(`#jobs .chip[data-j="${pre.id}"]`); if (pb) { pb.click(); setTimeout(() => pb.scrollIntoView({ block: "center", behavior: "smooth" }), 300); } }
     $("#phf").onchange = () => {
       files.length = 0;
       Array.from($("#phf").files).slice(0, 3).forEach((f) => files.push(f));
@@ -1198,7 +1389,7 @@
         const photos = [];
         for (let i = 0; i < files.length; i++) photos.push(publicUrl(await upload("photos", files[i], "p" + i)));
         const row = {
-          customer_id: S.profile.id, service, job_type_id: jt.id, description, photos, quantity: qty,
+          customer_id: S.profile.id, service, job_type_id: jt.id, description, photos, quantity: qty, answers,
           lat: c.lat, lng: c.lng, address, when_text: when, offered_price: price, use_credit: useCredit && Number(S.profile.credit) > 0,
         };
         if (prefTech) row.preferred_tech = prefTech;
@@ -1213,7 +1404,8 @@
   // -------- live tracking panel (customer) --------
   function mountTracking(r, tp) {
     const home = [r.lat, r.lng];
-    const map = makeMap($("#tmap"), home, 14);
+    let lastPosRef = null;
+    const map = makeMap($("#tmap"), home, 14, { gmaps: () => lastPosRef ? gmRoute(home, lastPosRef) : gmPlace(home) });
     L.marker(home, { icon: pinIcon("home", "#0B1526") }).addTo(map);
     let car = null, route = null, layers = [], lastRouteAt = 0, lastPos = null, alerted = { near: false, arrived: false };
     const eta = $("#eta"), banner = $("#tbanner");
@@ -1227,7 +1419,7 @@
       const first = !car;
       if (!car) { car = L.marker(pos, { icon: carIcon(), zIndexOffset: 500 }).addTo(map); }
       else { rotateCar(car, bearing(lastPos || pos, pos)); glide(car, pos); }
-      lastPos = pos;
+      lastPos = pos; lastPosRef = pos;
       const moved = route ? dKm(route.origin, pos) : Infinity;
       const rem0 = route && remaining(route, pos);
       if (!route || (rem0 && rem0.off > 0.12) || moved > 0.6 || Date.now() - lastRouteAt > 90000) {
@@ -1396,7 +1588,7 @@
           if (r.status === "review" || r.status === "working") {
             const items = checklist(jt);
             body += `<div class="card review-card ${r.status === "review" ? "hot" : ""}">
-              <div class="row"><div class="li-ic" style="background:#EEE8FF;color:#5B3CC4">${ic("shieldok")}</div><div class="grow"><h3>${t("inspect_title")}</h3><div class="muted small">${t("inspect_sub")}</div></div></div>
+              <div class="row"><div class="li-ic" style="background:#F1F3F6;color:#0B1526">${ic("shieldok")}</div><div class="grow"><h3>${t("inspect_title")}</h3><div class="muted small">${t("inspect_sub")}</div></div></div>
               ${checklistBlock(jt, r.status === "review")}
               ${r.status === "review" ? `<div class="review-cd" data-deadline="${new Date(r.review_at).getTime() + REVIEW_SEC * 1000}" data-total="${REVIEW_SEC * 1000}">
                   <div class="cd-track"></div><div class="cd-bar"></div><span class="muted xsmall">${ic("clock", "xs")} <span class="cd-time"></span></span></div>
@@ -1910,6 +2102,7 @@
                   ${svcIcon(r.service, "li-ic")}
                 </div>
                 <div class="inc-body">
+                  ${answersHtml(r)}
                   <div>${esc(r.description)}</div>
                   ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
                   <div class="mini-map" id="rmap"></div>
@@ -1925,7 +2118,7 @@
               </div>
               ${queue.length > 1 ? `<div class="queue-note">${t("more_requests", { n: num(queue.length - 1) })}</div>` : ""}`;
             S.maps.forEach((m) => m.remove()); S.maps = [];
-            const mm = makeMap($("#rmap"), [r.lat, r.lng], 14, { dragging: false, scrollWheelZoom: false, touchZoom: false, doubleClickZoom: false });
+            const mm = makeMap($("#rmap"), [r.lat, r.lng], 14, { dragging: false, scrollWheelZoom: false, touchZoom: false, doubleClickZoom: false, gmaps: () => gmRoute([r.lat, r.lng], S.lastLoc) });
             L.marker([r.lat, r.lng], { icon: pinIcon("home", "#0B1526") }).addTo(mm);
             if (S.profile.lat != null) {
               const me2 = [S.profile.lat, S.profile.lng];
@@ -2053,6 +2246,7 @@
                 ${Number(r.credit_used) > 0 ? `<div class="muted xsmall">${t("pay_cash")}: <b>${money(Number(r.final_price) - Number(r.credit_used))}</b></div>` : ""}</div>
             </div>
             ${Number(r.credit_used) > 0 ? `<div class="guide small">${ic("gift", "xs")} ${t("promo_credit_tech", { n: money(r.credit_used) })}</div>` : ""}
+            ${answersHtml(r)}
             <div style="margin-top:10px">${esc(r.description)}</div>
             ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
             ${trackStepper(r.status)}
@@ -2070,7 +2264,7 @@
             </div>` : ""}
           ${r.status === "done" ? `<div class="card center">${ic("check", "lg")}<h3>${t("job_done")}</h3><div class="muted small">${t("commission_taken", { n: money(r.commission) })}</div>
               <a class="btn light" href="#/receipt/${r.id}">${ic("receipt", "sm")} ${t("view_receipt")}</a></div>` : ""}
-          ${checklist(jt).length && r.status !== "done" ? `<div class="card"><div class="row"><div class="li-ic" style="background:#EEE8FF;color:#5B3CC4">${ic("shieldok")}</div><div class="grow"><h3>${t("inspect_title")}</h3><div class="muted small">${t("inspect_preview_sub")}</div></div></div>${checklistBlock(jt, false)}</div>` : ""}
+          ${checklist(jt).length && r.status !== "done" ? `<div class="card"><div class="row"><div class="li-ic" style="background:#F1F3F6;color:#0B1526">${ic("shieldok")}</div><div class="grow"><h3>${t("inspect_title")}</h3><div class="muted small">${t("inspect_preview_sub")}</div></div></div>${checklistBlock(jt, false)}</div>` : ""}
           ${r.status !== "done" ? suppliersBlock(r.service, false, [r.lat, r.lng]) : ""}`);
         if ($("#jmap")) disposeLive = mountTechMap(r, live);
         if (CHAT_OPEN.includes(r.status)) chatBadge(r.id);
@@ -2098,7 +2292,7 @@
   // small live map on the job page: my position -> customer, route + ETA
   function mountTechMap(r, live) {
     const dest = [r.lat, r.lng];
-    const map = makeMap($("#jmap"), dest, 15);
+    const map = makeMap($("#jmap"), dest, 15, { gmaps: () => gmRoute(dest, S.lastLoc) });
     L.marker(dest, { icon: pinIcon("home", "#0B1526") }).addTo(map);
     if (!live) return () => {};
     let me = null, route = null, layers = [], prev = null, stopped = false;
@@ -2145,7 +2339,7 @@
         </div>
       </div>`, true);
     try { if ("wakeLock" in navigator) S.wake = await navigator.wakeLock.request("screen"); } catch (e) { /* not supported */ }
-    const map = makeMap($("#nmap"), S.lastLoc || dest, 17, { zoomControl: false });
+    const map = makeMap($("#nmap"), S.lastLoc || dest, 17, { zoomControl: false, gmaps: () => gmRoute(dest, S.lastLoc) });
     L.marker(dest, { icon: pinIcon("home", "#0B1526") }).addTo(map);
     let me = null, route = null, layers = [], stepIdx = 0, follow = true, prev = null, routing = false, lastRoute = 0;
     $("#follow").onclick = () => { follow = !follow; $("#follow").classList.toggle("on", follow); if (follow && prev) map.setView(prev, 17); };
@@ -2426,7 +2620,7 @@
         <div class="row" style="margin-top:10px">
           <input class="grow" id="nn-${k}" placeholder="${t("new_job")}" />
           <input style="width:90px" id="np-${k}" type="number" placeholder="${t("price")}" />
-          <select id="nu-${k}" style="width:74px">${["job", "m2", "m", "day", "trip"].map((u) => `<option value="${u}">${u === "job" ? "—" : t("u_" + u)}</option>`).join("")}</select>
+          <select id="nu-${k}" style="width:74px">${["job", "m2", "m", "point", "unit", "day", "trip"].map((u) => `<option value="${u}">${u === "job" ? "—" : t("u_" + u)}</option>`).join("")}</select>
           <button class="btn light small add" data-s="${k}">${t("add")}</button>
         </div></div>`).join("")}
       <button class="btn" id="save">${t("save_all")}</button>`);
