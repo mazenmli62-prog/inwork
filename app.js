@@ -29,6 +29,7 @@
   const P = {
     home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
     brick: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 9.7h18M3 14.3h18M9 5v4.7M15 5v4.7M6 9.7v4.6M12 9.7v4.6M18 9.7v4.6M9 14.3V19M15 14.3V19"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
     copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
@@ -1004,6 +1005,7 @@
       if (role === "customer") {
         if (parts[0] === "finish") return viewFinishStages(parts[1]);
         if (parts[0] === "pkg" && parts[1]) return viewPackage(parts[1]);
+        if (parts[0] === "other") return viewOtherProblem();
         if (parts[0] === "project" && parts[1]) return viewPackage(null, parts[1]);
         if (parts[0] === "new" && parts[1]) return viewNewRequest(parts[1], parts[2] === "tech" ? parts[3] : null, parts[2] === "job" ? Number(parts[3]) : null, parts[2] === "job" ? Number(parts[4]) || null : null);
         if (parts[0] === "req" && parts[1]) return viewCustomerRequest(parts[1]);
@@ -1214,7 +1216,8 @@
           <div class="code-box"><span class="muted small">${t("your_code")}</span><b dir="ltr">${esc(p.referral_code || "")}</b><button class="chip-btn" id="cpy">${ic("doc", "xs")} ${t("copy")}</button></div>
           <button class="btn" id="shr">${ic("share", "sm")} ${t("share")}</button>
         </div>
-        <h2>${t("my_addresses")}</h2><div id="addrs"><div class="loading"><div class="spinner"></div></div></div>` : ""}
+        <h2>${t("my_addresses")}</h2><div id="addrs"><div class="loading"><div class="spinner"></div></div></div>
+        <div class="card"><label class="switch slim" style="margin:0"><span class="grow"><b>${t("mode_pro")}</b><div class="muted small">${t("mode_pro_sub")}</div></span><span class="toggle sm"><input type="checkbox" id="proSw" ${proMode() ? "checked" : ""}/><i></i></span></label></div>` : ""}
       <div class="card">
         <div class="row between notif-row">
           <div class="row grow">${ic("bell")}<div><b>${t("notif_t")}</b><div class="muted small">${pushOn() ? t("notif_on") : t("notif_sub")}</div></div></div>
@@ -1239,6 +1242,7 @@
       <div class="card flat row">${ic("shield")}<div class="muted small">${t("privacy")}</div></div>
       <button class="btn ghost" id="out">${ic("logout", "sm")} ${t("logout")}</button>`);
     $$("#lng button").forEach((b) => (b.onclick = () => setLang(b.dataset.l)));
+    if ($("#proSw")) $("#proSw").onchange = (e) => { setMode(e.target.checked); toast(t(e.target.checked ? "mode_pro_on" : "mode_simple_on")); };
     if ($("#saveSvcs")) {
       $$("#svcs .tile.pick").forEach((b) => (b.onclick = () => $$("#svcs .tile.pick").forEach((x) => x.classList.toggle("on", x === b))));
       $("#saveSvcs").onclick = (e) => run(e.currentTarget, async () => {
@@ -1347,6 +1351,9 @@
     ["acdrip", "snow", "ac", "AC water leak"], ["light", "bolt", "electrical", "Install a light or chandelier"],
     ["heater", "drop", "plumbing", "Water heater installation"], ["gyps", "ceiling", "gypsum", "Repair a crack or hole in gypsum"],
   ];
+  // Two modes for customers: simple (default, plain words) and pro (engineers & contractors: every catalog item)
+  const proMode = () => { try { return localStorage.getItem("mode") === "pro"; } catch (e) { return false; } };
+  const setMode = (pro) => { try { localStorage.setItem("mode", pro ? "pro" : "simple"); } catch (e) { /* ignore */ } };
   const jobByEn = (en) => (S.jobTypes || []).find((j) => j.active && j.name_en === en);
 
   const PKGS = {
@@ -1551,6 +1558,16 @@
   }
   function debounce(fn, ms) { let tm = null; return (...a) => { clearTimeout(tm); tm = setTimeout(() => fn(...a), ms); }; }
 
+  function viewOtherProblem() {
+    render(`
+      <div class="row" style="margin-bottom:6px">${backBtn("#/")}<div class="grow"><h1 style="margin:0">${t("sym_other")}</h1><div class="muted small">${t("other_sub")}</div></div></div>
+      <div class="sym-grid" style="margin-top:12px">
+        ${Object.keys(SERVICES).map((k) => { const j = (S.jobTypes || []).find((x) => x.active && x.service === k && x.kind !== "finish" && x.name_en === "Something else (inspection)"); return j ? `<a class="sym" data-j="${j.id}" data-s="${k}" href="#/new/${k}/job/${j.id}"><span class="sym-ic">${ic(SERVICES[k])}</span><span>${t("other_" + k)}</span></a>` : ""; }).join("")}
+      </div>
+      <div class="guide small" style="margin-top:14px">${ic("shieldok", "xs")} ${t("other_note")}</div>`);
+    $$(".sym").forEach((a) => (a.onclick = () => { S.simple = { jobId: Number(a.dataset.j), title: t("other_" + a.dataset.s) }; }));
+  }
+
   async function homeProjects() {
     const box = $("#myProjects");
     if (!box) return;
@@ -1574,11 +1591,13 @@
           ${SYMPTOMS.map(([k, icn, svc, en], i) => { const j = jobByEn(en); return j ? `<a class="sym ${i >= 8 ? "more hidden" : ""}" data-k="${k}" data-j="${j.id}" href="#/new/${svc}/job/${j.id}"><span class="sym-ic">${ic(icn)}</span><span>${t("sym_" + k)}</span></a>` : ""; }).join("")}
         </div>
         <button class="btn link small" id="symMore">${t("sym_more", { n: num(SYMPTOMS.length) })}</button>
+        <a class="sym other-sym" href="#/other"><span class="sym-ic">${ic("search")}</span><span>${t("sym_other")}</span>${ic("chev", "sm rtl-flip")}</a>
         <div class="grp-h">${t("home_pkgs")}</div>
         <div class="pkg-grid">
           ${Object.keys(PKGS).map((k) => `<a class="pkg" href="#/pkg/${k}"><span class="pkg-ic">${ic(PKGS[k].ic)}</span><b>${t("pkg_" + k)}</b><span class="muted xsmall">${t("pkg_" + k + "_sub")}</span></a>`).join("")}
         </div>
         <div id="myProjects"></div>
+        ${proMode() ? `
         <div class="grp-h">${t("home_all")}</div>
         <div class="tiles c4">
           ${Object.keys(SERVICES).map((k) => `<a class="tile" href="#/new/${k}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></a>`).join("")}
@@ -1587,12 +1606,14 @@
           <div class="fc-steps">${[1, 2, 3].map((n) => `<i>${num(n)}</i>`).join("")}</div>
           <div class="grow"><b>${t("finish_title")}</b><div class="muted small">${t("finish_pro_sub", { n: num(STAGES.length) })}</div></div>
           ${ic("chev", "rtl-flip")}
-        </a>
+        </a>` : ""}
+        <button class="mode-link" id="modeLink">${ic(proMode() ? "user" : "tools", "xs")} ${t(proMode() ? "mode_to_simple" : "mode_to_pro")}</button>
         <div class="home-trust">
           <span>${ic("check", "xs")} ${t("below_market")}</span>
           <span>${ic("shieldok", "xs")} ${t("guarantee")}</span>
         </div>
       </div>`, true);
+    $("#modeLink").onclick = () => { setMode(!proMode()); toast(t(proMode() ? "mode_pro_on" : "mode_simple_on")); router(); };
     $("#symMore").onclick = () => { $$("#syms .sym.more").forEach((x) => x.classList.remove("hidden")); $("#symMore").remove(); };
     $$("#syms .sym").forEach((a) => (a.onclick = () => { S.simple = { jobId: Number(a.dataset.j), title: t("sym_" + a.dataset.k) }; }));
     homeProjects().catch(console.error);
@@ -1673,7 +1694,7 @@
     const files = [];
     const jobs = S.jobTypes.filter((j) => j.service === service && j.active);
     const pre = jobId ? jobs.find((j) => j.id === jobId) : null;
-    const repJobs = jobs.filter((j) => j.kind !== "finish"), finJobs = jobs.filter((j) => j.kind === "finish");
+    const repJobs = jobs.filter((j) => j.kind !== "finish"), finJobs = jobs.filter((j) => j.kind === "finish" && (proMode() || (pre && pre.id === j.id)));
     const chip = (j) => `<button class="chip" data-j="${j.id}">${esc(jtName(j))}${j.unit !== "job" ? ` <span class="unit-tag">/${t("u_" + j.unit)}</span>` : ""}</button>`;
     const [addrRes, techMap] = await Promise.all([
       sb.from("addresses").select("*").eq("user_id", S.profile.id).order("created_at", { ascending: false }),
