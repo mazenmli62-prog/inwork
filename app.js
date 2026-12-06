@@ -28,9 +28,6 @@
   // ---------------- icons ----------------
   const P = {
     home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
-    brick: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 9.7h18M3 14.3h18M9 5v4.7M15 5v4.7M6 9.7v4.6M12 9.7v4.6M18 9.7v4.6M9 14.3V19M15 14.3V19"/>',
-    search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
-    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
     copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
@@ -94,12 +91,12 @@
   // ---------------- constants ----------------
   const SERVICES = {
     plumbing: "drop", electrical: "bolt", ac: "snow", carpentry: "saw", aluminum: "window",
-    painting: "roller", plastering: "trowel", tiling: "grid", gypsum: "ceiling", insulation: "umbrella", demolition: "hammer", masonry: "brick",
+    painting: "roller", plastering: "trowel", tiling: "grid", gypsum: "ceiling", insulation: "umbrella", demolition: "hammer",
   };
   const GROUPS = [
     ["grp_repairs", ["plumbing", "electrical", "ac", "carpentry", "aluminum"]],
     ["grp_finishing", ["painting", "plastering", "tiling", "gypsum", "insulation"]],
-    ["grp_labour", ["masonry", "demolition"]],
+    ["grp_labour", ["demolition"]],
   ];
   // Engineering finishing, in the order the work is done on site
   const STAGES = [
@@ -107,11 +104,8 @@
     [8, "gypsum"], [9, "tiling"], [10, "painting"], [11, "carpentry"], [12, "electrical"], [13, "painting"], [14, "demolition"],
   ];
   const STATUS_CLS = { open: "amber", assigned: "blue", on_the_way: "blue", arrived: "blue", working: "blue", review: "violet", done: "ok", cancelled: "red" };
-  // Simplified flow: accepting an offer means the technician is on the way; tapping "arrived" means work has started.
-  // ("assigned" and "arrived" remain only for requests created before this change.)
-  const JOB_FLOW = ["on_the_way", "working", "review", "done"];
-  const FLOW_OF = { assigned: "on_the_way", arrived: "working" };
-  const NEXT_STEP = { assigned: "working", on_the_way: "working", arrived: "working", working: "review" };
+  const JOB_FLOW = ["assigned", "on_the_way", "arrived", "working", "review", "done"];
+  const NEXT_STEP = { assigned: "on_the_way", on_the_way: "arrived", arrived: "working", working: "review" };
   const LIVE = ["assigned", "on_the_way", "arrived"];
   const CHAT_OPEN = ["assigned", "on_the_way", "arrived", "working", "review"];
   const WHENS = ["now", "today", "tomorrow"];
@@ -256,54 +250,6 @@
     if (filter) opts.filter = filter;
     const ch = sb.channel(name + "-" + Math.random().toString(36).slice(2)).on("postgres_changes", opts, cb).subscribe();
     S.channels.push(ch);
-  }
-
-  // ---------------- in-app notifications (while the app is open, on any screen) ----------------
-  // Push notifications cover the closed app; this banner covers the open one.
-  let inbox = null;
-  function stopInbox() { if (inbox) { sb.removeChannel(inbox.ch); inbox = null; } }
-  function startInbox() {
-    const p = S.profile;
-    if (!p || !p.id || (inbox && inbox.id === p.id)) return;
-    stopInbox();
-    const isC = p.role === "customer", isT = p.role === "technician";
-    if (!isC && !isT) return;
-    const ch = sb.channel("inbox-" + p.id);
-    // realtime doesn't send the previous row, so remember each request's last status to react only to real status changes
-    const known = {};
-    sb.from("requests").select("id,status").eq(isC ? "customer_id" : "technician_id", p.id).not("status", "in", "(done,cancelled)").limit(100)
-      .then(({ data }) => (data || []).forEach((x) => { if (!(x.id in known)) known[x.id] = x.status; }));
-    ch.on("postgres_changes", { event: "UPDATE", schema: "public", table: "requests", filter: (isC ? "customer_id=eq." : "technician_id=eq.") + p.id }, ({ new: n }) => {
-      if (!n) return;
-      const prev = known[n.id];
-      known[n.id] = n.status;
-      if (prev === n.status) return;
-      const k = isC ? { on_the_way: "inb_on_the_way", working: "inb_working", review: "inb_review", done: "inb_done_c" }[n.status]
-                    : { on_the_way: "inb_accepted", done: "inb_done_t", cancelled: "inb_cancelled" }[n.status];
-      if (k) inAppNotify(t(k), jobName(n), (isC ? "#/req/" : "#/job/") + n.id, n.status === "review" ? "shieldok" : n.status === "on_the_way" ? "nav" : "bell");
-    });
-    if (isC) ch.on("postgres_changes", { event: "INSERT", schema: "public", table: "offers" }, ({ new: o }) => {
-      if (o && o.status === "pending") inAppNotify(t("inb_offer", { p: money(o.price) }), t("inb_offer_sub"), "#/req/" + o.request_id, "bell");
-    });
-    ch.on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, ({ new: m }) => {
-      if (!m || m.sender_id === p.id || location.hash === "#/chat/" + m.request_id) return;
-      inAppNotify(t("inb_msg"), String(m.body || "").slice(0, 90), "#/chat/" + m.request_id, "chat");
-    });
-    ch.subscribe();
-    inbox = { id: p.id, ch };
-  }
-  function inAppNotify(title, body, url, icon = "bell") {
-    let box = $("#inapp");
-    if (!box) { box = document.createElement("div"); box.id = "inapp"; document.body.appendChild(box); }
-    const el = document.createElement("button");
-    el.className = "inapp";
-    el.innerHTML = `<span class="inapp-ic">${ic(icon)}</span><span class="grow"><b>${esc(title)}</b><span class="muted small">${esc(body || "")}</span></span>${ic("chev", "sm rtl-flip")}`;
-    el.onclick = () => { el.remove(); if (url) location.hash = url; };
-    box.prepend(el);
-    while (box.children.length > 3) box.lastChild.remove();
-    requestAnimationFrame(() => el.classList.add("show"));
-    try { beep(); if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch (e) { /* ignore */ }
-    setTimeout(() => { el.classList.remove("show"); setTimeout(() => el.remove(), 350); }, 7000);
   }
 
   // ---------------- countdown engine ----------------
@@ -509,38 +455,6 @@
     html: `<div class="map-pin-ic ${cls}" style="background:${color}">${ic(iconName)}</div>`,
     className: "", iconSize: [40, 40], iconAnchor: [20, 20],
   });
-  const techDot = (svc) => L.divIcon({
-    html: `<div class="tech-dot">${ic(SERVICES[svc] || "tools")}</div>`, className: "", iconSize: [30, 30], iconAnchor: [15, 15],
-  });
-  // customer, while searching: map of available technicians around the job (blurred positions from the server)
-  const NEAR_CACHE = {};
-  async function nearbyTechs(reqId) {
-    const c = NEAR_CACHE[reqId];
-    if (c && Date.now() - c.at < 30000) return c.list;
-    const { data, error } = await sb.rpc("nearby_techs", { p_request: reqId });
-    const list = error ? (c ? c.list : []) : data || [];
-    NEAR_CACHE[reqId] = { at: Date.now(), list };
-    return list;
-  }
-  async function mountNearMap(r) {
-    const el = $("#nearMap");
-    if (!el) return;
-    const home = [r.lat, r.lng];
-    const map = makeMap(el, home, 14, { gmaps: () => gmPlace(home), dragging: true, scrollWheelZoom: false });
-    S.maps.push(map);
-    L.circle(home, { radius: RADIUS_KM * 1000, color: "#0B1526", weight: 1, opacity: 0.25, fillOpacity: 0.04, interactive: false }).addTo(map);
-    L.marker(home, { icon: L.divIcon({ html: `<div class="map-radar"><span></span><span></span></div>`, className: "", iconSize: [140, 140], iconAnchor: [70, 70] }), interactive: false }).addTo(map);
-    L.marker(home, { icon: pinIcon("home", "#0B1526"), zIndexOffset: 600 }).addTo(map);
-    const list = await nearbyTechs(r.id);
-    if (!$("#nearMap")) return;
-    list.forEach((p) => L.marker([p.lat, p.lng], { icon: techDot(r.service) }).addTo(map));
-    if (list.length) map.fitBounds(L.latLngBounds([home, ...list.map((p) => [p.lat, p.lng])]), { paddingTopLeft: [30, 60], paddingBottomRight: [30, 100], maxZoom: 15 });
-    const near = list.length ? Math.min(...list.map((p) => Number(p.km))) : null;
-    const chip = $("#nearChip");
-    if (chip) chip.innerHTML = list.length
-      ? `<b>${list.length === 1 ? t("near_1") : t("near_n", { n: num(list.length) })}</b><span class="muted xsmall">${t("near_closest", { d: fmtDist(Math.max(near, 0.2)) })}</span>`
-      : `<b>${t("near_0")}</b><span class="muted xsmall">${t("near_0_sub")}</span>`;
-  }
   const carIcon = () => L.divIcon({
     html: `<div class="car-ic"><div class="car-pulse"></div><div class="car-body">${ic("arrow")}</div></div>`,
     className: "", iconSize: [48, 48], iconAnchor: [24, 24],
@@ -752,7 +666,7 @@
   const hasPhone = (s) => PHONE_RX.test(String(s).replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)));
 
   // ---------------- materials list (written by the technician) ----------------
-  const MAT_UNITS = ["pc", "bag", "m", "m2", "m3", "l", "kg", "ton", "roll", "box", "can", "tin", "sheet"];
+  const MAT_UNITS = ["pc", "bag", "m", "m2", "l", "kg", "ton", "roll", "box", "can"];
   const MAT_SUGG = {
     plumbing: [["مواسير بي بي آر", "PPR pipes"], ["أكواع وتيهات", "Elbows & tees"], ["محابس", "Valves"], ["مواسير صرف", "Drain pipes"], ["شريط تيفلون", "Teflon tape"], ["خلاط", "Mixer"]],
     electrical: [["سلك 2 مم", "2 mm wire"], ["سلك 3 مم", "3 mm wire"], ["خراطيم", "Conduits"], ["علب", "Boxes"], ["قواطع", "Breakers"], ["مفاتيح وبرايز", "Switches & sockets"]],
@@ -807,7 +721,6 @@
     };
     openModal(`<h3>${t("mat_title")}</h3><div class="muted small">${t("mat_editor_sub")}</div>
       ${sugg.length ? `<div class="chips me-sugg">${sugg.map((x) => `<button class="chip" data-s="${esc(x)}">+ ${esc(x)}</button>`).join("")}</div>` : ""}
-      ${(() => { const j = jobType(r.job_type_id); return j && Array.isArray(j.materials) && j.materials.length ? `<button class="btn small light me-calc" id="meCalc">${ic("list", "xs")} ${t("calc_fill", { q: unitOf(j) === "job" ? "" : `${num(fmtQty(r.quantity || 1))} ${t("u_" + unitOf(j))}` })}</button>` : ""; })()}
       <div id="meRows"></div>
       <button class="btn light small" id="meAdd">${ic("plus", "xs")} ${t("mat_add_row")}</button>
       <button class="btn" id="meSave">${t("mat_save")}</button>`, (m) => {
@@ -818,14 +731,6 @@
         if (empty >= 0) rows[empty].name = c.dataset.s; else rows.push({ name: c.dataset.s, qty: 1, unit: "pc", note: "" });
         paint(m);
       }));
-      if ($("#meCalc", m)) $("#meCalc", m).onclick = () => {
-        collect(m);
-        const j = jobType(r.job_type_id);
-        const calc = toEditorRows(calcMats([{ j, qty: unitOf(j) === "job" ? 1 : Number(r.quantity) || 1, ans: r.answers || {} }]));
-        rows = rows.filter((x) => x.name);
-        calc.forEach((c) => { if (!rows.find((x) => x.name === c.name)) rows.push(c); });
-        paint(m); toast(t("calc_filled"));
-      };
       $("#meAdd", m).onclick = () => { collect(m); rows.push({ name: "", qty: 1, unit: "pc", note: "" }); paint(m); const ins = $$(".me-name", m); ins[ins.length - 1].focus(); };
       $("#meSave", m).onclick = (e) => run(e.currentTarget, async () => {
         collect(m);
@@ -944,7 +849,7 @@
   }
   const guaranteeChip = () => `<a href="#/help" class="g-chip">${ic("shieldok", "xs")} ${t("guarantee")}</a>`;
   const trackStepper = (status) => {
-    const idx = JOB_FLOW.indexOf(FLOW_OF[status] || status);
+    const idx = JOB_FLOW.indexOf(status);
     const n = JOB_FLOW.length - 1;
     return `<div class="track"><div class="bar" style="width:calc(${(Math.max(0, idx) / n) * 100}% - ${idx === n ? 24 : 0}px)"></div>
       ${t("flow").map((s, i) => `<div class="st ${i <= idx ? "on" : ""}"><div class="dot">${i <= idx ? ic("check") : ""}</div>${s}</div>`).join("")}
@@ -953,7 +858,6 @@
 
   // ---------------- layout ----------------
   function setNav() {
-    startInbox();
     const nav = $("#bottom-nav");
     const top = $("#top-right");
     if (!S.profile || (S.profile.role === "technician" && (S.profile.status !== "approved" || !S.profile.id_front_path))) {
@@ -1004,10 +908,7 @@
       if (parts[0] === "chat" && parts[1]) return viewChat(parts[1]);
       if (role === "customer") {
         if (parts[0] === "finish") return viewFinishStages(parts[1]);
-        if (parts[0] === "pkg" && parts[1]) return viewPackage(parts[1]);
-        if (parts[0] === "other") return viewOtherProblem();
-        if (parts[0] === "project" && parts[1]) return viewPackage(null, parts[1]);
-        if (parts[0] === "new" && parts[1]) return viewNewRequest(parts[1], parts[2] === "tech" ? parts[3] : null, parts[2] === "job" ? Number(parts[3]) : null, parts[2] === "job" ? Number(parts[4]) || null : null);
+        if (parts[0] === "new" && parts[1]) return viewNewRequest(parts[1], parts[2] === "tech" ? parts[3] : null, parts[2] === "job" ? Number(parts[3]) : null);
         if (parts[0] === "req" && parts[1]) return viewCustomerRequest(parts[1]);
         if (parts[0] === "my") return viewMyRequests();
         if (parts[0] === "home") return viewHomeFile();
@@ -1201,11 +1102,7 @@
           <div class="card"><div class="num">${num(p.jobs_count)}</div><div class="muted small">${t("jobs_done", { n: "" }).trim()}</div></div>
           <div class="card"><div class="num">${num(p.years_exp || 0)}</div><div class="muted small">${t("years")}</div></div>
         </div>
-        <a class="btn light" href="#/tech/${p.id}">${ic("user", "sm")} ${t("view_profile")}</a>
-        <div class="card" id="svcs"><h3>${t("my_svcs")}</h3><div class="muted small">${t("my_svcs_sub")}</div>
-          ${p.status === "approved" ? `<div class="sup-note">${ic("alert", "xs")}<span>${t("trade_review_note")}</span></div>` : ""}
-          ${GROUPS.map(([g, list]) => `<div class="grp-h">${t(g)}</div><div class="tiles">${list.map((k) => `<div class="tile pick ${(p.services || [])[0] === k ? "on" : ""}" data-s="${k}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></div>`).join("")}</div>`).join("")}
-          <button class="btn" id="saveSvcs">${t("save")}</button></div>` : ""}
+        <a class="btn light" href="#/tech/${p.id}">${ic("user", "sm")} ${t("view_profile")}</a>` : ""}
       ${isC ? `
         <div class="card credit-card">
           <div class="row between"><div><div class="muted small" style="color:#AEB7C6">${t("credit")}</div><div class="price" style="color:#fff;font-size:28px">${money(p.credit)}</div></div><div class="gift-ic">${ic("gift")}</div></div>
@@ -1216,8 +1113,7 @@
           <div class="code-box"><span class="muted small">${t("your_code")}</span><b dir="ltr">${esc(p.referral_code || "")}</b><button class="chip-btn" id="cpy">${ic("doc", "xs")} ${t("copy")}</button></div>
           <button class="btn" id="shr">${ic("share", "sm")} ${t("share")}</button>
         </div>
-        <h2>${t("my_addresses")}</h2><div id="addrs"><div class="loading"><div class="spinner"></div></div></div>
-        <div class="card"><label class="switch slim" style="margin:0"><span class="grow"><b>${t("mode_pro")}</b><div class="muted small">${t("mode_pro_sub")}</div></span><span class="toggle sm"><input type="checkbox" id="proSw" ${proMode() ? "checked" : ""}/><i></i></span></label></div>` : ""}
+        <h2>${t("my_addresses")}</h2><div id="addrs"><div class="loading"><div class="spinner"></div></div></div>` : ""}
       <div class="card">
         <div class="row between notif-row">
           <div class="row grow">${ic("bell")}<div><b>${t("notif_t")}</b><div class="muted small">${pushOn() ? t("notif_on") : t("notif_sub")}</div></div></div>
@@ -1242,21 +1138,6 @@
       <div class="card flat row">${ic("shield")}<div class="muted small">${t("privacy")}</div></div>
       <button class="btn ghost" id="out">${ic("logout", "sm")} ${t("logout")}</button>`);
     $$("#lng button").forEach((b) => (b.onclick = () => setLang(b.dataset.l)));
-    if ($("#proSw")) $("#proSw").onchange = (e) => { setMode(e.target.checked); toast(t(e.target.checked ? "mode_pro_on" : "mode_simple_on")); };
-    if ($("#saveSvcs")) {
-      $$("#svcs .tile.pick").forEach((b) => (b.onclick = () => $$("#svcs .tile.pick").forEach((x) => x.classList.toggle("on", x === b))));
-      $("#saveSvcs").onclick = (e) => run(e.currentTarget, async () => {
-        const services = $$("#svcs .tile.pick.on").map((b) => b.dataset.s).slice(0, 1);
-        if (!services.length) throw new Error(t("e_trade"));
-        if (services[0] === (p.services || [])[0]) return toast(t("saved"));
-        if (p.status === "approved" && !(await confirmBox(t("trade_change_q"), t("trade_review_note"), t("trade_change_ok")))) return;
-        const { error } = await sb.from("profiles").update({ services }).eq("id", p.id);
-        if (error) throw error;
-        await loadProfile();
-        toast(t("saved")); router();
-      });
-      if (location.hash.endsWith("/svcs")) setTimeout(() => $("#svcs").scrollIntoView({ block: "start", behavior: "smooth" }), 200);
-    }
     $("#av").onchange = () => run(null, async () => {
       const f = $("#av").files[0]; if (!f) return;
       const url = publicUrl(await upload("photos", f, "avatar", 512));
@@ -1338,247 +1219,6 @@
   }
 
   // ======================= CUSTOMER =======================
-  // ======================= SIMPLE ENTRY: problems in plain words + ready packages =======================
-  // Each problem maps, behind the scenes, to one catalog item (matched by its English name).
-  const SYMPTOMS = [
-    ["leak", "drop", "plumbing", "Find and fix a water leak"], ["clog", "drop", "plumbing", "Unblock a sink or drain"],
-    ["tap", "drop", "plumbing", "Replace a tap or mixer"], ["toilet", "drop", "plumbing", "Fix a toilet cistern"],
-    ["power", "bolt", "electrical", "Find an electrical fault"], ["socket", "bolt", "electrical", "Replace a switch or socket"],
-    ["acwarm", "snow", "ac", "AC not cooling (inspection)"], ["acclean", "snow", "ac", "AC service & cleaning"],
-    ["damp", "roller", "painting", "Damp treatment & repaint"], ["crack", "roller", "painting", "Crack repair & repaint"],
-    ["tiles", "grid", "tiling", "Replace damaged tiles"], ["door", "saw", "carpentry", "Fix a door or change a lock"],
-    ["window", "window", "aluminum", "Fix a window or rollers"], ["roof", "umbrella", "insulation", "Roof leak treatment"],
-    ["acdrip", "snow", "ac", "AC water leak"], ["light", "bolt", "electrical", "Install a light or chandelier"],
-    ["heater", "drop", "plumbing", "Water heater installation"], ["gyps", "ceiling", "gypsum", "Repair a crack or hole in gypsum"],
-  ];
-  // Two modes for customers: simple (default, plain words) and pro (engineers & contractors: every catalog item)
-  const proMode = () => { try { return localStorage.getItem("mode") === "pro"; } catch (e) { return false; } };
-  const setMode = (pro) => { try { localStorage.setItem("mode", pro ? "pro" : "simple"); } catch (e) { /* ignore */ } };
-  const jobByEn = (en) => (S.jobTypes || []).find((j) => j.active && j.name_en === en);
-
-  const PKGS = {
-    full: { ic: "trowel", inputs: ["area", "rooms", "baths", "height", "floor", "gypsum"] },
-    semi: { ic: "bolt", inputs: ["area", "rooms", "baths", "height"] },
-    bath: { ic: "drop", inputs: ["barea", "old"] },
-    kitchen: { ic: "grid", inputs: ["karea", "cab", "old"] },
-    paint: { ic: "roller", inputs: ["area", "baths", "height", "wall"] },
-    floors: { ic: "grid", inputs: ["farea", "floor2", "old"] },
-  };
-  const PKG_DEF = { area: 120, rooms: 3, baths: 2, height: 3, floor: "ceramic", gypsum: 1, barea: 5, old: 1, karea: 10, cab: 4, wall: 0, farea: 40, floor2: "ceramic" };
-
-  // Bill of quantities for a package: [stage, catalog English name, quantity, answers]
-  function planLines(kind, v) {
-    const A = +v.area || 0, R = +v.rooms || 0, B = +v.baths || 0, K = 1, H = +v.height || 3;
-    const wet = Math.min(A * 0.4, B * 5 + K * 10), dry = Math.max(0, A - wet);
-    const walls = A * 0.9 * H, bathTiles = B * 22, kitTiles = K * 8;
-    const paintArea = Math.max(0, walls - bathTiles - kitTiles) + A;
-    const points = Math.round(A * 0.45), acs = R + 1, windows = R + K + B + 2, doors = R + B + 1;
-    const L = [];
-    const add = (st, en, q, ans) => { q = Math.round(q * 10) / 10; if (q > 0) L.push([st, en, q, ans || {}]); };
-    if (kind === "full" || kind === "semi") {
-      add(2, "Electrical point rough-in (switch, socket, light)", points); add(2, "High-load point (AC or heater)", acs + B + K);
-      add(2, "Phone, TV & internet points", R + 2); add(2, "Distribution board & circuits", 1); add(2, "Earthing rod", 1);
-      add(3, "Full bathroom rough-in (supply & drain)", B); add(3, "Kitchen rough-in (supply & drain)", K); add(3, "Water network pressure test", 1);
-      add(4, "Bathroom & kitchen waterproofing", wet); add(5, "Split AC rough-in (copper, drain, power)", acs);
-      add(6, "Spatter dash coat", walls + A); add(6, "Plaster guides (dots & screeds)", walls);
-      add(7, "Interior wall plaster", walls); add(7, "Ceiling plaster", A);
-    }
-    if (kind === "full") {
-      const gy = +v.gypsum === 1, fl = v.floor;
-      if (gy) { add(8, "Gypsum board false ceiling", A * 0.6); add(8, "Light cove", A * 0.3); }
-      if (fl === "parquet") add(9, "Floor screed / levelling", dry);
-      if (fl === "porcelain") add(9, "Porcelain tiling", dry); else if (fl === "ceramic") add(9, "Ceramic floor tiling", dry);
-      add(9, "Ceramic floor tiling", wet); add(9, "Bathroom / kitchen wall tiles", bathTiles + kitTiles);
-      if (fl !== "parquet") add(9, "Skirting", dry * 0.9);
-      add(9, "Marble stairs & sills", windows);
-      add(10, "Sealer, putty & sanding", Math.max(0, paintArea - A), { PSURF: 0 }); add(10, "Sealer, putty & sanding", A, { PSURF: 1 });
-      add(11, "Wooden door installation", doors); add(11, "Aluminium window installation", windows); add(11, "Kitchen installation", 4);
-      if (fl === "parquet") add(11, "Parquet / HDF installation", dry);
-      add(12, "Switches & sockets fitting", points); if (gy) add(12, "Spotlights fitting", A * 0.15);
-      add(12, "Full bathroom suite fitting", B); add(12, "Kitchen sink & mixer fitting", K); add(12, "Water heater installation", B);
-      add(13, "Emulsion paint (final coats)", paintArea); add(14, "Post-finishing cleaning", A);
-    }
-    if (kind === "bath") {
-      const a = +v.barea || 5, wt = Math.max(0, 4 * Math.sqrt(a) * 2.5 - 1.6);
-      if (+v.old === 1) { add(1, "Tile & floor removal", a + wt); add(1, "Debris removal (per load)", 1); }
-      add(1, "Chasing for cables & pipes", 8); add(2, "Electrical point rough-in (switch, socket, light)", 3); add(2, "High-load point (AC or heater)", 1);
-      add(3, "Full bathroom rough-in (supply & drain)", 1); add(4, "Bathroom & kitchen waterproofing", a);
-      add(9, "Bathroom / kitchen wall tiles", wt); add(9, "Ceramic floor tiling", a);
-      add(12, "Full bathroom suite fitting", 1); add(12, "Water heater installation", 1); add(14, "Post-finishing cleaning", a);
-    }
-    if (kind === "kitchen") {
-      const a = +v.karea || 10, cab = +v.cab || 4, back = cab * 0.7;
-      const rest = Math.max(0, 4 * Math.sqrt(a) * 3 - back) + a;
-      if (+v.old === 1) { add(1, "Tile & floor removal", a + back); add(1, "Debris removal (per load)", 1); }
-      add(2, "Electrical point rough-in (switch, socket, light)", 6); add(2, "High-load point (AC or heater)", 2);
-      add(3, "Kitchen rough-in (supply & drain)", 1); add(9, "Bathroom / kitchen wall tiles", back); add(9, "Ceramic floor tiling", a);
-      add(10, "Sealer, putty & sanding", Math.max(0, rest - a), { PSURF: 0 }); add(10, "Sealer, putty & sanding", a, { PSURF: 1 }); add(11, "Kitchen installation", cab); add(12, "Kitchen sink & mixer fitting", 1);
-      add(13, "Emulsion paint (final coats)", rest); add(14, "Post-finishing cleaning", a);
-    }
-    if (kind === "paint") {
-      const w = +v.wall || 0;
-      add(10, "Sealer, putty & sanding", Math.max(0, paintArea - A), { PSURF: 0, WALL: w }); add(10, "Sealer, putty & sanding", A, { PSURF: 1, WALL: w });
-      if (w > 0) add(10, "Crack repair & repaint", A * (w === 1 ? 0.1 : 0.25));
-      add(13, "Emulsion paint (final coats)", paintArea);
-    }
-    if (kind === "floors") {
-      const a = +v.farea || 40, fl = v.floor2;
-      if (+v.old === 1) { add(1, "Tile & floor removal", a); add(1, "Debris removal (per load)", Math.max(1, Math.ceil(a / 60))); }
-      if (fl === "parquet") { add(9, "Floor screed / levelling", a); add(11, "Parquet / HDF installation", a); }
-      else { add(9, fl === "porcelain" ? "Porcelain tiling" : "Ceramic floor tiling", a); add(9, "Skirting", a * 0.9); }
-      add(14, "Post-finishing cleaning", a);
-    }
-    // merge duplicates (same item and answers)
-    const out = [];
-    L.forEach(([st, en, q, ans]) => {
-      const j = jobByEn(en);
-      if (!j) return;
-      const ex = out.find((x) => x.j.id === j.id && JSON.stringify(x.ans) === JSON.stringify(ans));
-      if (ex) ex.qty = Math.round((ex.qty + q) * 10) / 10; else out.push({ st, j, qty: unitOf(j) === "job" || unitOf(j) === "unit" || unitOf(j) === "point" ? Math.ceil(q) : q, ans });
-    });
-    out.forEach((x) => { if (["unit", "point", "job"].includes(unitOf(x.j))) x.qty = Math.ceil(x.qty); });
-    return out.sort((a, b) => a.st - b.st);
-  }
-  // Protection while painting: one wide tape roll per window opening, cardboard over the floor (rates sheet items 16–17)
-  function planExtras(kind, v) {
-    if (!["full", "kitchen", "paint"].includes(kind)) return [];
-    const A = kind === "kitchen" ? +v.karea || 10 : +v.area || 0;
-    const openings = kind === "kitchen" ? 1 : kind === "full" ? (+v.rooms || 0) + 1 + (+v.baths || 0) + 2 : Math.max(1, Math.round(A / 20));
-    return [{ j: { materials: [
-      { ar: "بكرة تيب عريضة (تغطية برور الشبابيك)", en: "Wide tape roll (window frames)", per: 1, u: "roll" },
-      { ar: "لفة كرتون 55 كجم (حماية الأرضيات)", en: "55 kg cardboard roll (floor protection)", per: 0.018 * A / Math.max(1, openings), u: "roll" },
-    ] }, qty: openings }];
-  }
-
-  // ---------- quantity calculator: materials from the catalog's consumption rates ----------
-  const MAT_ROUND_UP = ["pc", "bag", "can", "roll", "box"];
-  // Rounding rules (from the approved rates sheet): cement → next whole bag; sand → fraction ≤0.2 down,
-  // 0.3–0.5 → .5, above .5 → next whole m³ (minimum 0.5 m³); everything else → next whole pack.
-  const roundSand = (x) => { const w = Math.floor(x + 1e-9), f = x - w; const r = f < 0.25 ? w : f <= 0.5 ? w + 0.5 : w + 1; return Math.max(0.5, r); };
-  function calcMats(lines) {
-    const acc = {};
-    lines.forEach(({ j, qty, ans }) => (Array.isArray(j.materials) ? j.materials : []).forEach((m) => {
-      let per = Number(m.per) || 0;
-      if (m.by && Array.isArray(m.by.v)) { const i = Number((ans || {})[m.by.k]); per = Number(m.by.v[Number.isInteger(i) && i >= 0 && i < m.by.v.length ? i : 0]); }
-      const add = m.fixed ? Number(m.fixed) : per * Number(qty);
-      const key = m.ar + "|" + m.u;
-      if (!acc[key]) acc[key] = { ...m, qty: 0 };
-      acc[key].qty += add;
-    }));
-    return Object.values(acc).filter((m) => m.qty > 0).map((m) => {
-      let q = m.qty;
-      if (m.u === "m3") q = roundSand(q);
-      else if (MAT_ROUND_UP.includes(m.u) || m.u === "tin" || m.u === "sheet") q = Math.ceil(q - 1e-9);
-      else q = q >= 10 ? Math.ceil(q - 1e-9) : Math.ceil(q * 10 - 1e-9) / 10;
-      const packs = m.pk ? Math.ceil(m.qty / m.pk - 1e-9) : null;
-      return { ...m, qty: q, packs };
-    });
-  }
-  const matName = (m) => (LANG === "en" ? m.en : m.ar);
-  const packTxt = (m) => (m.packs ? `≈ ${num(m.packs)} ${LANG === "en" ? m.pk_en : m.pk_ar}` : "");
-  function matsTable(mats) {
-    if (!mats.length) return `<div class="muted small">${t("calc_none")}</div>`;
-    return `<div class="mat-rows calc">${mats.map((m, i) => `<div class="mat-row"><span class="mat-n">${num(i + 1)}</span>
-      <div class="grow"><div>${esc(matName(m))}</div>${m.packs ? `<div class="muted xsmall">${esc(packTxt(m))}</div>` : ""}</div>
-      <b class="mat-q">${num(fmtQty(m.qty))} <span class="muted">${matUnit(m.u)}</span></b></div>`).join("")}</div>`;
-  }
-  const matsWaText = (mats) => `${t("mat_wa_hi")}\n` + mats.map((m, i) => `${i + 1}- ${matName(m)}: ${fmtQty(m.qty)} ${matUnit(m.u)}${m.packs ? ` (${packTxt(m)})` : ""}`).join("\n") + `\n\n${t("mat_wa_foot")}`;
-  const toEditorRows = (mats) => mats.map((m) => ({ name: matName(m), qty: m.qty, unit: m.u, note: m.packs ? packTxt(m) : "" }));
-
-  // ---------- package screen: inputs → plan (bill of quantities, labour range, materials) ----------
-  async function viewPackage(kind, projectId) {
-    let v = { ...PKG_DEF }, project = null;
-    if (projectId) {
-      const { data } = await sb.from("projects").select("*").eq("id", projectId).maybeSingle();
-      if (!data) { location.hash = "#/"; return; }
-      project = data; kind = data.kind; v = { ...PKG_DEF, ...(data.inputs || {}) };
-    }
-    const P = PKGS[kind];
-    if (!P) { location.hash = "#/"; return; }
-    const stepper = (k, min, max, step, unit) => `<div class="pk-field"><label>${t("pk_" + k)}</label>
-      <div class="stepper"><button data-k="${k}" data-d="-${step}">−</button><input data-k="${k}" type="number" inputmode="decimal" min="${min}" max="${max}" value="${v[k]}"/><span class="muted small">${unit || ""}</span><button data-k="${k}" data-d="${step}">+</button></div></div>`;
-    const seg = (k, opts) => `<div class="pk-field"><label>${t("pk_" + k)}</label><div class="seg wrap" data-k="${k}">${opts.map(([val, lbl]) => `<button data-v="${val}" class="${String(v[k]) === String(val) ? "on" : ""}">${lbl}</button>`).join("")}</div></div>`;
-    const FIELDS = {
-      area: () => stepper("area", 30, 1000, 10, t("u_m2")), rooms: () => stepper("rooms", 1, 10, 1), baths: () => stepper("baths", 1, 6, 1),
-      height: () => stepper("height", 2.5, 5, 0.1, t("u_m")), barea: () => stepper("barea", 2, 20, 0.5, t("u_m2")), karea: () => stepper("karea", 4, 40, 1, t("u_m2")),
-      cab: () => stepper("cab", 1, 15, 0.5, t("u_m")), farea: () => stepper("farea", 5, 500, 5, t("u_m2")),
-      floor: () => seg("floor", [["ceramic", t("pk_ceramic")], ["porcelain", t("pk_porcelain")], ["parquet", t("pk_parquet")]]),
-      floor2: () => seg("floor2", [["ceramic", t("pk_ceramic")], ["porcelain", t("pk_porcelain")], ["parquet", t("pk_parquet")]]),
-      gypsum: () => seg("gypsum", [[1, t("yes")], [0, t("no")]]), old: () => seg("old", [[1, t("pk_old_yes")], [0, t("pk_old_no")]]),
-      wall: () => seg("wall", [[0, t("pk_wall0")], [1, t("pk_wall1")], [2, t("pk_wall2")]]),
-    };
-    render(`
-      <div class="row" style="margin-bottom:6px">${backBtn("#/")}<div class="grow"><h1 style="margin:0">${t("pkg_" + kind)}</h1><div class="muted small">${t("pkg_" + kind + "_sub")}</div></div></div>
-      <div class="card pk-inputs"><h3>${t("pk_tell")}</h3>${P.inputs.map((k) => FIELDS[k]()).join("")}</div>
-      <div id="plan"></div>`);
-    const draw = () => {
-      const lines = planLines(kind, v);
-      let lo = 0, hi = 0;
-      lines.forEach((x) => { const mk = fairMarket(x.j, x.qty, x.ans, "today").market; x.hi = mk; x.lo = floorPrice(appPrice(mk)); lo += x.lo; hi += x.hi; });
-      const mats = calcMats([...lines, ...planExtras(kind, v)]);
-      const stages = [...new Set(lines.map((x) => x.st))];
-      $("#plan").innerHTML = `
-        <div class="card plan-sum">
-          <div class="muted small">${t("plan_labour")}</div>
-          <div class="price-lg">${money(Math.round(lo / 50) * 50)} – ${money(Math.round(hi / 50) * 50)}</div>
-          <div class="muted xsmall">${t("plan_labour_note", { n: num(lines.length) })}</div>
-          ${project ? "" : `<button class="btn" id="saveP">${ic("check", "sm")} ${t("plan_save")}</button>`}
-        </div>
-        <h2>${t("plan_steps")}</h2>
-        ${stages.map((st) => `<div class="card plan-stage"><div class="row"><span class="st-n">${num(st)}</span><b class="grow">${t("st_" + st)}</b></div>
-          ${lines.filter((x) => x.st === st).map((x) => `<div class="plan-line">
-            <div class="grow"><div>${esc(jtName(x.j))}${x.ans.PSURF != null ? ` <span class="muted small">(${t(x.ans.PSURF ? "pk_ceil" : "pk_walls")})</span>` : ""}</div><div class="muted xsmall">${num(fmtQty(x.qty))} ${t("u_" + unitOf(x.j))} • ${money(x.lo)} – ${money(x.hi)}</div></div>
-            <a class="btn small light" style="width:auto;margin:0" href="#/new/${x.j.service}/job/${x.j.id}/${x.qty}">${t("plan_order")}</a></div>`).join("")}</div>`).join("")}
-        <details class="card plan-mats" open><summary><div class="row"><div class="li-ic mat-ic">${ic("list")}</div><div class="grow"><h3>${t("calc_title")}</h3><div class="muted small">${t("calc_sub")}</div></div></div></summary>
-          ${matsTable(mats)}
-          ${mats.length ? `<div class="row mat-actions"><button class="btn small ok grow" id="pWa">${ic("wa", "sm")} ${t("mat_send_wa")}</button><button class="btn small light" id="pCopy" style="width:auto">${ic("copy", "sm")} ${t("copy")}</button></div>` : ""}
-          <div class="muted xsmall" style="margin-top:8px">${t("calc_note")}</div>
-        </details>`;
-      if ($("#pWa")) $("#pWa").onclick = () => window.open(`https://wa.me/?text=${encodeURIComponent(matsWaText(mats))}`, "_blank");
-      if ($("#pCopy")) $("#pCopy").onclick = async () => { try { await navigator.clipboard.writeText(matsWaText(mats)); toast(t("copied")); } catch (e) { /* ignore */ } };
-      if ($("#saveP")) $("#saveP").onclick = (e) => run(e.currentTarget, async () => {
-        const inputs = {}; P.inputs.forEach((k) => (inputs[k] = v[k]));
-        const { data, error } = await sb.from("projects").insert({ kind, title: t("pkg_" + kind), inputs }).select("id").single();
-        if (error) throw error;
-        toast(t("plan_saved")); location.hash = "#/project/" + data.id;
-      });
-    };
-    const save = project ? debounce(async () => { const inputs = {}; P.inputs.forEach((k) => (inputs[k] = v[k])); await sb.from("projects").update({ inputs }).eq("id", project.id); }, 800) : () => {};
-    $$(".pk-inputs .stepper button").forEach((b) => (b.onclick = () => {
-      const inp = $(`.pk-inputs input[data-k="${b.dataset.k}"]`);
-      const nv = Math.min(Number(inp.max), Math.max(Number(inp.min), Math.round((Number(inp.value) + Number(b.dataset.d)) * 10) / 10));
-      inp.value = nv; v[b.dataset.k] = nv; draw(); save();
-    }));
-    $$(".pk-inputs input").forEach((inp) => (inp.oninput = () => { const n = Number(inp.value); if (n >= Number(inp.min) && n <= Number(inp.max)) { v[inp.dataset.k] = n; draw(); save(); } }));
-    $$(".pk-inputs .seg").forEach((g) => $$("button", g).forEach((b) => (b.onclick = () => {
-      v[g.dataset.k] = isNaN(Number(b.dataset.v)) ? b.dataset.v : Number(b.dataset.v);
-      $$("button", g).forEach((x) => x.classList.toggle("on", x === b)); draw(); save();
-    })));
-    draw();
-  }
-  function debounce(fn, ms) { let tm = null; return (...a) => { clearTimeout(tm); tm = setTimeout(() => fn(...a), ms); }; }
-
-  function viewOtherProblem() {
-    render(`
-      <div class="row" style="margin-bottom:6px">${backBtn("#/")}<div class="grow"><h1 style="margin:0">${t("sym_other")}</h1><div class="muted small">${t("other_sub")}</div></div></div>
-      <div class="sym-grid" style="margin-top:12px">
-        ${Object.keys(SERVICES).map((k) => { const j = (S.jobTypes || []).find((x) => x.active && x.service === k && x.kind !== "finish" && x.name_en === "Something else (inspection)"); return j ? `<a class="sym" data-j="${j.id}" data-s="${k}" href="#/new/${k}/job/${j.id}"><span class="sym-ic">${ic(SERVICES[k])}</span><span>${t("other_" + k)}</span></a>` : ""; }).join("")}
-      </div>
-      <div class="guide small" style="margin-top:14px">${ic("shieldok", "xs")} ${t("other_note")}</div>`);
-    $$(".sym").forEach((a) => (a.onclick = () => { S.simple = { jobId: Number(a.dataset.j), title: t("other_" + a.dataset.s) }; }));
-  }
-
-  async function homeProjects() {
-    const box = $("#myProjects");
-    if (!box) return;
-    const { data } = await sb.from("projects").select("id,kind,inputs,created_at").order("created_at", { ascending: false }).limit(5);
-    if (!data || !data.length || !$("#myProjects")) return;
-    box.innerHTML = `<div class="grp-h">${t("my_plans")}</div>` + data.map((p) => `<a class="active-card" href="#/project/${p.id}">
-      <div class="li-ic mat-ic">${ic(PKGS[p.kind] ? PKGS[p.kind].ic : "list")}</div>
-      <div class="grow"><b>${t("pkg_" + p.kind)}</b><div class="muted small">${p.inputs && (p.inputs.area || p.inputs.farea || p.inputs.barea || p.inputs.karea) ? num(p.inputs.area || p.inputs.farea || p.inputs.barea || p.inputs.karea) + " " + t("u_m2") + " • " : ""}${timeAgo(p.created_at)}</div></div>
-      ${ic("chev", "rtl-flip")}</a>`).join("");
-  }
-
   async function viewCustomerHome() {
     render(`
       <div id="hmap" class="map-full"></div>
@@ -1586,37 +1226,20 @@
         <div class="grab"></div>
         <h3 style="font-size:19px">${t("need_what", { n: firstName(S.profile.full_name) })}</h3>
         <div id="active"></div>
-        <div class="grp-h">${t("home_problem")}</div>
-        <div class="sym-grid" id="syms">
-          ${SYMPTOMS.map(([k, icn, svc, en], i) => { const j = jobByEn(en); return j ? `<a class="sym ${i >= 8 ? "more hidden" : ""}" data-k="${k}" data-j="${j.id}" href="#/new/${svc}/job/${j.id}"><span class="sym-ic">${ic(icn)}</span><span>${t("sym_" + k)}</span></a>` : ""; }).join("")}
-        </div>
-        <button class="btn link small" id="symMore">${t("sym_more", { n: num(SYMPTOMS.length) })}</button>
-        <a class="sym other-sym" href="#/other"><span class="sym-ic">${ic("search")}</span><span>${t("sym_other")}</span>${ic("chev", "sm rtl-flip")}</a>
-        <div class="grp-h">${t("home_pkgs")}</div>
-        <div class="pkg-grid">
-          ${Object.keys(PKGS).map((k) => `<a class="pkg" href="#/pkg/${k}"><span class="pkg-ic">${ic(PKGS[k].ic)}</span><b>${t("pkg_" + k)}</b><span class="muted xsmall">${t("pkg_" + k + "_sub")}</span></a>`).join("")}
-        </div>
-        <div id="myProjects"></div>
-        ${proMode() ? `
-        <div class="grp-h">${t("home_all")}</div>
+        <a class="finish-card" href="#/finish">
+          <div class="fc-steps">${[1, 2, 3].map((n) => `<i>${num(n)}</i>`).join("")}</div>
+          <div class="grow"><b>${t("finish_title")}</b><div class="muted small">${t("finish_sub", { n: num(STAGES.length) })}</div></div>
+          ${ic("chev", "rtl-flip")}
+        </a>
+        <div class="grp-h">${t("grp_repairs")}</div>
         <div class="tiles c4">
           ${Object.keys(SERVICES).map((k) => `<a class="tile" href="#/new/${k}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></a>`).join("")}
         </div>
-        <a class="finish-card" href="#/finish">
-          <div class="fc-steps">${[1, 2, 3].map((n) => `<i>${num(n)}</i>`).join("")}</div>
-          <div class="grow"><b>${t("finish_title")}</b><div class="muted small">${t("finish_pro_sub", { n: num(STAGES.length) })}</div></div>
-          ${ic("chev", "rtl-flip")}
-        </a>` : ""}
-        <button class="mode-link" id="modeLink">${ic(proMode() ? "user" : "tools", "xs")} ${t(proMode() ? "mode_to_simple" : "mode_to_pro")}</button>
         <div class="home-trust">
           <span>${ic("check", "xs")} ${t("below_market")}</span>
           <span>${ic("shieldok", "xs")} ${t("guarantee")}</span>
         </div>
       </div>`, true);
-    $("#modeLink").onclick = () => { setMode(!proMode()); toast(t(proMode() ? "mode_pro_on" : "mode_simple_on")); router(); };
-    $("#symMore").onclick = () => { $$("#syms .sym.more").forEach((x) => x.classList.remove("hidden")); $("#symMore").remove(); };
-    $$("#syms .sym").forEach((a) => (a.onclick = () => { S.simple = { jobId: Number(a.dataset.j), title: t("sym_" + a.dataset.k) }; }));
-    homeProjects().catch(console.error);
     const map = makeMap($("#hmap"), S.lastLoc || CAIRO, S.lastLoc ? 15 : 12, { gmaps: () => gmPlace(S.lastLoc || CAIRO) });
     let me = null;
     const showMe = (loc) => {
@@ -1685,16 +1308,13 @@
     if (openN && $("#st-" + openN)) $("#st-" + openN).scrollIntoView({ block: "center" });
   }
 
-  async function viewNewRequest(service, prefTech, jobId, preQty) {
+  async function viewNewRequest(service, prefTech, jobId) {
     if (!SERVICES[service]) { location.hash = "#/"; return; }
-    const simple = S.simple && S.simple.jobId === jobId ? S.simple : null;
-    S.simple = null;
-    let voice = null, rec = null, recT = null;
     let jt = null, price = 0, when = "now", qty = 1, useCredit = Number(S.profile.credit) > 0, answers = {};
     const files = [];
     const jobs = S.jobTypes.filter((j) => j.service === service && j.active);
     const pre = jobId ? jobs.find((j) => j.id === jobId) : null;
-    const repJobs = jobs.filter((j) => j.kind !== "finish"), finJobs = jobs.filter((j) => j.kind === "finish" && (proMode() || (pre && pre.id === j.id)));
+    const repJobs = jobs.filter((j) => j.kind !== "finish"), finJobs = jobs.filter((j) => j.kind === "finish");
     const chip = (j) => `<button class="chip" data-j="${j.id}">${esc(jtName(j))}${j.unit !== "job" ? ` <span class="unit-tag">/${t("u_" + j.unit)}</span>` : ""}</button>`;
     const [addrRes, techMap] = await Promise.all([
       sb.from("addresses").select("*").eq("user_id", S.profile.id).order("created_at", { ascending: false }),
@@ -1710,25 +1330,23 @@
       </div>
       <div class="sheet">
         <div class="grab"></div>
-        <div class="row" style="margin-bottom:6px">${backBtn("#/")}${svcIcon(service, "li-ic")}<div class="grow"><h3 style="font-size:19px">${simple ? esc(simple.title) : svcName(service)}</h3>${simple ? `<div class="muted xsmall">${svcName(service)}</div>` : ""}</div>${guaranteeChip()}</div>
+        <div class="row" style="margin-bottom:6px">${backBtn("#/")}${svcIcon(service, "li-ic")}<h3 class="grow" style="font-size:19px">${svcName(service)}</h3>${guaranteeChip()}</div>
         ${pt ? `<div class="rebook-banner">${avatar(pt)}<div class="grow"><b>${esc(pt.full_name)}</b> ${verifiedTag(pt)}<div class="muted small">${t("rebook_with", { n: firstName(pt.full_name) })}</div></div></div>` : ""}
         ${addrs.length ? `<div class="addr-chips">${addrs.map((a) => `<button class="chip addr" data-id="${a.id}">${ic("home", "xs")} ${esc(a.label || a.address.slice(0, 18))}</button>`).join("")}</div>` : ""}
         <div class="muted small">${t("move_map")}</div>
-        ${simple ? `<div class="simple-note">${ic("check", "xs")}<span class="grow">${t("simple_note")}</span><button class="link small" id="chgJob">${t("simple_change")}</button></div>` : ""}
-        <div id="jobsWrap" class="${simple ? "hidden" : ""}"><label>${t("job_type")}</label>
+        <label>${t("job_type")}</label>
         <div id="jobs">
           ${pre && pre.kind === "finish" ? `<div class="stage-tag">${t("stage_n", { n: num(pre.stage) })} • ${t("st_" + pre.stage)}</div>` : ""}
           ${repJobs.length && !(pre && pre.kind === "finish") ? `<div class="sub-h">${t("kind_repair")}</div><div class="chips">${repJobs.map(chip).join("")}</div>` : ""}
           ${finJobs.length ? `<div class="sub-h">${t("kind_finish")}</div><div class="chips">${finJobs.map(chip).join("")}</div>` : ""}
           ${pre && pre.kind === "finish" && repJobs.length ? `<div class="sub-h">${t("kind_repair")}</div><div class="chips">${repJobs.map(chip).join("")}</div>` : ""}
-        </div></div>
+        </div>
         <div id="qtyBox" style="display:none">
           <label id="qtyLbl"></label>
           <div class="stepper qty"><button id="qm">−</button><input id="qty" type="number" inputmode="decimal" min="1" value="1"/><button id="qp">+</button></div>
           <div class="muted xsmall" id="qtyNote">${t("qty_note")}</div>
         </div>
         <div id="factors"></div>
-        <details class="card mats-est" id="matsEst" style="display:none"><summary><div class="row"><div class="li-ic mat-ic">${ic("list")}</div><div class="grow"><b>${t("calc_est")}</b><div class="muted xsmall">${t("calc_est_sub")}</div></div>${ic("chev", "sm chev-d")}</div></summary><div id="matsBody"></div></details>
         <div class="card price-card" id="priceCard" style="margin-top:14px;display:none">
           <div class="row between"><span class="muted">${t("market_avg")}</span><span class="strike" id="mk"></span></div>
           <div class="center" style="margin-top:8px"><div class="muted small">${t("offer_your_fare")}</div></div>
@@ -1743,7 +1361,6 @@
         <textarea id="desc" placeholder="${t("describe_ph")}"></textarea>
         <div class="photos" id="prev"><label class="photo-add" for="phf" style="margin:0">${ic("camera")}</label></div>
         <input id="phf" type="file" accept="image/*" multiple class="hidden" />
-        <div id="voiceBox">${window.MediaRecorder ? `<button class="btn light small rec-btn" id="rec">${ic("mic", "sm")} <span>${t("voice_rec")}</span></button>` : ""}</div>
         <label>${t("address")}</label>
         <input id="addr" placeholder="${t("address_ph")}" />
         <label class="switch slim" style="margin-top:10px"><span class="toggle sm"><input type="checkbox" id="saveAddr"/><i></i></span><span class="grow small">${t("save_address")}</span></label>
@@ -1794,14 +1411,9 @@
         price = 0; showPrice();
       })));
     };
-    const drawMatsEst = () => {
-      const has = Array.isArray(jt.materials) && jt.materials.length;
-      $("#matsEst").style.display = has ? "" : "none";
-      if (has) $("#matsBody").innerHTML = matsTable(calcMats([{ j: jt, qty: unitOf(jt) === "job" ? 1 : qty, ans: answers }])) + `<div class="muted xsmall" style="margin-top:8px">${t("calc_est_note")}</div>`;
-    };
     const showPrice = () => {
       if (!jt) return;
-      drawBasis(); drawMatsEst();
+      drawBasis();
       const mk = market(), ap = appPrice(mk), fl = floorPrice(ap);
       price = Math.min(Math.max(price || ap, fl), mk);
       $("#priceCard").style.display = "";
@@ -1832,39 +1444,7 @@
     $("#minus").onclick = () => { price -= stepAmt(); showPrice(); };
     $("#plus").onclick = () => { price += stepAmt(); showPrice(); };
     $$("#when button").forEach((b) => (b.onclick = () => { when = b.dataset.w; $$("#when button").forEach((x) => x.classList.toggle("on", x === b)); if (jt) { price = 0; showPrice(); } }));
-    if (pre) {
-      const pb = $(`#jobs .chip[data-j="${pre.id}"]`);
-      if (pb) { pb.click(); if (preQty && unitOf(pre) !== "job") setQty(preQty); if (!simple) setTimeout(() => pb.scrollIntoView({ block: "center", behavior: "smooth" }), 300); }
-    }
-    if ($("#chgJob")) $("#chgJob").onclick = () => { $("#jobsWrap").classList.remove("hidden"); $(".simple-note").remove(); };
-    // voice note (up to 60 s)
-    const drawVoice = () => {
-      const box = $("#voiceBox");
-      if (voice) box.innerHTML = `<div class="voice-row"><audio controls src="${voice.url}"></audio><button class="me-del" id="vdel" aria-label="${t("delete")}">${ic("close", "xs")}</button></div>`;
-      else box.innerHTML = `<button class="btn light small rec-btn" id="rec">${ic("mic", "sm")} <span>${t("voice_rec")}</span></button>`;
-      if ($("#vdel")) $("#vdel").onclick = () => { URL.revokeObjectURL(voice.url); voice = null; drawVoice(); };
-      if ($("#rec")) $("#rec").onclick = toggleRec;
-    };
-    const toggleRec = async () => {
-      if (rec && rec.state === "recording") { rec.stop(); return; }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const chunks = [];
-        rec = new MediaRecorder(stream);
-        rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-        rec.onstop = () => {
-          clearInterval(recT); stream.getTracks().forEach((tr) => tr.stop());
-          const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
-          voice = blob.size > 1000 ? { blob, url: URL.createObjectURL(blob) } : null;
-          drawVoice();
-        };
-        rec.start();
-        let sec = 0;
-        $("#rec").classList.add("on"); $("#rec span").textContent = t("voice_stop", { s: num(0) });
-        recT = setInterval(() => { sec++; if ($("#rec span")) $("#rec span").textContent = t("voice_stop", { s: num(sec) }); if (sec >= 60) rec.stop(); }, 1000);
-      } catch (e) { toast(t("voice_denied"), true); }
-    };
-    if ($("#rec")) $("#rec").onclick = toggleRec;
+    if (pre) { const pb = $(`#jobs .chip[data-j="${pre.id}"]`); if (pb) { pb.click(); setTimeout(() => pb.scrollIntoView({ block: "center", behavior: "smooth" }), 300); } }
     $("#phf").onchange = () => {
       files.length = 0;
       Array.from($("#phf").files).slice(0, 3).forEach((f) => files.push(f));
@@ -1873,7 +1453,7 @@
     $("#send").onclick = (e) => run(e.currentTarget, async () => {
       const description = $("#desc").value.trim();
       if (!jt) throw new Error(t("e_job"));
-      if (!description && !voice) throw new Error(t("e_desc"));
+      if (!description) throw new Error(t("e_desc"));
       if (!located) throw new Error(t("e_loc"));
       const address = $("#addr").value.trim();
       if (!address) throw new Error(t("e_addr"));
@@ -1883,15 +1463,8 @@
       try {
         const photos = [];
         for (let i = 0; i < files.length; i++) photos.push(publicUrl(await upload("photos", files[i], "p" + i)));
-        let voice_url = null;
-        if (voice) {
-          const ext = (voice.blob.type.split("/")[1] || "webm").split(";")[0];
-          const vp = `${S.session.user.id}/${Date.now()}_voice.${ext}`;
-          const { error: ve } = await sb.storage.from("photos").upload(vp, voice.blob, { contentType: voice.blob.type || "audio/webm" });
-          if (!ve) voice_url = publicUrl(vp);
-        }
         const row = {
-          customer_id: S.profile.id, service, job_type_id: jt.id, description: description || t("voice_desc"), photos, quantity: qty, answers, voice_url,
+          customer_id: S.profile.id, service, job_type_id: jt.id, description, photos, quantity: qty, answers,
           lat: c.lat, lng: c.lng, address, when_text: when, offered_price: price, use_credit: useCredit && Number(S.profile.credit) > 0,
         };
         if (prefTech) row.preferred_tech = prefTech;
@@ -2033,8 +1606,6 @@
             if (!timeUp) body += `<div class="card flat row" style="margin-top:4px">${ring(deadline, SEARCH_SEC * 1000, "", "sm")}<div class="grow"><b>${t("searching")}</b><div class="muted small">${t("time_left")}</div></div></div>`;
           } else if (!timeUp) {
             body += `
-              <div class="near-wrap"><div id="nearMap" class="map near-map"></div>
-                <div class="near-chip" id="nearChip"><span class="muted small">${ic("radar", "xs")} ${t("near_loading")}</span></div></div>
               <div class="card center">
                 ${ring(deadline, SEARCH_SEC * 1000, t("time_left"))}
                 <h3><span class="pulse-dot"></span> ${t("searching")}</h3>
@@ -2056,9 +1627,7 @@
               </div>`;
           }
           body += `<button class="btn link" id="cancel">${t("cancel_req")}</button>`;
-          S.maps.forEach((m) => m.remove()); S.maps = [];
           render(body);
-          mountNearMap(r).catch(console.error);
         } else if (r.status !== "cancelled") {
           const [tpm, tPhone] = await Promise.all([profilesMap([r.technician_id]), getContact(r.id, r.status)]);
           const tp = tpm[r.technician_id] || {};
@@ -2443,12 +2012,12 @@
   // ======================= TECHNICIAN =======================
   function viewTechOnboarding() {
     const p = S.profile;
-    const chosen = new Set((p.services || []).slice(0, 1));
+    const chosen = new Set(p.services || []);
     render(`
       <h1>${t("tech_onb")}</h1>
       <div class="muted" style="margin-bottom:12px">${t("tech_onb_sub")}</div>
       <div class="card">
-        <label style="margin-top:0">${t("your_trade")}</label><div class="muted xsmall" style="margin:-2px 0 4px">${t("one_trade_note")}</div>
+        <label style="margin-top:0">${t("your_trade")}</label>
         ${GROUPS.map(([g, list]) => `<div class="grp-h">${t(g)}</div><div class="tiles" id="svcs-${g}">${list.map((k) => `<div class="tile pick ${chosen.has(k) ? "on" : ""}" data-s="${k}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></div>`).join("")}</div>`).join("")}
         <label>${t("work_area")}</label><input id="area" placeholder="${t("area_ph")}" value="${esc(p.area)}" />
         <label>${t("years")}</label><input id="yrs" type="number" inputmode="numeric" min="0" max="60" value="${p.years_exp ?? ""}" />
@@ -2458,8 +2027,9 @@
         <button class="btn" id="go">${t("submit_review")}</button>
       </div>`);
     $$(".tile.pick").forEach((b) => (b.onclick = () => {
-      chosen.clear(); chosen.add(b.dataset.s);
-      $$(".tile.pick").forEach((x) => x.classList.toggle("on", x === b));
+      const k = b.dataset.s;
+      chosen.has(k) ? chosen.delete(k) : chosen.add(k);
+      b.classList.toggle("on", chosen.has(k));
     }));
     $("#go").onclick = (e) => run(e.currentTarget, async () => {
       if (!chosen.size) throw new Error(t("e_trade"));
@@ -2583,10 +2153,7 @@
           if (!queue.length) {
             stage.innerHTML = `<div class="card center" style="padding:26px 16px">
               <div class="radar"><span></span><span></span><span></span><div class="core">${ic("radar")}</div></div>
-              <h3>${t("waiting_requests")}</h3><div class="muted small">${t("waiting_requests_sub")}</div>
-              <div class="my-svcs"><div class="muted xsmall">${t("my_svcs_lbl", { km: num(RADIUS_KM) })}</div>
-                <div class="chips">${(p.services || []).slice(0, 1).map((k) => `<span class="chip on">${ic(SERVICES[k] || "tools", "xs")} ${svcName(k)}</span>`).join("")}</div>
-                <a class="btn link small" href="#/profile/svcs">${ic("edit", "xs")} ${t("edit_svcs")}</a></div></div>
+              <h3>${t("waiting_requests")}</h3><div class="muted small">${t("waiting_requests_sub")}</div></div>
               ${S.profile.lat == null ? `<div class="guide">${t("no_loc")}</div>` : ""}`;
           } else {
             const r = queue[0];
@@ -2613,7 +2180,6 @@
                 <div class="inc-body">
                   ${answersHtml(r)}
                   <div>${esc(r.description)}</div>
-                  ${r.voice_url ? `<audio class="voice" controls preload="none" src="${esc(r.voice_url)}"></audio>` : ""}
                   ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
                   <div class="mini-map" id="rmap"></div>
                   <div class="fare"><div class="muted small">${t("customer_fare")}</div><div class="price-lg">${money(r.offered_price)}</div></div>
@@ -2758,7 +2324,6 @@
             ${Number(r.credit_used) > 0 ? `<div class="guide small">${ic("gift", "xs")} ${t("promo_credit_tech", { n: money(r.credit_used) })}</div>` : ""}
             ${answersHtml(r)}
             <div style="margin-top:10px">${esc(r.description)}</div>
-            ${r.voice_url ? `<audio class="voice" controls preload="none" src="${esc(r.voice_url)}"></audio>` : ""}
             ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
             ${trackStepper(r.status)}
             ${r.repeat_customer ? `<div class="repeat-note">${ic("refresh", "xs")} ${t("repeat_job", { n: num(S.settings.repeat_commission_pct) })}</div>` : ""}
@@ -2767,7 +2332,7 @@
               <a class="btn light small grow chat-btn" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("chat")} <span class="dot-n hidden" id="chatN"></span></a>
             </div>` : ""}
           </div>
-          ${next ? `<button class="btn ok" id="next">${next === "working" ? ic("pin", "sm") + " " : ""}${t("next_" + next)}</button>` : ""}
+          ${next ? `<button class="btn ${next === "review" ? "ok" : ""}" id="next">${t("next_" + next)}</button>` : ""}
           ${r.status === "review" ? `<div class="card center review-wait">
               ${ring(reviewEnd, REVIEW_SEC * 1000, t("review_waiting"))}
               <div class="muted small">${t("review_wait_sub")}</div>
@@ -2783,9 +2348,10 @@
         if (CHAT_OPEN.includes(r.status)) chatBadge(r.id);
         if ($("#next")) $("#next").onclick = (e) => run(e.currentTarget, async () => {
           if (next === "review" && !(await confirmBox(t("review_q"), t("review_sub"), t("review_ok")))) return;
+          if (next === "on_the_way") startBroadcast(r.id);
           const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: next });
           if (e2) throw e2;
-          if (next === "working") stopBroadcast();
+          if (next === "on_the_way") { location.hash = "#/nav/" + r.id; return; }
           await draw();
         });
         if ($("#close")) $("#close").onclick = (e) => run(e.currentTarget, async () => {
@@ -2847,7 +2413,7 @@
             <a class="btn light small" style="width:auto;margin:0" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}&travelmode=driving">${ic("link", "xs")} ${t("nav_google")}</a>
           </div>
           <div class="nav-hint muted xsmall" id="nhint">${ic("bolt", "xs")} ${t("nav_screen")}</div>
-          ${r.status === "on_the_way" || r.status === "assigned" ? `<button class="btn ok" id="arr">${ic("pin", "sm")} ${t("next_working")}</button>` : ""}
+          ${r.status === "on_the_way" || r.status === "assigned" ? `<button class="btn ok" id="arr">${ic("pin", "sm")} ${t(r.status === "assigned" ? "next_on_the_way" : "next_arrived")}</button>` : ""}
         </div>
       </div>`, true);
     try { if ("wakeLock" in navigator) S.wake = await navigator.wakeLock.request("screen"); } catch (e) { /* not supported */ }
@@ -2924,9 +2490,11 @@
       }, (e) => toast(t("e_gps"), true), { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
     }
     if ($("#arr")) $("#arr").onclick = (e) => run(e.currentTarget, async () => {
-      const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: "working" });
+      const nx = r.status === "assigned" ? "on_the_way" : "arrived";
+      const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: nx });
       if (e2) throw e2;
-      stopBroadcast(); location.hash = "#/job/" + r.id;
+      if (nx === "arrived") { stopBroadcast(); location.hash = "#/job/" + r.id; }
+      else { r.status = "on_the_way"; $("#arr").innerHTML = `${ic("pin", "sm")} ${t("next_arrived")}`; }
     });
   }
 
@@ -3291,7 +2859,7 @@
       const was = !!S.session;
       S.session = session;
       setTimeout(async () => {
-        if (ev === "SIGNED_OUT") { S.profile = null; stopInbox(); stopBroadcast(); stopSharing(); location.hash = "#/"; router(); }
+        if (ev === "SIGNED_OUT") { S.profile = null; stopBroadcast(); stopSharing(); location.hash = "#/"; router(); }
         else if (ev === "SIGNED_IN" && !was) {
           S.profile = null; await Promise.all([loadSettings().catch(console.error), loadSuppliers().catch(console.error)]);
           localStorage.setItem("onboarded", "1"); location.hash = "#/"; router();
