@@ -28,6 +28,8 @@
   // ---------------- icons ----------------
   const P = {
     home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>',
     wallet: '<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1.2"/>',
@@ -663,6 +665,83 @@
   const PHONE_RX = /(\+?\s*2?0?\s*)?0?1[0-9]([\s.\-]*[0-9]){8,}|[0-9]([\s.\-]*[0-9]){9,}/;
   const hasPhone = (s) => PHONE_RX.test(String(s).replace(/[٠-٩]/g, (c) => "٠١٢٣٤٥٦٧٨٩".indexOf(c)));
 
+  // ---------------- materials list (written by the technician) ----------------
+  const MAT_UNITS = ["pc", "bag", "m", "m2", "l", "kg", "ton", "roll", "box", "can"];
+  const MAT_SUGG = {
+    plumbing: [["مواسير بي بي آر", "PPR pipes"], ["أكواع وتيهات", "Elbows & tees"], ["محابس", "Valves"], ["مواسير صرف", "Drain pipes"], ["شريط تيفلون", "Teflon tape"], ["خلاط", "Mixer"]],
+    electrical: [["سلك 2 مم", "2 mm wire"], ["سلك 3 مم", "3 mm wire"], ["خراطيم", "Conduits"], ["علب", "Boxes"], ["قواطع", "Breakers"], ["مفاتيح وبرايز", "Switches & sockets"]],
+    ac: [["مواسير نحاس", "Copper pipes"], ["عزل مواسير", "Pipe insulation"], ["خرطوم صرف", "Drain hose"], ["حامل وحدة خارجية", "Outdoor unit bracket"], ["فريون", "Refrigerant"]],
+    carpentry: [["مفصلات", "Hinges"], ["كالون", "Lock"], ["مقابض", "Handles"], ["مجاري أدراج", "Drawer runners"], ["مسامير ومجاري", "Screws & plugs"]],
+    aluminum: [["قطاعات ألوميتال", "Aluminium profiles"], ["زجاج", "Glass"], ["بكر", "Rollers"], ["كاوتش", "Seals"], ["سيليكون", "Silicone"]],
+    painting: [["سيلر", "Sealer"], ["معجون", "Putty"], ["دهان بلاستيك", "Emulsion paint"], ["صنفرة", "Sandpaper"], ["شريط لاصق", "Masking tape"]],
+    plastering: [["أسمنت", "Cement"], ["رمل", "Sand"], ["جير", "Lime"], ["شبك", "Mesh"], ["زوايا", "Corner beads"]],
+    tiling: [["سيراميك", "Ceramic tiles"], ["بورسلين", "Porcelain"], ["لاصق سيراميك", "Tile adhesive"], ["روبة", "Grout"], ["أسمنت", "Cement"], ["رمل", "Sand"]],
+    gypsum: [["ألواح جبس بورد", "Gypsum boards"], ["قطاعات معدنية", "Metal studs"], ["شريط فواصل", "Joint tape"], ["معجون جبس", "Joint compound"], ["مسامير", "Screws"]],
+    insulation: [["لفائف عزل (ممبرين)", "Membrane rolls"], ["عزل أسمنتي", "Cementitious coating"], ["برايمر", "Primer"], ["فوم", "Foam"]],
+    demolition: [["شكاير مخلفات", "Rubble bags"], ["نقلة", "Truck load"]],
+  };
+  const matUnit = (u) => t("mu_" + (MAT_UNITS.includes(u) ? u : "pc"));
+  const matList = (r) => (Array.isArray(r.materials) ? r.materials : []);
+  const fmtQty = (q) => String(Number(q)).replace(/\.0+$/, "");
+  const matText = (r) => `${t("mat_wa_hi")}\n` + matList(r).map((m, i) => `${i + 1}- ${m.name}: ${fmtQty(m.qty)} ${matUnit(m.unit)}${m.note ? ` (${m.note})` : ""}`).join("\n") + `\n\n${t("mat_wa_foot")}`;
+  function materialsCard(r, role) {
+    const items = matList(r);
+    const canEdit = role === "tech" && ["assigned", "on_the_way", "arrived", "working", "review"].includes(r.status);
+    if (role === "customer" && !items.length) return `<div class="card mat-card empty-mat"><div class="row"><div class="li-ic mat-ic">${ic("list")}</div><div class="grow"><h3>${t("mat_title")}</h3><div class="muted small">${t("mat_wait_cust")}</div></div></div></div>`;
+    return `<div class="card mat-card">
+      <div class="row"><div class="li-ic mat-ic">${ic("list")}</div><div class="grow"><h3>${t("mat_title")}</h3><div class="muted small">${items.length ? (r.materials_at ? t("mat_updated", { t: timeAgo(r.materials_at) }) : "") : t("mat_empty_tech")}</div></div>
+        ${canEdit ? `<button class="btn small light" id="matEdit" style="width:auto;margin:0">${ic(items.length ? "edit" : "plus", "xs")} ${t(items.length ? "mat_edit" : "mat_add")}</button>` : ""}</div>
+      ${items.length ? `<div class="mat-rows">${items.map((m, i) => `<div class="mat-row"><span class="mat-n">${num(i + 1)}</span><div class="grow"><div>${esc(m.name)}</div>${m.note ? `<div class="muted xsmall">${esc(m.note)}</div>` : ""}</div><b class="mat-q">${num(fmtQty(m.qty))} <span class="muted">${matUnit(m.unit)}</span></b></div>`).join("")}</div>` : ""}
+      ${role === "customer" && items.length ? `<div class="row mat-actions"><button class="btn small ok grow" id="matWa">${ic("wa", "sm")} ${t("mat_send_wa")}</button><button class="btn small light" id="matCopy" style="width:auto">${ic("copy", "sm")} ${t("copy")}</button></div>
+        <div class="muted xsmall" style="margin-top:6px">${t("mat_cust_hint")}</div>` : ""}
+    </div>`;
+  }
+  function bindMaterials(r) {
+    if ($("#matWa")) $("#matWa").onclick = () => window.open(`https://wa.me/?text=${encodeURIComponent(matText(r))}`, "_blank");
+    if ($("#matCopy")) $("#matCopy").onclick = async () => { try { await navigator.clipboard.writeText(matText(r)); toast(t("copied")); } catch (e) { /* ignore */ } };
+    if ($("#matEdit")) $("#matEdit").onclick = () => openMaterialsEditor(r);
+  }
+  function openMaterialsEditor(r) {
+    let rows = matList(r).map((m) => ({ ...m }));
+    if (!rows.length) rows.push({ name: "", qty: 1, unit: "pc", note: "" });
+    const sugg = (MAT_SUGG[r.service] || []).map(([a, e]) => (LANG === "en" ? e : a));
+    const rowHtml = (m, i) => `<div class="me-row" data-i="${i}">
+        <input class="me-name" placeholder="${t("mat_item_ph")}" value="${esc(m.name)}" maxlength="80" />
+        <div class="row me-sub">
+          <input class="me-qty" type="number" inputmode="decimal" min="0" step="any" value="${esc(fmtQty(m.qty))}" />
+          <select class="me-unit">${MAT_UNITS.map((u) => `<option value="${u}" ${u === m.unit ? "selected" : ""}>${t("mu_" + u)}</option>`).join("")}</select>
+          <button class="me-del" aria-label="${t("delete")}">${ic("close", "xs")}</button>
+        </div>
+        <input class="me-note" placeholder="${t("mat_note_ph")}" value="${esc(m.note || "")}" maxlength="120" />
+      </div>`;
+    const collect = (m) => { rows = $$(".me-row", m).map((el) => ({ name: $(".me-name", el).value.trim(), qty: Number($(".me-qty", el).value) || 1, unit: $(".me-unit", el).value, note: $(".me-note", el).value.trim() })); };
+    const paint = (m) => {
+      $("#meRows", m).innerHTML = rows.map(rowHtml).join("");
+      $$(".me-del", m).forEach((b) => (b.onclick = () => { collect(m); rows.splice(Number(b.closest(".me-row").dataset.i), 1); if (!rows.length) rows.push({ name: "", qty: 1, unit: "pc", note: "" }); paint(m); }));
+    };
+    openModal(`<h3>${t("mat_title")}</h3><div class="muted small">${t("mat_editor_sub")}</div>
+      ${sugg.length ? `<div class="chips me-sugg">${sugg.map((x) => `<button class="chip" data-s="${esc(x)}">+ ${esc(x)}</button>`).join("")}</div>` : ""}
+      <div id="meRows"></div>
+      <button class="btn light small" id="meAdd">${ic("plus", "xs")} ${t("mat_add_row")}</button>
+      <button class="btn" id="meSave">${t("mat_save")}</button>`, (m) => {
+      paint(m);
+      $$(".me-sugg .chip", m).forEach((c) => (c.onclick = () => {
+        collect(m);
+        const empty = rows.findIndex((x) => !x.name);
+        if (empty >= 0) rows[empty].name = c.dataset.s; else rows.push({ name: c.dataset.s, qty: 1, unit: "pc", note: "" });
+        paint(m);
+      }));
+      $("#meAdd", m).onclick = () => { collect(m); rows.push({ name: "", qty: 1, unit: "pc", note: "" }); paint(m); const ins = $$(".me-name", m); ins[ins.length - 1].focus(); };
+      $("#meSave", m).onclick = (e) => run(e.currentTarget, async () => {
+        collect(m);
+        const items = rows.filter((x) => x.name);
+        const { error } = await sb.rpc("set_materials", { p_request: r.id, p_items: items });
+        if (error) throw error;
+        closeModal(); toast(t("mat_sent"));
+      });
+    }, "tall");
+  }
+
   // ---------------- suppliers near the customer ----------------
   // 1) verified branches sorted by distance from the job location
   // 2) live shops around the location from OpenStreetMap
@@ -704,7 +783,7 @@
   }
   const dirUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
   const kmTag = (km) => `<span class="km-tag">${ic("pin", "xs")} ${t("away_km", { n: km < 1 ? t("dist_m", { n: num(Math.max(50, Math.round(km * 20) * 50)) }) : t("dist_km", { n: num(km.toFixed(1)) }) })}</span>`;
-  function suppliersBlock(service, compact, loc) {
+  function suppliersBlock(service, compact, loc, hint, waText) {
     const sups = (S.suppliers || []).filter((s) => (s.services || []).includes(service));
     const nm = (s) => esc(LANG === "en" && s.name_en ? s.name_en : s.name_ar);
     const note = (s) => esc(LANG === "en" && s.note_en ? s.note_en : s.note_ar);
@@ -724,6 +803,7 @@
     const gUrl = loc ? `https://www.google.com/maps/search/${encodeURIComponent(LANG === "en" ? g[1] : g[0])}/@${loc[0]},${loc[1]},15z` : "";
     return `<div class="card suppliers sup-block" data-svc="${service}" ${loc ? `data-lat="${loc[0]}" data-lng="${loc[1]}"` : ""}>
       <div class="row" style="margin-bottom:4px"><div class="li-ic sup-ic">${ic("store")}</div><div class="grow"><h3>${t("suppliers_near")}</h3><div class="muted small">${t("suppliers_near_sub")}</div></div></div>
+      ${hint ? `<div class="sup-note">${ic("chat", "xs")}<span>${t(hint)}</span></div>` : ""}
       ${near.map((b) => { const s = supById[b.supplier_id]; return `
         <div class="sup">
           <div class="grow"><div class="row between"><b>${nm(s)}</b>${kmTag(b.km)}</div>
@@ -731,7 +811,7 @@
             <div class="muted xsmall">${note(s)}</div></div>
           <div class="sup-actions">
             ${b.phone || s.phone ? `<a class="chip-btn" href="tel:${esc(b.phone || s.phone)}">${ic("phone", "xs")} ${t("sup_call")}</a>` : ""}
-            ${s.whatsapp ? `<a class="chip-btn wa" target="_blank" rel="noopener" href="https://wa.me/${esc(s.whatsapp)}">${ic("wa", "xs")} ${t("sup_wa")}</a>` : ""}
+            ${s.whatsapp ? `<a class="chip-btn wa" target="_blank" rel="noopener" href="https://wa.me/${esc(s.whatsapp)}${waText ? "?text=" + encodeURIComponent(waText) : ""}">${ic("wa", "xs")} ${t("sup_wa")}</a>` : ""}
             <a class="chip-btn" target="_blank" rel="noopener" href="${dirUrl(b.lat, b.lng)}">${ic("nav", "xs")} ${t("sup_dir")}</a>
           </div>
         </div>`; }).join("")}
@@ -1288,7 +1368,6 @@
         <label>${t("when")}</label>
         <div class="seg" id="when">${WHENS.map((k) => `<button data-w="${k}" class="${k === when ? "on" : ""}">${t("when_" + k)}</button>`).join("")}</div>
         <div class="muted small" style="margin-top:12px">${t("parts_note")}</div>
-        <div id="sups"></div>
         <button class="btn" id="send">${t("find_tech")}</button>
       </div>`, true);
 
@@ -1298,10 +1377,6 @@
     $("#me").onclick = () => locate(false);
     if (!S.lastLoc) locate(true);
     map.on("movestart", () => { located = true; });
-    const drawSups = () => { const c = map.getCenter(); $("#sups").innerHTML = suppliersBlock(service, true, [c.lat, c.lng]); hydrateSuppliers(); };
-    drawSups();
-    let supT = null;
-    map.on("moveend", () => { clearTimeout(supT); supT = setTimeout(drawSups, 900); });
 
     $$(".addr").forEach((b) => (b.onclick = () => {
       const a = addrs.find((x) => x.id === b.dataset.id);
@@ -1551,7 +1626,6 @@
                 ${opts.map((n, i) => `<button class="btn ${i === opts.length - 1 ? "" : "light"} again" data-n="${n}">${t("search_again", { n: money(Number(r.offered_price) + n) })}</button>`).join("")}
               </div>`;
           }
-          body += suppliersBlock(r.service, true, [r.lat, r.lng]);
           body += `<button class="btn link" id="cancel">${t("cancel_req")}</button>`;
           render(body);
         } else if (r.status !== "cancelled") {
@@ -1612,12 +1686,14 @@
                   <textarea id="cm" placeholder="${t("rate_ph")}"></textarea>
                   <button class="btn" id="rate">${t("send_rating")}</button></div>`;
           }
-          if (r.status !== "done") body += suppliersBlock(r.service, true, [r.lat, r.lng]);
+          if (r.status !== "done") body += materialsCard(r, "customer") + suppliersBlock(r.service, true, [r.lat, r.lng], matList(r).length ? "" : "sup_note_customer", matList(r).length ? matText(r) : "");
+          else if (matList(r).length) body += materialsCard(r, "customer");
           body += `<div class="card flat row">${ic("pin", "sm")}<div class="grow small muted">${esc(r.address)}</div></div>
             <button class="btn link" id="report">${ic("alert", "sm")} ${t("problem")}</button>`;
           render(body);
           if (live) disposeTrack = mountTracking(r, tp);
           if (CHAT_OPEN.includes(r.status)) chatBadge(r.id);
+          bindMaterials(r);
         } else {
           render(head + `<div class="card empty">${ic("close")}<div>${t("cancelled_msg")}</div><a class="btn" href="#/new/${r.service}">${t("order_again")}</a></div>`);
         }
@@ -2265,7 +2341,9 @@
           ${r.status === "done" ? `<div class="card center">${ic("check", "lg")}<h3>${t("job_done")}</h3><div class="muted small">${t("commission_taken", { n: money(r.commission) })}</div>
               <a class="btn light" href="#/receipt/${r.id}">${ic("receipt", "sm")} ${t("view_receipt")}</a></div>` : ""}
           ${checklist(jt).length && r.status !== "done" ? `<div class="card"><div class="row"><div class="li-ic" style="background:#F1F3F6;color:#0B1526">${ic("shieldok")}</div><div class="grow"><h3>${t("inspect_title")}</h3><div class="muted small">${t("inspect_preview_sub")}</div></div></div>${checklistBlock(jt, false)}</div>` : ""}
-          ${r.status !== "done" ? suppliersBlock(r.service, false, [r.lat, r.lng]) : ""}`);
+          ${r.status !== "cancelled" && (r.status !== "done" || matList(r).length) ? materialsCard(r, "tech") : ""}
+          ${r.status !== "done" ? suppliersBlock(r.service, false, [r.lat, r.lng], "sup_note_tech") : ""}`);
+        bindMaterials(r);
         if ($("#jmap")) disposeLive = mountTechMap(r, live);
         if (CHAT_OPEN.includes(r.status)) chatBadge(r.id);
         if ($("#next")) $("#next").onclick = (e) => run(e.currentTarget, async () => {
