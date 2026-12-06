@@ -104,8 +104,11 @@
     [8, "gypsum"], [9, "tiling"], [10, "painting"], [11, "carpentry"], [12, "electrical"], [13, "painting"], [14, "demolition"],
   ];
   const STATUS_CLS = { open: "amber", assigned: "blue", on_the_way: "blue", arrived: "blue", working: "blue", review: "violet", done: "ok", cancelled: "red" };
-  const JOB_FLOW = ["assigned", "on_the_way", "arrived", "working", "review", "done"];
-  const NEXT_STEP = { assigned: "on_the_way", on_the_way: "arrived", arrived: "working", working: "review" };
+  // Simplified flow: accepting an offer means the technician is on the way; tapping "arrived" means work has started.
+  // ("assigned" and "arrived" remain only for requests created before this change.)
+  const JOB_FLOW = ["on_the_way", "working", "review", "done"];
+  const FLOW_OF = { assigned: "on_the_way", arrived: "working" };
+  const NEXT_STEP = { assigned: "working", on_the_way: "working", arrived: "working", working: "review" };
   const LIVE = ["assigned", "on_the_way", "arrived"];
   const CHAT_OPEN = ["assigned", "on_the_way", "arrived", "working", "review"];
   const WHENS = ["now", "today", "tomorrow"];
@@ -250,6 +253,54 @@
     if (filter) opts.filter = filter;
     const ch = sb.channel(name + "-" + Math.random().toString(36).slice(2)).on("postgres_changes", opts, cb).subscribe();
     S.channels.push(ch);
+  }
+
+  // ---------------- in-app notifications (while the app is open, on any screen) ----------------
+  // Push notifications cover the closed app; this banner covers the open one.
+  let inbox = null;
+  function stopInbox() { if (inbox) { sb.removeChannel(inbox.ch); inbox = null; } }
+  function startInbox() {
+    const p = S.profile;
+    if (!p || !p.id || (inbox && inbox.id === p.id)) return;
+    stopInbox();
+    const isC = p.role === "customer", isT = p.role === "technician";
+    if (!isC && !isT) return;
+    const ch = sb.channel("inbox-" + p.id);
+    // realtime doesn't send the previous row, so remember each request's last status to react only to real status changes
+    const known = {};
+    sb.from("requests").select("id,status").eq(isC ? "customer_id" : "technician_id", p.id).not("status", "in", "(done,cancelled)").limit(100)
+      .then(({ data }) => (data || []).forEach((x) => { if (!(x.id in known)) known[x.id] = x.status; }));
+    ch.on("postgres_changes", { event: "UPDATE", schema: "public", table: "requests", filter: (isC ? "customer_id=eq." : "technician_id=eq.") + p.id }, ({ new: n }) => {
+      if (!n) return;
+      const prev = known[n.id];
+      known[n.id] = n.status;
+      if (prev === n.status) return;
+      const k = isC ? { on_the_way: "inb_on_the_way", working: "inb_working", review: "inb_review", done: "inb_done_c" }[n.status]
+                    : { on_the_way: "inb_accepted", done: "inb_done_t", cancelled: "inb_cancelled" }[n.status];
+      if (k) inAppNotify(t(k), jobName(n), (isC ? "#/req/" : "#/job/") + n.id, n.status === "review" ? "shieldok" : n.status === "on_the_way" ? "nav" : "bell");
+    });
+    if (isC) ch.on("postgres_changes", { event: "INSERT", schema: "public", table: "offers" }, ({ new: o }) => {
+      if (o && o.status === "pending") inAppNotify(t("inb_offer", { p: money(o.price) }), t("inb_offer_sub"), "#/req/" + o.request_id, "bell");
+    });
+    ch.on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, ({ new: m }) => {
+      if (!m || m.sender_id === p.id || location.hash === "#/chat/" + m.request_id) return;
+      inAppNotify(t("inb_msg"), String(m.body || "").slice(0, 90), "#/chat/" + m.request_id, "chat");
+    });
+    ch.subscribe();
+    inbox = { id: p.id, ch };
+  }
+  function inAppNotify(title, body, url, icon = "bell") {
+    let box = $("#inapp");
+    if (!box) { box = document.createElement("div"); box.id = "inapp"; document.body.appendChild(box); }
+    const el = document.createElement("button");
+    el.className = "inapp";
+    el.innerHTML = `<span class="inapp-ic">${ic(icon)}</span><span class="grow"><b>${esc(title)}</b><span class="muted small">${esc(body || "")}</span></span>${ic("chev", "sm rtl-flip")}`;
+    el.onclick = () => { el.remove(); if (url) location.hash = url; };
+    box.prepend(el);
+    while (box.children.length > 3) box.lastChild.remove();
+    requestAnimationFrame(() => el.classList.add("show"));
+    try { beep(); if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch (e) { /* ignore */ }
+    setTimeout(() => { el.classList.remove("show"); setTimeout(() => el.remove(), 350); }, 7000);
   }
 
   // ---------------- countdown engine ----------------
@@ -455,6 +506,38 @@
     html: `<div class="map-pin-ic ${cls}" style="background:${color}">${ic(iconName)}</div>`,
     className: "", iconSize: [40, 40], iconAnchor: [20, 20],
   });
+  const techDot = (svc) => L.divIcon({
+    html: `<div class="tech-dot">${ic(SERVICES[svc] || "tools")}</div>`, className: "", iconSize: [30, 30], iconAnchor: [15, 15],
+  });
+  // customer, while searching: map of available technicians around the job (blurred positions from the server)
+  const NEAR_CACHE = {};
+  async function nearbyTechs(reqId) {
+    const c = NEAR_CACHE[reqId];
+    if (c && Date.now() - c.at < 30000) return c.list;
+    const { data, error } = await sb.rpc("nearby_techs", { p_request: reqId });
+    const list = error ? (c ? c.list : []) : data || [];
+    NEAR_CACHE[reqId] = { at: Date.now(), list };
+    return list;
+  }
+  async function mountNearMap(r) {
+    const el = $("#nearMap");
+    if (!el) return;
+    const home = [r.lat, r.lng];
+    const map = makeMap(el, home, 14, { gmaps: () => gmPlace(home), dragging: true, scrollWheelZoom: false });
+    S.maps.push(map);
+    L.circle(home, { radius: RADIUS_KM * 1000, color: "#0B1526", weight: 1, opacity: 0.25, fillOpacity: 0.04, interactive: false }).addTo(map);
+    L.marker(home, { icon: L.divIcon({ html: `<div class="map-radar"><span></span><span></span></div>`, className: "", iconSize: [140, 140], iconAnchor: [70, 70] }), interactive: false }).addTo(map);
+    L.marker(home, { icon: pinIcon("home", "#0B1526"), zIndexOffset: 600 }).addTo(map);
+    const list = await nearbyTechs(r.id);
+    if (!$("#nearMap")) return;
+    list.forEach((p) => L.marker([p.lat, p.lng], { icon: techDot(r.service) }).addTo(map));
+    if (list.length) map.fitBounds(L.latLngBounds([home, ...list.map((p) => [p.lat, p.lng])]), { paddingTopLeft: [30, 60], paddingBottomRight: [30, 100], maxZoom: 15 });
+    const near = list.length ? Math.min(...list.map((p) => Number(p.km))) : null;
+    const chip = $("#nearChip");
+    if (chip) chip.innerHTML = list.length
+      ? `<b>${list.length === 1 ? t("near_1") : t("near_n", { n: num(list.length) })}</b><span class="muted xsmall">${t("near_closest", { d: fmtDist(Math.max(near, 0.2)) })}</span>`
+      : `<b>${t("near_0")}</b><span class="muted xsmall">${t("near_0_sub")}</span>`;
+  }
   const carIcon = () => L.divIcon({
     html: `<div class="car-ic"><div class="car-pulse"></div><div class="car-body">${ic("arrow")}</div></div>`,
     className: "", iconSize: [48, 48], iconAnchor: [24, 24],
@@ -849,7 +932,7 @@
   }
   const guaranteeChip = () => `<a href="#/help" class="g-chip">${ic("shieldok", "xs")} ${t("guarantee")}</a>`;
   const trackStepper = (status) => {
-    const idx = JOB_FLOW.indexOf(status);
+    const idx = JOB_FLOW.indexOf(FLOW_OF[status] || status);
     const n = JOB_FLOW.length - 1;
     return `<div class="track"><div class="bar" style="width:calc(${(Math.max(0, idx) / n) * 100}% - ${idx === n ? 24 : 0}px)"></div>
       ${t("flow").map((s, i) => `<div class="st ${i <= idx ? "on" : ""}"><div class="dot">${i <= idx ? ic("check") : ""}</div>${s}</div>`).join("")}
@@ -858,6 +941,7 @@
 
   // ---------------- layout ----------------
   function setNav() {
+    startInbox();
     const nav = $("#bottom-nav");
     const top = $("#top-right");
     if (!S.profile || (S.profile.role === "technician" && (S.profile.status !== "approved" || !S.profile.id_front_path))) {
@@ -1102,7 +1186,11 @@
           <div class="card"><div class="num">${num(p.jobs_count)}</div><div class="muted small">${t("jobs_done", { n: "" }).trim()}</div></div>
           <div class="card"><div class="num">${num(p.years_exp || 0)}</div><div class="muted small">${t("years")}</div></div>
         </div>
-        <a class="btn light" href="#/tech/${p.id}">${ic("user", "sm")} ${t("view_profile")}</a>` : ""}
+        <a class="btn light" href="#/tech/${p.id}">${ic("user", "sm")} ${t("view_profile")}</a>
+        <div class="card" id="svcs"><h3>${t("my_svcs")}</h3><div class="muted small">${t("my_svcs_sub")}</div>
+          ${p.status === "approved" ? `<div class="sup-note">${ic("alert", "xs")}<span>${t("trade_review_note")}</span></div>` : ""}
+          ${GROUPS.map(([g, list]) => `<div class="grp-h">${t(g)}</div><div class="tiles">${list.map((k) => `<div class="tile pick ${(p.services || [])[0] === k ? "on" : ""}" data-s="${k}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></div>`).join("")}</div>`).join("")}
+          <button class="btn" id="saveSvcs">${t("save")}</button></div>` : ""}
       ${isC ? `
         <div class="card credit-card">
           <div class="row between"><div><div class="muted small" style="color:#AEB7C6">${t("credit")}</div><div class="price" style="color:#fff;font-size:28px">${money(p.credit)}</div></div><div class="gift-ic">${ic("gift")}</div></div>
@@ -1138,6 +1226,20 @@
       <div class="card flat row">${ic("shield")}<div class="muted small">${t("privacy")}</div></div>
       <button class="btn ghost" id="out">${ic("logout", "sm")} ${t("logout")}</button>`);
     $$("#lng button").forEach((b) => (b.onclick = () => setLang(b.dataset.l)));
+    if ($("#saveSvcs")) {
+      $$("#svcs .tile.pick").forEach((b) => (b.onclick = () => $$("#svcs .tile.pick").forEach((x) => x.classList.toggle("on", x === b))));
+      $("#saveSvcs").onclick = (e) => run(e.currentTarget, async () => {
+        const services = $$("#svcs .tile.pick.on").map((b) => b.dataset.s).slice(0, 1);
+        if (!services.length) throw new Error(t("e_trade"));
+        if (services[0] === (p.services || [])[0]) return toast(t("saved"));
+        if (p.status === "approved" && !(await confirmBox(t("trade_change_q"), t("trade_review_note"), t("trade_change_ok")))) return;
+        const { error } = await sb.from("profiles").update({ services }).eq("id", p.id);
+        if (error) throw error;
+        await loadProfile();
+        toast(t("saved")); router();
+      });
+      if (location.hash.endsWith("/svcs")) setTimeout(() => $("#svcs").scrollIntoView({ block: "start", behavior: "smooth" }), 200);
+    }
     $("#av").onchange = () => run(null, async () => {
       const f = $("#av").files[0]; if (!f) return;
       const url = publicUrl(await upload("photos", f, "avatar", 512));
@@ -1606,6 +1708,8 @@
             if (!timeUp) body += `<div class="card flat row" style="margin-top:4px">${ring(deadline, SEARCH_SEC * 1000, "", "sm")}<div class="grow"><b>${t("searching")}</b><div class="muted small">${t("time_left")}</div></div></div>`;
           } else if (!timeUp) {
             body += `
+              <div class="near-wrap"><div id="nearMap" class="map near-map"></div>
+                <div class="near-chip" id="nearChip"><span class="muted small">${ic("radar", "xs")} ${t("near_loading")}</span></div></div>
               <div class="card center">
                 ${ring(deadline, SEARCH_SEC * 1000, t("time_left"))}
                 <h3><span class="pulse-dot"></span> ${t("searching")}</h3>
@@ -1627,7 +1731,9 @@
               </div>`;
           }
           body += `<button class="btn link" id="cancel">${t("cancel_req")}</button>`;
+          S.maps.forEach((m) => m.remove()); S.maps = [];
           render(body);
+          mountNearMap(r).catch(console.error);
         } else if (r.status !== "cancelled") {
           const [tpm, tPhone] = await Promise.all([profilesMap([r.technician_id]), getContact(r.id, r.status)]);
           const tp = tpm[r.technician_id] || {};
@@ -2012,12 +2118,12 @@
   // ======================= TECHNICIAN =======================
   function viewTechOnboarding() {
     const p = S.profile;
-    const chosen = new Set(p.services || []);
+    const chosen = new Set((p.services || []).slice(0, 1));
     render(`
       <h1>${t("tech_onb")}</h1>
       <div class="muted" style="margin-bottom:12px">${t("tech_onb_sub")}</div>
       <div class="card">
-        <label style="margin-top:0">${t("your_trade")}</label>
+        <label style="margin-top:0">${t("your_trade")}</label><div class="muted xsmall" style="margin:-2px 0 4px">${t("one_trade_note")}</div>
         ${GROUPS.map(([g, list]) => `<div class="grp-h">${t(g)}</div><div class="tiles" id="svcs-${g}">${list.map((k) => `<div class="tile pick ${chosen.has(k) ? "on" : ""}" data-s="${k}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></div>`).join("")}</div>`).join("")}
         <label>${t("work_area")}</label><input id="area" placeholder="${t("area_ph")}" value="${esc(p.area)}" />
         <label>${t("years")}</label><input id="yrs" type="number" inputmode="numeric" min="0" max="60" value="${p.years_exp ?? ""}" />
@@ -2027,9 +2133,8 @@
         <button class="btn" id="go">${t("submit_review")}</button>
       </div>`);
     $$(".tile.pick").forEach((b) => (b.onclick = () => {
-      const k = b.dataset.s;
-      chosen.has(k) ? chosen.delete(k) : chosen.add(k);
-      b.classList.toggle("on", chosen.has(k));
+      chosen.clear(); chosen.add(b.dataset.s);
+      $$(".tile.pick").forEach((x) => x.classList.toggle("on", x === b));
     }));
     $("#go").onclick = (e) => run(e.currentTarget, async () => {
       if (!chosen.size) throw new Error(t("e_trade"));
@@ -2153,7 +2258,10 @@
           if (!queue.length) {
             stage.innerHTML = `<div class="card center" style="padding:26px 16px">
               <div class="radar"><span></span><span></span><span></span><div class="core">${ic("radar")}</div></div>
-              <h3>${t("waiting_requests")}</h3><div class="muted small">${t("waiting_requests_sub")}</div></div>
+              <h3>${t("waiting_requests")}</h3><div class="muted small">${t("waiting_requests_sub")}</div>
+              <div class="my-svcs"><div class="muted xsmall">${t("my_svcs_lbl", { km: num(RADIUS_KM) })}</div>
+                <div class="chips">${(p.services || []).slice(0, 1).map((k) => `<span class="chip on">${ic(SERVICES[k] || "tools", "xs")} ${svcName(k)}</span>`).join("")}</div>
+                <a class="btn link small" href="#/profile/svcs">${ic("edit", "xs")} ${t("edit_svcs")}</a></div></div>
               ${S.profile.lat == null ? `<div class="guide">${t("no_loc")}</div>` : ""}`;
           } else {
             const r = queue[0];
@@ -2332,7 +2440,7 @@
               <a class="btn light small grow chat-btn" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("chat")} <span class="dot-n hidden" id="chatN"></span></a>
             </div>` : ""}
           </div>
-          ${next ? `<button class="btn ${next === "review" ? "ok" : ""}" id="next">${t("next_" + next)}</button>` : ""}
+          ${next ? `<button class="btn ok" id="next">${next === "working" ? ic("pin", "sm") + " " : ""}${t("next_" + next)}</button>` : ""}
           ${r.status === "review" ? `<div class="card center review-wait">
               ${ring(reviewEnd, REVIEW_SEC * 1000, t("review_waiting"))}
               <div class="muted small">${t("review_wait_sub")}</div>
@@ -2348,10 +2456,9 @@
         if (CHAT_OPEN.includes(r.status)) chatBadge(r.id);
         if ($("#next")) $("#next").onclick = (e) => run(e.currentTarget, async () => {
           if (next === "review" && !(await confirmBox(t("review_q"), t("review_sub"), t("review_ok")))) return;
-          if (next === "on_the_way") startBroadcast(r.id);
           const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: next });
           if (e2) throw e2;
-          if (next === "on_the_way") { location.hash = "#/nav/" + r.id; return; }
+          if (next === "working") stopBroadcast();
           await draw();
         });
         if ($("#close")) $("#close").onclick = (e) => run(e.currentTarget, async () => {
@@ -2413,7 +2520,7 @@
             <a class="btn light small" style="width:auto;margin:0" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}&travelmode=driving">${ic("link", "xs")} ${t("nav_google")}</a>
           </div>
           <div class="nav-hint muted xsmall" id="nhint">${ic("bolt", "xs")} ${t("nav_screen")}</div>
-          ${r.status === "on_the_way" || r.status === "assigned" ? `<button class="btn ok" id="arr">${ic("pin", "sm")} ${t(r.status === "assigned" ? "next_on_the_way" : "next_arrived")}</button>` : ""}
+          ${r.status === "on_the_way" || r.status === "assigned" ? `<button class="btn ok" id="arr">${ic("pin", "sm")} ${t("next_working")}</button>` : ""}
         </div>
       </div>`, true);
     try { if ("wakeLock" in navigator) S.wake = await navigator.wakeLock.request("screen"); } catch (e) { /* not supported */ }
@@ -2490,11 +2597,9 @@
       }, (e) => toast(t("e_gps"), true), { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
     }
     if ($("#arr")) $("#arr").onclick = (e) => run(e.currentTarget, async () => {
-      const nx = r.status === "assigned" ? "on_the_way" : "arrived";
-      const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: nx });
+      const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: "working" });
       if (e2) throw e2;
-      if (nx === "arrived") { stopBroadcast(); location.hash = "#/job/" + r.id; }
-      else { r.status = "on_the_way"; $("#arr").innerHTML = `${ic("pin", "sm")} ${t("next_arrived")}`; }
+      stopBroadcast(); location.hash = "#/job/" + r.id;
     });
   }
 
@@ -2859,7 +2964,7 @@
       const was = !!S.session;
       S.session = session;
       setTimeout(async () => {
-        if (ev === "SIGNED_OUT") { S.profile = null; stopBroadcast(); stopSharing(); location.hash = "#/"; router(); }
+        if (ev === "SIGNED_OUT") { S.profile = null; stopInbox(); stopBroadcast(); stopSharing(); location.hash = "#/"; router(); }
         else if (ev === "SIGNED_IN" && !was) {
           S.profile = null; await Promise.all([loadSettings().catch(console.error), loadSuppliers().catch(console.error)]);
           localStorage.setItem("onboarded", "1"); location.hash = "#/"; router();
