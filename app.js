@@ -86,25 +86,27 @@
     house: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/>',
     sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+    washer: '<rect x="4" y="2" width="16" height="20" rx="2"/><circle cx="12" cy="13" r="5"/><path d="M8 6h.01M11 6h.01"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   };
   const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24">${P[n] || ""}</svg>`;
 
   // ---------------- constants ----------------
   const SERVICES = {
-    plumbing: "drop", electrical: "bolt", ac: "snow", carpentry: "saw", aluminum: "window",
+    plumbing: "drop", electrical: "bolt", ac: "snow", appliances: "washer", carpentry: "saw", aluminum: "window",
     painting: "roller", tiling: "grid", gypsum: "ceiling", plastering: "trowel", insulation: "umbrella",
   };
-  const CORE = ["plumbing", "electrical", "ac", "carpentry", "aluminum"];
+  const CORE = ["plumbing", "electrical", "ac", "appliances", "carpentry", "aluminum"];
   const HOME_FIX = ["painting", "tiling", "gypsum", "plastering", "insulation"];
   const GROUPS = [["grp_repairs", CORE], ["grp_home_fix", HOME_FIX]];
   // The most requested jobs, shown as one-tap shortcuts on the customer home
-  const POPULAR = ["تسليك حوض أو بالوعة", "صيانة وتنظيف تكييف", "كشف عطل أو ماس كهربائي", "تغيير حنفية أو خلاط", "شحن فريون", "كشف وإصلاح تسريب مياه", "تصليح باب أو تغيير كالون", "تغيير مفتاح أو بريزة"];
+  const POPULAR = ["تسليك حوض أو بالوعة", "صيانة وتنظيف تكييف", "كشف عطل أو ماس كهربائي", "تغيير حنفية أو خلاط", "شحن فريون التكييف", "كشف وإصلاح تسريب مياه", "تغيير كالون", "تغيير مفتاح أو بريزة"];
   // Everyday words people use for each trade, so the search understands them
   const SVC_WORDS = {
     plumbing: "مياه ميه مية سباك سباكة حنفيه خلاط سيفون بالوعه حوض تسريب تسرب محبس موتور سخان مواسير صرف انسداد مسدود تسليك فلتر",
     electrical: "كهرباء كهربا كهربائي نور لمبه اضاءه نجفه فيشه بريزه مفتاح قاطع لوحه ماس شفاط سلك فصل",
     ac: "تكييف تكيف مكيف فريون تبريد يبرد ساقع حر سبليت",
+    appliances: "اجهزه جهاز غساله غسالات ثلاجه تلاجه فريزر ديب سخان بوتاجاز فرن ميكروويف مايكرويف غساله اطباق صحون بايظه عطلانه",
     carpentry: "نجار نجاره باب ابواب كالون قفل دولاب مطبخ ضلفه مفصله خشب اثاث سرير",
     aluminum: "الوميتال المونيوم شباك شبابيك بكر سلك منخل زجاج ازاز",
     painting: "دهان دهانات نقاش نقاشه حائط حيطه رطوبه شرخ شروخ",
@@ -115,13 +117,13 @@
   };
   const STATUS_CLS = { open: "amber", assigned: "blue", on_the_way: "blue", arrived: "blue", working: "blue", review: "violet", done: "ok", cancelled: "red" };
   const JOB_FLOW = ["assigned", "on_the_way", "arrived", "working", "review", "done"];
-  const NEXT_STEP = { assigned: "on_the_way", on_the_way: "arrived", arrived: "working", working: "review" };
+  const NEXT_STEP = { assigned: "working", on_the_way: "working", arrived: "working", working: "review" };
   const LIVE = ["assigned", "on_the_way", "arrived"];
   const CHAT_OPEN = ["assigned", "on_the_way", "arrived", "working", "review"];
-  const WHENS = ["now", "today", "tomorrow"];
+  const WHENS = ["today", "now", "tomorrow"];
   const RADIUS_KM = 5;
   const SEARCH_SEC = 600;          // customer search window
-  const OFFER_SEC = 60;            // each offer lives 60 seconds
+  const OFFER_SEC = 180;           // each offer stays open 3 minutes
   const REVIEW_SEC = 48 * 3600;    // auto-close window after "work finished"
   const GUARANTEE_DAYS = 30;
   const TRACK_MS = 5000;           // live position every 5 seconds
@@ -628,19 +630,23 @@
   const jobName = (r) => jtName(jobType(r.job_type_id)) || svcName(r.service);
   const checklist = (j) => (j ? (LANG === "en" && (j.checklist_en || []).length ? j.checklist_en : j.checklist_ar) || [] : []);
   const unitOf = (j) => (j && j.unit) || "job";
+  // Per-job wording for what is counted ("قطعة", "جهاز", "بلاطة"...), falling back to the generic unit
+  const uLabel = (j) => (j ? (LANG === "en" ? j.unit_en : j.unit_ar) || t("u_" + unitOf(j)) : "");
+  const qLabel = (j) => (j ? (LANG === "en" ? j.qty_en : j.qty_ar) || t("qty_" + unitOf(j)) : "");
+  const isCount = (j) => ["unit", "point", "day", "trip"].includes(unitOf(j));
   const qtyText = (r) => {
-    const u = unitOf(jobType(r.job_type_id));
-    return u === "job" ? "" : `${num(Number(r.quantity))} ${t("u_" + u)}`;
+    const j = jobType(r.job_type_id), u = unitOf(j);
+    return u === "job" ? "" : `${num(Number(r.quantity))} ${uLabel(j)}`;
   };
   const jtFactors = (j) => (j && Array.isArray(j.factors) ? j.factors.filter((f) => f && f.k && Array.isArray(f.o)) : []);
   const optIdx = (f, answers) => { const i = Number((answers || {})[f.k]); return Number.isInteger(i) && i >= 0 && i < f.o.length ? i : 0; };
   const factorMult = (j, answers) => Math.min(3, Math.max(0.5, jtFactors(j).reduce((m, f) => m * Number(f.o[optIdx(f, answers)].m || 1), 1)));
   const isUrgent = (j, when) => j && j.kind === "repair" && when === "now";
-  // Mirrors the server: unit price x quantity x description factors (+ urgency for repairs), never below the minimum charge
+  // Mirrors the server: (visit fee + unit price x quantity) x description factors (+ urgency for repairs), never below the minimum charge
   const fairMarket = (j, qty, answers, when) => {
     const q = unitOf(j) === "job" ? 1 : qty;
-    const base = Number(j.market_price) * q * factorMult(j, answers) * (isUrgent(j, when) ? 1 + Number(S.settings.urgent_pct || 10) / 100 : 1);
-    return { market: Math.round(Math.max(base, Number(j.min_charge) || 0)), minApplied: base < (Number(j.min_charge) || 0) };
+    const base = (Number(j.base_fee || 0) + Number(j.market_price) * q) * factorMult(j, answers) * (isUrgent(j, when) ? 1 + Number(S.settings.urgent_pct || 10) / 100 : 1);
+    return { market: Math.round(Math.max(base, Number(j.min_charge) || 0) / 10) * 10, minApplied: base < (Number(j.min_charge) || 0) };
   };
   const fText = (o) => (LANG === "en" && o.en ? o.en : o.ar);
   const fQ = (f) => (LANG === "en" && f.q_en ? f.q_en : f.q_ar);
@@ -649,7 +655,23 @@
     if (!fs.length) return "";
     return `<div class="ans-list">${fs.map((f) => `<span class="ans"><span class="muted">${esc(fQ(f))}:</span> ${esc(fText(f.o[optIdx(f, r.answers)]))}</span>`).join("")}</div>`;
   };
-  const appPrice = (market) => Math.round(market * (1 - S.settings.discount_pct / 100));
+  // Technician-side earnings view: what makes a job worth taking (never shown to customers)
+  const techEarn = (r, price, pct) => {
+    const b = r.price_basis || {}, j = jobType(r.job_type_id), fee = Math.round(price * pct / 100), net = Math.round(price - fee);
+    const perks = [];
+    if (Number(b.base_fee) > 0) perks.push(["house", t("perk_visit", { n: money(b.base_fee) })]);
+    if (j && unitOf(j) !== "job" && Number(b.qty) > 0) perks.push(["list", t("perk_units", { q: num(Number(b.qty)), u: uLabel(j), p: money(b.unit_price) })]);
+    if (b.urgent) perks.push(["bolt", t("perk_urgent", { n: num(Number(S.settings.urgent_pct || 10)) })]);
+    if (Number(b.mult) > 1) perks.push(["chart", t("perk_complex", { n: num(Math.round((Number(b.mult) - 1) * 100)) })]);
+    perks.push(["cash", t("perk_parts")]);
+    if (r.km != null && r.km < 3) perks.push(["pin", t("perk_near")]);
+    return `<div class="earn-box">
+      <div class="earn-top"><div><div class="small">${t("your_net")}</div><div class="earn-net">${money(net)}</div></div>
+        <div class="earn-side"><div>${t("job_value")} <b>${money(price)}</b></div><div>${t("app_fee", { n: num(pct) })} <b>${money(fee)}</b></div></div></div>
+      <div class="perks">${perks.map(([i, x]) => `<span>${ic(i, "xs")} ${x}</span>`).join("")}</div>
+    </div>`;
+  };
+  const appPrice = (market) => Math.round(market * (1 - S.settings.discount_pct / 100) / 10) * 10;
   const floorPrice = (ap) => Math.ceil(ap * S.settings.min_offer_pct / 100);
   const searchDeadline = (r) => new Date(r.search_started_at || r.created_at).getTime() + SEARCH_SEC * 1000;
   const offerDeadline = (o) => new Date(o.updated_at).getTime() + OFFER_SEC * 1000;
@@ -694,22 +716,41 @@
   const matList = (r) => (Array.isArray(r.materials) ? r.materials : []);
   const fmtQty = (q) => String(Number(q)).replace(/\.0+$/, "");
   const matText = (r) => `${t("mat_wa_hi")}\n` + matList(r).map((m, i) => `${i + 1}- ${m.name}: ${fmtQty(m.qty)} ${matUnit(m.unit)}${m.note ? ` (${m.note})` : ""}`).join("\n") + `\n\n${t("mat_wa_foot")}`;
+  const partsTotal = (r) => Math.round(matList(r).reduce((a, m) => a + Number(m.price || 0) * Number(m.qty || 0), 0));
+  const partsDue = (r) => (r.parts_mode === "tech" ? Number(r.parts_total ?? partsTotal(r)) : 0);
   function materialsCard(r, role) {
-    const items = matList(r);
-    const canEdit = role === "tech" && ["assigned", "on_the_way", "arrived", "working", "review"].includes(r.status);
+    const items = matList(r), tot = partsTotal(r), open = ["assigned", "on_the_way", "arrived", "working", "review"].includes(r.status);
+    const canEdit = role === "tech" && open;
     if (role === "customer" && !items.length) return `<div class="card mat-card empty-mat"><div class="row"><div class="li-ic mat-ic">${ic("list")}</div><div class="grow"><h3>${t("mat_title")}</h3><div class="muted small">${t("mat_wait_cust")}</div></div></div></div>`;
+    const choice = r.parts_mode === "tech"
+      ? `<div class="parts-done ok">${ic("check", "sm")}<div class="grow"><b>${t(role === "tech" ? "parts_tech_yes_t" : "parts_tech_yes", { n: money(tot) })}</b><div class="xsmall">${t("parts_pay_note")}</div></div>${role === "customer" && open ? `<button class="link-btn" id="partsChange">${t("parts_change")}</button>` : ""}</div>`
+      : r.parts_mode === "self"
+        ? `<div class="parts-done">${ic("store", "sm")}<div class="grow"><b>${t(role === "tech" ? "parts_self_t" : "parts_self")}</b>${role === "customer" ? `<div class="xsmall">${t("parts_self_sub")}</div>` : ""}</div>${role === "customer" && open ? `<button class="link-btn" id="partsChange">${t("parts_change")}</button>` : ""}</div>`
+        : role === "customer" && open
+          ? `<div class="parts-ask"><div class="small" style="font-weight:600;margin-bottom:8px">${t("parts_who")}</div>
+              <button class="btn ok" id="partsTech">${t("parts_by_tech", { n: money(tot) })}</button>
+              <button class="btn light" id="partsSelf">${ic("store", "sm")} ${t("parts_by_me")}</button></div>`
+          : role === "tech" && items.length ? `<div class="parts-done wait">${ic("clock", "sm")}<b class="grow">${t("parts_waiting")}</b></div>` : "";
     return `<div class="card mat-card">
       <div class="row"><div class="li-ic mat-ic">${ic("list")}</div><div class="grow"><h3>${t("mat_title")}</h3><div class="muted small">${items.length ? (r.materials_at ? t("mat_updated", { t: timeAgo(r.materials_at) }) : "") : t("mat_empty_tech")}</div></div>
         ${canEdit ? `<button class="btn small light" id="matEdit" style="width:auto;margin:0">${ic(items.length ? "edit" : "plus", "xs")} ${t(items.length ? "mat_edit" : "mat_add")}</button>` : ""}</div>
-      ${items.length ? `<div class="mat-rows">${items.map((m, i) => `<div class="mat-row"><span class="mat-n">${num(i + 1)}</span><div class="grow"><div>${esc(m.name)}</div>${m.note ? `<div class="muted xsmall">${esc(m.note)}</div>` : ""}</div><b class="mat-q">${num(fmtQty(m.qty))} <span class="muted">${matUnit(m.unit)}</span></b></div>`).join("")}</div>` : ""}
-      ${role === "customer" && items.length ? `<div class="row mat-actions"><button class="btn small ok grow" id="matWa">${ic("wa", "sm")} ${t("mat_send_wa")}</button><button class="btn small light" id="matCopy" style="width:auto">${ic("copy", "sm")} ${t("copy")}</button></div>
-        <div class="muted xsmall" style="margin-top:6px">${t("mat_cust_hint")}</div>` : ""}
+      ${items.length ? `<div class="mat-rows">${items.map((m, i) => `<div class="mat-row"><span class="mat-n">${num(i + 1)}</span><div class="grow"><div>${esc(m.name)}</div><div class="muted xsmall">${num(fmtQty(m.qty))} ${matUnit(m.unit)}${m.note ? ` • ${esc(m.note)}` : ""}</div></div><b class="mat-q">${Number(m.price) > 0 ? money(Math.round(Number(m.price) * Number(m.qty))) : "—"}</b></div>`).join("")}
+        <div class="mat-row mat-total"><span class="grow">${t("parts_total")}</span><b>${money(tot)}</b></div></div>` : ""}
+      ${choice}
     </div>`;
   }
   function bindMaterials(r) {
-    if ($("#matWa")) $("#matWa").onclick = () => window.open(`https://wa.me/?text=${encodeURIComponent(matText(r))}`, "_blank");
-    if ($("#matCopy")) $("#matCopy").onclick = async () => { try { await navigator.clipboard.writeText(matText(r)); toast(t("copied")); } catch (e) { /* ignore */ } };
+    const pick = (mode) => (e) => run(e.currentTarget, async () => {
+      const { error } = await sb.rpc("choose_parts", { p_request: r.id, p_mode: mode });
+      if (error) throw error;
+      toast(t(mode === "tech" ? "parts_ok_tech" : "parts_ok_self"));
+      router();
+    });
+    if ($("#partsTech")) $("#partsTech").onclick = pick("tech");
+    if ($("#partsSelf")) $("#partsSelf").onclick = pick("self");
+    if ($("#partsChange")) $("#partsChange").onclick = pick(r.parts_mode === "tech" ? "self" : "tech");
     if ($("#matEdit")) $("#matEdit").onclick = () => openMaterialsEditor(r);
+    $$(".sup-order").forEach((a) => (a.onclick = () => window.open(`https://wa.me/${a.dataset.wa}?text=${encodeURIComponent(matText(r))}`, "_blank")));
   }
   function openMaterialsEditor(r) {
     let rows = matList(r).map((m) => ({ ...m }));
@@ -720,11 +761,12 @@
         <div class="row me-sub">
           <input class="me-qty" type="number" inputmode="decimal" min="0" step="any" value="${esc(fmtQty(m.qty))}" />
           <select class="me-unit">${MAT_UNITS.map((u) => `<option value="${u}" ${u === m.unit ? "selected" : ""}>${t("mu_" + u)}</option>`).join("")}</select>
+          <input class="me-price" type="number" inputmode="decimal" min="0" step="any" placeholder="${t("mat_price_ph")}" value="${m.price ? esc(String(m.price)) : ""}" />
           <button class="me-del" aria-label="${t("delete")}">${ic("close", "xs")}</button>
         </div>
         <input class="me-note" placeholder="${t("mat_note_ph")}" value="${esc(m.note || "")}" maxlength="120" />
       </div>`;
-    const collect = (m) => { rows = $$(".me-row", m).map((el) => ({ name: $(".me-name", el).value.trim(), qty: Number($(".me-qty", el).value) || 1, unit: $(".me-unit", el).value, note: $(".me-note", el).value.trim() })); };
+    const collect = (m) => { rows = $$(".me-row", m).map((el) => ({ name: $(".me-name", el).value.trim(), qty: Number($(".me-qty", el).value) || 1, unit: $(".me-unit", el).value, note: $(".me-note", el).value.trim(), price: Number($(".me-price", el).value) || 0 })); };
     const paint = (m) => {
       $("#meRows", m).innerHTML = rows.map(rowHtml).join("");
       $$(".me-del", m).forEach((b) => (b.onclick = () => { collect(m); rows.splice(Number(b.closest(".me-row").dataset.i), 1); if (!rows.length) rows.push({ name: "", qty: 1, unit: "pc", note: "" }); paint(m); }));
@@ -763,13 +805,13 @@
     aluminum: "hardware|doityourself|glaziery|windows", painting: "paint|hardware|doityourself",
     plastering: "trade|doityourself|hardware|building_materials", tiling: "tiles|bathroom_furnishing|flooring|trade",
     gypsum: "trade|doityourself|hardware|building_materials", insulation: "trade|doityourself|paint|hardware",
-    demolition: "trade|doityourself|hardware|building_materials",
+    demolition: "trade|doityourself|hardware|building_materials", appliances: "appliance|electronics|hardware",
   };
   const GMAPS_Q = {
     plumbing: ["أدوات صحية", "plumbing supplies"], electrical: ["أدوات كهربائية", "electrical supplies"], ac: ["قطع غيار تكييف", "AC spare parts"],
     carpentry: ["أخشاب وخردوات", "wood supplier"], aluminum: ["قطاعات ألوميتال", "aluminium profiles"], painting: ["محل دهانات", "paint store"],
     plastering: ["مواد بناء", "building materials"], tiling: ["معرض سيراميك", "tiles store"], gypsum: ["خامات جبس بورد", "gypsum board supplier"],
-    insulation: ["مواد عزل", "waterproofing materials"], demolition: ["مواد بناء", "building materials"],
+    insulation: ["مواد عزل", "waterproofing materials"], demolition: ["مواد بناء", "building materials"], appliances: ["قطع غيار أجهزة منزلية", "appliance spare parts"],
   };
   const osmCache = new Map();
   async function nearbyShops(service, loc) {
@@ -793,42 +835,24 @@
   }
   const dirUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
   const kmTag = (km) => `<span class="km-tag">${ic("pin", "xs")} ${t("away_km", { n: km < 1 ? t("dist_m", { n: num(Math.max(50, Math.round(km * 20) * 50)) }) : t("dist_km", { n: num(km.toFixed(1)) }) })}</span>`;
-  function suppliersBlock(service, compact, loc, hint, waText) {
+  function suppliersBlock(service, loc) {
     const sups = (S.suppliers || []).filter((s) => (s.services || []).includes(service));
+    if (!sups.length) return "";
     const nm = (s) => esc(LANG === "en" && s.name_en ? s.name_en : s.name_ar);
     const note = (s) => esc(LANG === "en" && s.note_en ? s.note_en : s.note_ar);
-    const supById = Object.fromEntries(sups.map((s) => [s.id, s]));
-    let near = [];
-    if (loc) {
-      near = (S.branches || []).filter((b) => supById[b.supplier_id])
-        .map((b) => ({ ...b, km: dKm(loc, [b.lat, b.lng]) }))
-        .filter((b) => b.km <= SUP_RADIUS_KM).sort((x, y) => x.km - y.km);
-      // one (closest) branch per supplier, then the rest
-      const seen = new Set(), first = [], rest = [];
-      near.forEach((b) => { if (!seen.has(b.supplier_id)) { seen.add(b.supplier_id); first.push(b); } else if (b.km <= 6) rest.push(b); });
-      near = [...first, ...rest].slice(0, compact ? 3 : 5);
-    }
-    const hot = sups.filter((s) => s.phone && !near.find((b) => b.supplier_id === s.id));
-    const g = GMAPS_Q[service] || ["مواد بناء", "building materials"];
-    const gUrl = loc ? `https://www.google.com/maps/search/${encodeURIComponent(LANG === "en" ? g[1] : g[0])}/@${loc[0]},${loc[1]},15z` : "";
-    return `<div class="card suppliers sup-block" data-svc="${service}" ${loc ? `data-lat="${loc[0]}" data-lng="${loc[1]}"` : ""}>
-      <div class="row" style="margin-bottom:4px"><div class="li-ic sup-ic">${ic("store")}</div><div class="grow"><h3>${t("suppliers_near")}</h3><div class="muted small">${t("suppliers_near_sub")}</div></div></div>
-      ${hint ? `<div class="sup-note">${ic("chat", "xs")}<span>${t(hint)}</span></div>` : ""}
-      ${near.map((b) => { const s = supById[b.supplier_id]; return `
+    const nearest = (s) => { const bs = (S.branches || []).filter((b) => b.supplier_id === s.id); return loc && bs.length ? Math.min(...bs.map((b) => dKm(loc, [b.lat, b.lng]))) : null; };
+    const list = sups.map((s) => ({ s, km: nearest(s) })).sort((a, b) => (a.km ?? 99) - (b.km ?? 99));
+    return `<div class="card suppliers sup-block">
+      <div class="row" style="margin-bottom:6px"><div class="li-ic sup-ic">${ic("store")}</div><div class="grow"><h3>${t("suppliers_near")}</h3><div class="muted small">${t("suppliers_near_sub")}</div></div></div>
+      ${list.map(({ s, km }) => `
         <div class="sup">
-          <div class="grow"><div class="row between"><b>${nm(s)}</b>${kmTag(b.km)}</div>
-            <div class="muted small">${esc(LANG === "en" && b.name_en ? b.name_en : b.name_ar)} — ${esc(b.address)}</div>
-            <div class="muted xsmall">${note(s)}</div></div>
+          <div class="grow"><div class="row between"><b>${nm(s)}</b><span class="dlv-tag">${ic("check", "xs")} ${t("delivery")}</span></div>
+            <div class="muted xsmall">${note(s)}${km != null && km <= SUP_RADIUS_KM ? ` • ${t("branch_near", { n: km < 1 ? t("dist_m", { n: num(Math.max(50, Math.round(km * 20) * 50)) }) : t("dist_km", { n: num(km.toFixed(1)) }) })}` : ""}</div></div>
           <div class="sup-actions">
-            ${b.phone || s.phone ? `<a class="chip-btn" href="tel:${esc(b.phone || s.phone)}">${ic("phone", "xs")} ${t("sup_call")}</a>` : ""}
-            ${s.whatsapp ? `<a class="chip-btn wa" target="_blank" rel="noopener" href="https://wa.me/${esc(s.whatsapp)}${waText ? "?text=" + encodeURIComponent(waText) : ""}">${ic("wa", "xs")} ${t("sup_wa")}</a>` : ""}
-            <a class="chip-btn" target="_blank" rel="noopener" href="${dirUrl(b.lat, b.lng)}">${ic("nav", "xs")} ${t("sup_dir")}</a>
+            ${s.whatsapp ? `<button class="chip-btn wa sup-order" data-wa="${esc(s.whatsapp)}">${ic("wa", "xs")} ${t("sup_order")}</button>` : ""}
+            ${s.phone ? `<a class="chip-btn" href="tel:${esc(s.phone)}">${ic("phone", "xs")} ${t("sup_call")}</a>` : ""}
           </div>
-        </div>`; }).join("")}
-      ${loc ? `<div class="osm-slot"><div class="muted xsmall osm-loading">${ic("radar", "xs")} ${t("sup_searching")}</div></div>` : ""}
-      ${loc ? `<a class="btn light small gmaps-btn" target="_blank" rel="noopener" href="${gUrl}">${ic("pin", "sm")} ${t("sup_gmaps", { q: LANG === "en" ? g[1] : g[0] })}</a>` : ""}
-      ${hot.length ? `<div class="hot-h muted xsmall">${t("sup_hotlines")}</div><div class="hot-list">${hot.slice(0, 4).map((s) => `<a class="hot" href="tel:${esc(s.phone)}"><b>${nm(s)}</b><span dir="ltr">${esc(s.phone)}</span></a>`).join("")}</div>` : ""}
-      <div class="muted xsmall" style="margin-top:10px">${ic("check", "xs")} ${t("sup_delivery_tip")}</div>
+        </div>`).join("")}
     </div>`;
   }
   // fill the live "shops around you" part of every supplier block on screen
@@ -858,10 +882,12 @@
       : `<div class="chk ro"><span class="box">${num(i + 1)}</span><span>${esc(x)}</span></div>`).join("")}</div>`;
   }
   const guaranteeChip = () => `<a href="#/help" class="g-chip">${ic("shieldok", "xs")} ${t("guarantee")}</a>`;
+  // customers and pros see three clear steps: on the way → working → approved
+  const STEP_OF = { assigned: 0, on_the_way: 0, arrived: 0, working: 1, review: 1, done: 2 };
   const trackStepper = (status) => {
-    const idx = JOB_FLOW.indexOf(status);
-    const n = JOB_FLOW.length - 1;
-    return `<div class="track"><div class="bar" style="width:calc(${(Math.max(0, idx) / n) * 100}% - ${idx === n ? 24 : 0}px)"></div>
+    const idx = STEP_OF[status] ?? -1;
+    const n = 2;
+    return `<div class="track t3"><div class="bar" style="width:${(Math.max(0, idx) / n) * 66.67}%"></div>
       ${t("flow").map((s, i) => `<div class="st ${i <= idx ? "on" : ""}"><div class="dot">${i <= idx ? ic("check") : ""}</div>${s}</div>`).join("")}
     </div>`;
   };
@@ -962,7 +988,7 @@
                         <div class="ob-card c2">${ic("star", "sm")} ${num("4.9")}</div>
                         <div class="ob-trades">${CORE.map((k) => `<span class="pop-ic hue-${k}">${ic(SERVICES[k])}</span>`).join("")}</div>` : ""}
             ${i === 1 ? `<div class="ob-price"><span class="strike">${money(250)}</span><b>${money(225)}</b><span class="save small">${t("you_save", { n: money(25) })}</span></div>` : ""}
-            ${i === 2 ? `<div class="ob-route"><svg viewBox="0 0 200 120"><path d="M20 100 C 60 100, 70 30, 110 40 S 160 20, 180 20" fill="none" stroke="#0EA371" stroke-width="5" stroke-linecap="round" stroke-dasharray="6 9"/><circle cx="180" cy="20" r="9" fill="#0B1526"/><circle cx="20" cy="100" r="9" fill="#0EA371"/></svg><div class="ob-card c3">${ic("shieldok", "sm")} ${t("guarantee")}</div></div>` : ""}
+            ${i === 2 ? `<div class="ob-route"><svg viewBox="0 0 200 120"><path d="M20 100 C 60 100, 70 30, 110 40 S 160 20, 180 20" fill="none" stroke="#0EA371" stroke-width="5" stroke-linecap="round" stroke-dasharray="6 9"/><circle cx="180" cy="20" r="9" fill="#fff" stroke="#0EA371" stroke-width="4"/><circle cx="20" cy="100" r="9" fill="#0EA371"/></svg><div class="ob-card c3">${ic("shieldok", "sm")} ${t("guarantee")}</div></div>` : ""}
             <div class="ob-ic">${ic(icon)}</div>
           </div>
           <div class="ob-text"><h1>${t(k + "_t")}</h1><p>${t(k + "_s")}</p></div>
@@ -1233,26 +1259,101 @@
   const normAr = (x) => String(x || "").toLowerCase()
     .replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/ؤ/g, "و").replace(/ئ/g, "ي")
     .replace(/[()،,.-]/g, " ").replace(/\s+/g, " ").trim();
+  // Arabic number agreement: ٣–١٠ خدمات، ١١+ خدمة
+  const nServices = (n) => LANG === "en" ? t("n_services", { n: num(n) }) : n === 1 ? "خدمة واحدة" : n === 2 ? "خدمتان" : n <= 10 ? `${num(n)} خدمات` : `${num(n)} خدمة`;
   const jobHref = (j) => `#/new/${j.service}/job/${j.id}`;
-  const jobPrice = (j) => `${t("from_price", { p: money(j.unit === "job" ? j.market_price : Math.max(Number(j.min_charge || 0), Number(j.market_price))) })}`;
+  const jobPrice = (j) => {
+    const one = j.unit === "job" ? Number(j.market_price) : Math.max(Number(j.min_charge || 0), Number(j.base_fee || 0) + Number(j.market_price));
+    return t("from_price", { p: money(one) });
+  };
+  // Everyday Egyptian words for each job, so a customer can describe the problem in their own words
+  const JOB_HINTS = {
+    "تغيير حنفية أو خلاط": "حنفيه حنفيات خلاط خلاطات بتنقط تنقيط بينقط بتخر بيخر بتسرب بيسرب دش شاور بطاريه",
+    "تسليك حوض أو بالوعة": "مسدود مسدوده سده انسداد بيصرف مش بيصرف طافح طفح بالوعه بلاعه صرف حوض مطبخ حمام ريحه مجاري تسليك",
+    "تصليح سيفون الحمام": "سيفون صندوق طرد تواليت قاعده حمام بيسرب بيخر مش بيملا مش بيشد سايب",
+    "كشف وإصلاح تسريب مياه": "تسريب تسرب بيسرب بتسرب نش رشح ميه مياه مية نازله سقف حيطه رطوبه فاتوره عداد بيلف مخفي تحت البلاط",
+    "تغيير محبس المياه": "محبس محابس مقفول مش بيقفل بيسرب سكينه",
+    "تصليح موتور مياه": "موتور ماتور طلمبه رفع ضعيف الضغط ضغط مش بيرفع مش بيشتغل بيفصل",
+    "تغيير شمعات فلتر مياه الشرب": "فلتر شمع شمعه شمعات تنقيه مياه شرب",
+    "تركيب قاعدة حمام": "قاعده تواليت كرسي افرنجي بلدي مرحاض مكسوره بتتهز تركيب",
+    "تركيب حوض حمام أو مطبخ": "حوض احواض مطبخ حمام تركيب جديد مكسور",
+    "تركيب أو تغيير سخان": "سخان سخانات تركيب جديد تغيير",
+    "تغيير خرطوم أو وصلة مياه": "خرطوم وصله وصلات ليّ لي بيسرب",
+    "تغيير مفتاح أو بريزة": "مفتاح مفاتيح بريزه برايز فيشه فيش كبس محروق محروقه سايبه مكسوره بتطلع شرار",
+    "تركيب نجفة": "نجفه نجف تعليق ثريا",
+    "كشف عطل أو ماس كهربائي": "ماس شرار شراره ريحه حريق النور قاطع مفيش كهربا فاصل بيفصل نور قاطعه الكهربا عطل كشف لمبه مش شغاله",
+    "تغيير قاطع (بريكر)": "قاطع بريكر سكينه بيفصل فاصل بينزل",
+    "تركيب شفاط": "شفاط هوايه مطبخ حمام",
+    "تركيب سبوت أو كشاف إضاءة": "سبوت سبوتات كشاف كشافات ليد اضاءه لمبه لمبات",
+    "تركيب مروحة سقف": "مروحه مراوح سقف",
+    "ترتيب لوحة الكهرباء (بلورة)": "لوحه بلوره لوحه الكهربا قواطع بتفصل كتير",
+    "إضافة بريزة أو مفتاح جديد": "نقطه جديده بريزه زياده مجرى خط جديد سلك",
+    "صيانة وتنظيف تكييف": "صيانه تنظيف غسيل فلتر تكييف ريحه وحش صوت",
+    "شحن فريون التكييف": "فريون شحن تكييف بيبرد يبرد بيساقع ساقع هوا سخن حر",
+    "فك وتركيب تكييف": "فك نقل تركيب تكييف عزال",
+    "تسريب مياه من التكييف": "بينقط ميه بيطلع ميه بيسرب نقط تكييف",
+    "التكييف لا يبرّد (معاينة)": "بيبرد يبرد بيساقع ساقع حر سخن ضعيف صوت",
+    "تركيب تكييف جديد": "تكييف جديد تركيب سبليت",
+    "تغيير كالون": "كالون كوالين قفل مفتاح الباب مش بيقفل مش بيفتح مكسور اتقفل علي",
+    "تصليح أو ضبط باب": "باب ابواب مش بيقفل بيحك بيزيق مايل مفصله واقع",
+    "ضبط أبواب المطبخ أو الدولاب": "ضلفه ضلف مفصله مفصلات مايله واقعه مطبخ دولاب درج",
+    "تصليح دولاب أو أثاث": "دولاب درج ادراج سرير كنبه انتريه كرسي اثاث مكسور",
+    "فك أو تركيب أثاث (سرير، دولاب)": "فك تركيب سرير دولاب نقل عزال اثاث ايكيا",
+    "إصلاح شباك سحاب ثقيل أو لا يتحرك": "بكر شباك سحاب مش بيتحرك تقيل بيزيق مش بيتقفل",
+    "تركيب سلك ناموس للشباك": "سلك منخل ناموس دبان حشرات",
+    "إحكام الشباك ضد التراب والهواء": "كاوتش جلب تراب هوا بيدخل صوت مطر",
+    "تغيير لوح زجاج": "ازاز زجاج مكسور مشروخ لوح",
+    "إصلاح شرخ أو فتحة في الجبس": "جبس شرخ فتحه خرم سقف معلق",
+    "إصلاح جزء ساقط من السقف": "سقف واقع ساقط نازل جبس",
+    "معالجة تسريب سطح": "سطح نش رشح ميه نازله سقف مطر عزل",
+    "معالجة تسريب حمام": "حمام نش رشح ميه نازله تحت الجيران عزل",
+    "ترميم دهان جزئي": "دهان دهانات حيطه حيطان بقع وسخ مقشر بيقشر",
+    "معالجة رطوبة ودهان": "رطوبه عفن نش حيطه مبلوله بقع",
+    "معالجة شروخ ودهان": "شرخ شروخ حيطه مشروخه",
+    "ترميم محارة": "محاره لياسه واقعه بتقع حيطه",
+    "معالجة شروخ المحارة": "شرخ شروخ محاره",
+    "تغيير بلاطات تالفة": "بلاط بلاطه بلاطات سيراميك بورسلين مكسور مكسوره مشروخ طالع مرفوع بيطبل",
+    "ملء الفواصل بين البلاط": "فواصل روبه سقيه بين البلاط",
+    "إصلاح أو تغيير الوزرة": "وزره نعل حيطه",
+    "تصليح غسالة ملابس": "غساله غسالات هدوم ملابس مش بتعصر مش بتلف بتسرب مش بتصفي بتهز صوت",
+    "تصليح ثلاجة": "ثلاجه تلاجه فريزر ديب مش بتبرد مش بتساقع بتسرب تلج صوت",
+    "تصليح سخان مياه": "سخان مش بيسخن ميه سخنه بيفصل بيسرب غاز كهربا",
+    "تصليح غسالة أطباق": "غساله اطباق صحون مواعين",
+    "تصليح بوتاجاز أو فرن": "بوتاجاز فرن عين عيون مش بتولع غاز",
+    "تصليح ميكروويف": "ميكروويف مايكرويف مش بيسخن",
+  };
+  const STOP = new Set("في من مش عايز عاوز عايزه محتاج محتاجه عندي عندنا الشقه شقه البيت بيت جدا خالص او و فيه فيها بتاع حد فني ايه مع علي على انا عشان علشان لو كده ده دي دا ممكن مره كل اي".split(" "));
+  // strip the article and common Egyptian verb prefixes: الحنفية → حنفيه، بيسرب → سرب
+  const stem = (w) => w.replace(/^(وال|بال|فال|كال|لل|ال)/, "").replace(/^(بي|بت|هي|هت|بن)(?=..)/, "");
+  const toks = (x) => normAr(x).split(" ").filter((w) => w.length > 1 && !STOP.has(w));
+  const tokMatch = (a, b) => a === b || (a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a)));
   function searchIssues(q) {
-    const words = normAr(q).split(" ").filter((w) => w.length > 1);
+    const words = toks(q).map(stem).filter((w) => w.length > 1);
     if (!words.length) return { jobs: [], svcs: [] };
+    const hit = (list) => words.filter((w) => list.some((h) => tokMatch(w, h))).length;
+    const has = (list, w) => list.some((h) => tokMatch(w, h));
     const jobs = S.jobTypes.filter((j) => j.active).map((j) => {
-      const hay = normAr(`${j.name_ar} ${j.name_en || ""} ${svcName(j.service)}`), syn = normAr(SVC_WORDS[j.service] || "");
-      let sc = 0;
-      words.forEach((w) => { if (hay.includes(w)) sc += 3; else if (syn.includes(w)) sc += 1; });
-      if (/معاينه|other/.test(normAr(j.name_ar + " " + (j.name_en || "")))) sc -= .5;
+      const name = toks(`${j.name_ar} ${j.name_en || ""}`).map(stem);
+      const hints = toks(JOB_HINTS[j.name_ar] || "").map(stem);
+      const svc = toks(`${SVC_WORDS[j.service] || ""} ${svcName(j.service)}`).map(stem);
+      // each word counts once, by the strongest place it matches: job name > everyday words > trade
+      const hh = hit(hints);
+      let sc = words.reduce((a, w) => a + (has(name, w) ? 3 : has(hints, w) ? 2 : has(svc, w) ? 1 : 0), 0);
+      if (!hh && /معاينه|other/.test(normAr(j.name_ar + " " + (j.name_en || "")))) sc -= 1.5;
       return [sc, j];
-    }).filter(([sc]) => sc > 0).sort((a, b) => b[0] - a[0]).slice(0, 6).map(([, j]) => j);
-    const svcs = Object.keys(SERVICES).filter((k) => words.some((w) => normAr(SVC_WORDS[k] + " " + svcName(k)).includes(w)));
-    return { jobs, svcs };
+    }).filter(([sc]) => sc >= 2).sort((a, b) => b[0] - a[0]);
+    const top = jobs.length ? jobs[0][0] : 0;
+    const best = jobs.filter(([sc]) => sc >= top * 0.7).slice(0, 5).map(([, j]) => j);
+    const svcs = Object.keys(SERVICES).filter((k) => hit(toks(`${SVC_WORDS[k]} ${svcName(k)}`).map(stem)) > 0
+      || best.some((j) => j.service === k)).slice(0, 4);
+    return { jobs: best, svcs };
   }
+
 
   async function viewCustomerHome() {
     const popular = POPULAR.map((n) => S.jobTypes.find((j) => j.active && j.name_ar === n)).filter(Boolean);
     const count = (k) => S.jobTypes.filter((j) => j.active && j.service === k).length;
-    const svcTile = (k) => `<a class="fx-card hue-${k}" href="#/new/${k}"><div class="fx-ic">${ic(SERVICES[k])}</div><b>${svcName(k)}</b><span>${t("n_services", { n: num(count(k)) })}</span></a>`;
+    const svcTile = (k) => `<a class="fx-card hue-${k}" href="#/new/${k}"><div class="fx-ic">${ic(SERVICES[k])}</div><b>${svcName(k)}</b><span>${nServices(count(k))}</span></a>`;
     render(`
       <div id="hmap" class="map-full"></div>
       <div class="sheet floating home-sheet">
@@ -1268,12 +1369,9 @@
           <div class="sec-h"><span>${t("grp_repairs")}</span></div>
           <div class="fx-grid">
             ${CORE.map(svcTile).join("")}
-            <button class="fx-card more" id="more"><div class="fx-ic">${ic("plus")}</div><b>${t("more_fixes")}</b><span>${t("n_trades", { n: num(HOME_FIX.length) })}</span></button>
           </div>
-          <div id="extra" class="hidden">
-            <div class="sec-h"><span>${t("grp_home_fix")}</span></div>
-            <div class="fx-grid">${HOME_FIX.map(svcTile).join("")}</div>
-          </div>
+          <div class="sec-h"><span>${t("grp_home_fix")}</span></div>
+          <div class="fx-grid small">${HOME_FIX.map(svcTile).join("")}</div>
           ${popular.length ? `<div class="sec-h"><span>${t("popular")}</span><span class="muted xsmall">${t("one_tap")}</span></div>
           <div class="pop-row">${popular.map((j) => `<a class="pop-card" href="${jobHref(j)}"><div class="pop-ic hue-${j.service}">${ic(SERVICES[j.service])}</div><b>${esc(jtName(j))}</b><span>${jobPrice(j)}</span></a>`).join("")}</div>` : ""}
           <div class="how">
@@ -1286,7 +1384,6 @@
           </div>
         </div>
       </div>`, true);
-    $("#more").onclick = () => { const x = $("#extra"); x.classList.toggle("hidden"); $("#more").classList.toggle("on", !x.classList.contains("hidden")); if (!x.classList.contains("hidden")) x.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
     const q = $("#q"), drawQ = () => {
       const v = q.value.trim();
       $("#qx").classList.toggle("hidden", !v);
@@ -1347,12 +1444,13 @@
 
   async function viewNewRequest(service, prefTech, jobId) {
     if (!SERVICES[service]) { location.hash = "#/"; return; }
-    let jt = null, price = 0, when = "now", qty = 1, useCredit = Number(S.profile.credit) > 0, answers = {};
+    let unsure = false;
+    let jt = null, price = 0, when = "today", qty = 1, useCredit = Number(S.profile.credit) > 0, answers = {};
     const files = [];
     const jobs = S.jobTypes.filter((j) => j.service === service && j.active);
     const pre = jobId ? jobs.find((j) => j.id === jobId) : null;
     const repJobs = jobs;
-    const chip = (j) => `<button class="chip" data-j="${j.id}">${esc(jtName(j))}${j.unit !== "job" ? ` <span class="unit-tag">/${t("u_" + j.unit)}</span>` : ""}</button>`;
+    const chip = (j) => `<button class="chip" data-j="${j.id}">${esc(jtName(j))}</button>`;
     const [addrRes, techMap] = await Promise.all([
       sb.from("addresses").select("*").eq("user_id", S.profile.id).order("created_at", { ascending: false }),
       prefTech ? profilesMap([prefTech]) : Promise.resolve({}),
@@ -1374,35 +1472,36 @@
         <label>${t("job_type")}</label>
         <div id="jobs">
           <div class="chips">${repJobs.map(chip).join("")}</div>
+          <div class="job-desc hidden" id="jobDesc"></div>
         </div>
         <div id="qtyBox" style="display:none">
           <label id="qtyLbl"></label>
-          <div class="stepper qty"><button id="qm">−</button><input id="qty" type="number" inputmode="decimal" min="1" value="1"/><button id="qp">+</button></div>
+          <div class="stepper qty"><button id="qm">−</button><input id="qty" type="number" inputmode="numeric" min="1" value="1"/><button id="qp">+</button></div>
+          <button class="unsure-btn" id="unsure" type="button">${ic("help", "xs")} ${t("qty_unsure")}</button>
           <div class="muted xsmall" id="qtyNote">${t("qty_note")}</div>
         </div>
         <div id="factors"></div>
+        <label>${t("when")}</label>
+        <div class="seg" id="when">${WHENS.map((k) => `<button data-w="${k}" class="${k === when ? "on" : ""}">${t("when_" + k)}</button>`).join("")}</div>
         <div class="card price-card" id="priceCard" style="margin-top:14px;display:none">
           <div class="row between"><span class="muted">${t("market_avg")}</span><span class="strike" id="mk"></span></div>
-          <div class="center" style="margin-top:8px"><div class="muted small">${t("offer_your_fare")}</div></div>
-          <div class="stepper"><button id="minus">−</button><div class="val" id="pv"></div><button id="plus">+</button></div>
+          <div class="center" style="margin-top:8px"><div class="muted small">${t("service_price")}</div></div>
+          <div class="price-one" id="pv"></div>
           <div class="center" style="margin-top:6px"><span class="save" id="sv"></span></div>
-          <div class="muted small center" id="ph2" style="margin-top:4px"></div>
-          <details class="fair-why"><summary>${ic("check", "xs")} ${t("fair_why")}</summary><div id="basis"></div></details>
+          <div class="muted small center" style="margin-top:6px">${t("price_one_note")}</div>
           ${Number(S.profile.credit) > 0 ? `<label class="switch slim" style="margin-top:12px"><span class="toggle sm"><input type="checkbox" id="uc" checked/><i></i></span><span class="grow small">${ic("gift", "xs")} ${t("use_credit", { n: money(S.profile.credit) })}</span></label>` : ""}
         </div>
         <div id="inspect"></div>
         <label>${t("describe")}</label>
-        <textarea id="desc" placeholder="${t("describe_ph")}"></textarea>
-        <div class="photos" id="prev"><label class="photo-add" for="phf" style="margin:0">${ic("camera")}</label></div>
+        <textarea id="desc" placeholder="${t("ph_" + service) !== "ph_" + service ? t("ph_" + service) : t("describe_ph")}"></textarea>
+        <div class="photos" id="prev"><label class="photo-add wide" for="phf" style="margin:0">${ic("camera")}<span>${t("add_photo")}</span></label></div>
         <input id="phf" type="file" accept="image/*" multiple class="hidden" />
         <label>${t("address")}</label>
         <input id="addr" placeholder="${t("address_ph")}" />
         <label class="switch slim" style="margin-top:10px"><span class="toggle sm"><input type="checkbox" id="saveAddr"/><i></i></span><span class="grow small">${t("save_address")}</span></label>
         <input id="addrLbl" placeholder="${t("addr_label_ph")}" style="display:none;margin-top:8px"/>
-        <label>${t("when")}</label>
-        <div class="seg" id="when">${WHENS.map((k) => `<button data-w="${k}" class="${k === when ? "on" : ""}">${t("when_" + k)}</button>`).join("")}</div>
         <div class="muted small" style="margin-top:12px">${t("parts_note")}</div>
-        <button class="btn" id="send">${t("find_tech")}</button>
+        <div class="sticky-cta"><button class="btn" id="send">${t("find_tech")}</button></div>
       </div>`, true);
 
     const map = makeMap($("#nmap"), S.lastLoc || CAIRO, S.lastLoc ? 17 : 12, { gmaps: () => { const c = map.getCenter(); return gmPlace([c.lat, c.lng]); } });
@@ -1425,8 +1524,9 @@
     const market = () => fairMarket(jt, qty, answers, when).market;
     const drawBasis = () => {
       const fm = fairMarket(jt, qty, answers, when), u = unitOf(jt), lines = [];
-      lines.push(`<div class="row between"><span>${t("basis_unit")}</span><b>${money(jt.market_price)}${u !== "job" ? " / " + t("u_" + u) : ""}</b></div>`);
-      if (u !== "job") lines.push(`<div class="row between"><span>${t("basis_qty")}</span><b>${num(qty)} ${t("u_" + u)}</b></div>`);
+      if (Number(jt.base_fee) > 0) lines.push(`<div class="row between"><span>${t("basis_visit")}</span><b>${money(jt.base_fee)}</b></div>`);
+      lines.push(`<div class="row between"><span>${t("basis_unit")}</span><b>${money(jt.market_price)}${u !== "job" ? " / " + uLabel(jt) : ""}</b></div>`);
+      if (u !== "job") lines.push(`<div class="row between"><span>${t("basis_qty")}</span><b>${num(qty)} ${uLabel(jt)}</b></div>`);
       jtFactors(jt).forEach((f) => { const o = f.o[optIdx(f, answers)], m = Number(o.m); if (m !== 1) lines.push(`<div class="row between"><span>${esc(fText(o))}</span><b dir="ltr">${m > 1 ? "+" : "−"}${num(Math.round(Math.abs(m - 1) * 100))}%</b></div>`); });
       if (isUrgent(jt, when)) lines.push(`<div class="row between"><span>${t("basis_urgent")}</span><b dir="ltr">+${num(Number(S.settings.urgent_pct || 10))}%</b></div>`);
       if (fm.minApplied) lines.push(`<div class="row between"><span>${t("basis_min")}</span><b>${money(jt.min_charge)}</b></div>`);
@@ -1447,36 +1547,50 @@
     };
     const showPrice = () => {
       if (!jt) return;
-      drawBasis();
-      const mk = market(), ap = appPrice(mk), fl = floorPrice(ap);
-      price = Math.min(Math.max(price || ap, fl), mk);
+      const mk = market(), ap = appPrice(mk);
+      price = ap;
       $("#priceCard").style.display = "";
       $("#mk").textContent = money(mk);
       $("#pv").innerHTML = money(price);
       $("#sv").innerHTML = mk > price ? `${ic("check", "sm")} ${t("you_save", { n: money(mk - price) })}` : "";
-      $("#ph2").textContent = unitOf(jt) === "job" ? t("suggested", { a: money(ap), f: money(fl), m: money(mk) })
-        : `${t("per_unit", { p: money(jt.market_price), u: t("u_" + jt.unit) })} • ${t("suggested", { a: money(ap), f: money(fl), m: money(mk) })}`;
-      $("#minus").disabled = price <= fl; $("#plus").disabled = price >= mk;
+
     };
     const stepAmt = () => (price >= 2000 ? 50 : 10);
     $$("#jobs .chip").forEach((b) => (b.onclick = () => {
       jt = jobType(Number(b.dataset.j)); price = 0; answers = {};
       $$("#jobs .chip").forEach((x) => x.classList.toggle("on", x === b));
+      const jd = (LANG === "en" ? jt.desc_en : jt.desc_ar) || "";
+      $("#jobDesc").textContent = jd; $("#jobDesc").classList.toggle("hidden", !jd);
+      unsure = false; if ($("#unsure")) $("#unsure").classList.remove("on");
       const u = unitOf(jt);
       $("#qtyBox").style.display = u === "job" ? "none" : "";
-      if (u !== "job") { $("#qtyLbl").textContent = t("qty_" + u); qty = u === "m2" ? 20 : u === "point" ? 10 : 1; $("#qty").value = qty; }
+      if (u !== "job") {
+        $("#qtyLbl").textContent = qLabel(jt);
+        qty = u === "m2" ? 10 : u === "m" ? 5 : 1; $("#qty").value = qty;
+        $("#qty").max = jt.qty_max || 1000; $("#qty").step = 1;
+        $("#qtyNote").textContent = t("qty_note_plain");
+        $("#unsure").innerHTML = `${ic("help", "xs")} ${t(u === "m2" ? "qty_unsure_area" : u === "m" ? "qty_unsure_len" : "qty_unsure")}`;
+      }
       else qty = 1;
       drawFactors();
       const items = checklist(jt);
       $("#inspect").innerHTML = items.length ? `<details class="card inspect-prev"><summary><div class="row"><div class="li-ic" style="background:#F1F3F6;color:#0B1526">${ic("shieldok")}</div><div class="grow"><b>${t("inspect_preview")}</b><div class="muted small">${t("inspect_preview_sub")}</div></div>${ic("chev", "sm chev-d")}</div></summary>${checklistBlock(jt, false)}</details>` : "";
       showPrice();
     }));
-    const setQty = (v) => { qty = Math.max(1, Math.min(10000, Math.round(v * 10) / 10 || 1)); $("#qty").value = qty; price = 0; showPrice(); };
-    $("#qm").onclick = () => setQty(qty - (unitOf(jt) === "m2" ? 5 : 1));
-    $("#qp").onclick = () => setQty(qty + (unitOf(jt) === "m2" ? 5 : 1));
+    const setQty = (v) => {
+      const mx = Number(jt && jt.qty_max) || 1000;
+      // counted items are whole numbers; any fraction of a metre is charged as a full metre
+      qty = Math.max(1, Math.min(mx, (jt && isCount(jt) ? Math.round(v) : Math.ceil(Number(v) - 1e-9)) || 1));
+      $("#qty").value = qty; price = 0; showPrice();
+    };
+    $("#unsure").onclick = () => {
+      unsure = !unsure; $("#unsure").classList.toggle("on", unsure);
+      if (unsure) setQty(1);
+      $("#qtyNote").textContent = unsure ? t("qty_unsure_note") : t("qty_note_plain");
+    };
+    $("#qm").onclick = () => setQty(qty - 1);
+    $("#qp").onclick = () => setQty(qty + 1);
     $("#qty").onchange = () => setQty(Number($("#qty").value));
-    $("#minus").onclick = () => { price -= stepAmt(); showPrice(); };
-    $("#plus").onclick = () => { price += stepAmt(); showPrice(); };
     $$("#when button").forEach((b) => (b.onclick = () => { when = b.dataset.w; $$("#when button").forEach((x) => x.classList.toggle("on", x === b)); if (jt) { price = 0; showPrice(); } }));
     if (pre) { const pb = $(`#jobs .chip[data-j="${pre.id}"]`); if (pb) { pb.click(); setTimeout(() => pb.scrollIntoView({ block: "center", behavior: "smooth" }), 300); } }
     $("#phf").onchange = () => {
@@ -1485,9 +1599,10 @@
       $("#prev").innerHTML = files.map((f) => `<img src="${URL.createObjectURL(f)}" />`).join("") + `<label class="photo-add" for="phf" style="margin:0">${ic("camera")}</label>`;
     };
     $("#send").onclick = (e) => run(e.currentTarget, async () => {
-      const description = $("#desc").value.trim();
+      const typed = $("#desc").value.trim();
       if (!jt) throw new Error(t("e_job"));
-      if (!description) throw new Error(t("e_desc"));
+      const extra = unsure ? ` (${t("qty_unsure_tag")})` : "";
+      const description = ((typed || (jt ? jtName(jt) : "")) + extra).trim();
       if (!located) throw new Error(t("e_loc"));
       const address = $("#addr").value.trim();
       if (!address) throw new Error(t("e_addr"));
@@ -1616,8 +1731,9 @@
               <span class="muted small">${t("your_fare")} <b>${money(r.offered_price)}</b></span></div>`;
             body += live.map((o, i) => {
               const tp = techs[o.technician_id] || {};
-              const save = r.market_price ? Number(r.market_price) - Number(o.price) : 0;
-              return `<div class="card offer sec ${i === 0 ? "best" : ""}" data-deadline="${offerDeadline(o)}" data-total="${OFFER_SEC * 1000}">
+              const save = r.market_price && Number(o.price) <= Number(r.offered_price) ? Number(r.market_price) - Number(o.price) : 0;
+              const above = Number(o.price) - Number(r.offered_price);
+              return `<div class="card offer ${i === 0 ? "best" : ""}" data-deadline="${offerDeadline(o)}" data-total="${OFFER_SEC * 1000}">
                 ${i === 0 && live.length > 1 ? `<div class="best-tag">${t("best")}</div>` : ""}
                 <div class="row top">
                   <a href="#/tech/${tp.id}">${avatar(tp)}</a>
@@ -1627,8 +1743,8 @@
                     <div class="muted small">${ic("clock", "sm")} ${t("arrives_in", { n: num(o.eta_minutes) })}</div>
                   </div>
                   <div style="text-align:end"><div class="price-lg">${money(o.price)}</div>
-                    ${save > 0 ? `<div class="save small">${t("saved_n", { n: money(save) })}</div>` : ""}
-                    <div class="cd-pill">${ic("clock", "sm")} <span class="cd-time"></span></div></div>
+                    ${save > 0 ? `<div class="save small">${t("saved_n", { n: money(save) })}</div>` : above > 0 ? `<div class="above small">${t("above_yours", { n: money(above) })}</div>` : ""}
+                    <div class="cd-pill">${t("offer_valid")} <span class="cd-time"></span></div></div>
                 </div>
                 <div class="actions">
                   <button class="btn ghost decline" data-id="${o.id}">${t("decline")}</button>
@@ -1645,29 +1761,42 @@
                 <h3><span class="pulse-dot"></span> ${t("searching")}</h3>
                 <div class="muted small">${t("searching_sub")}</div>
                 <div class="divider"></div>
-                <div class="row between"><span class="muted">${t("your_fare")}</span><span class="price brand">${money(r.offered_price)}</span></div>
-                ${r.market_price ? `<div class="row between"><span class="muted small">${t("market")}</span><span class="strike small">${money(r.market_price)}</span></div>` : ""}
-                ${room > 0 ? `<div class="muted small" style="margin-top:12px">${t("raise_hint")}</div>
-                  <div class="quick">${[10, 20, 50].filter((n) => n <= room).map((n) => `<button class="raise" data-n="${n}">+${num(n)}</button>`).join("")}</div>` : ""}
+                <div class="near-wrap"><div id="nearMap" class="near-map"></div><div class="near-txt" id="nearTxt">${t("near_looking")}</div></div>
+                <div class="row between"><span class="muted">${t("service_price")}</span><span class="price brand">${money(r.offered_price)}</span></div>
+                <div class="muted xsmall" style="margin-top:10px">${t("search_rule")}</div>
               </div>`;
           } else {
-            const opts = [0, 10, 20, 50].filter((n) => n <= Math.max(0, room)).slice(0, 3);
+            const opts = [0];
             body += `
               <div class="card center">
                 <div class="times-up-ic">${ic("clock", "lg")}</div>
                 <h3>${t("times_up")}</h3>
                 <div class="muted small">${t("times_up_sub")}</div>
-                ${opts.map((n, i) => `<button class="btn ${i === opts.length - 1 ? "" : "light"} again" data-n="${n}">${t("search_again", { n: money(Number(r.offered_price) + n) })}</button>`).join("")}
+                ${opts.map((n, i) => `<button class="btn ${i === opts.length - 1 ? "" : "light"} again" data-n="${n}">${t("search_again_same")}</button>`).join("")}
               </div>`;
           }
           body += `<button class="btn link" id="cancel">${t("cancel_req")}</button>`;
           render(body);
+          if ($("#nearMap")) {
+            // show the customer that real technicians are around while we search
+            const nm = makeMap($("#nearMap"), [r.lat, r.lng], 14, { dragging: false, scrollWheelZoom: false, touchZoom: false, doubleClickZoom: false, zoomControl: false });
+            L.marker([r.lat, r.lng], { icon: pinIcon("home", "#0B1526") }).addTo(nm);
+            const nc = S.nearCache && S.nearCache.id === r.id && Date.now() - S.nearCache.at < 30000 ? S.nearCache.list : null;
+            (nc ? Promise.resolve(nc) : sb.rpc("nearby_techs", { p_request: r.id }).then(({ data }) => { S.nearCache = { id: r.id, at: Date.now(), list: data || [] }; return data || []; }))
+              .then((list) => {
+                if (!S.maps.includes(nm)) return;
+                list.forEach((p) => L.marker([p.lat, p.lng], { icon: pinIcon("tools", "#0EA371") }).addTo(nm));
+                if (list.length) nm.fitBounds(L.latLngBounds([[r.lat, r.lng], ...list.map((p) => [p.lat, p.lng])]), { padding: [24, 24], maxZoom: 15 });
+                const tx = $("#nearTxt");
+                if (tx) tx.textContent = list.length ? (list.length === 1 ? t("near_one") : t("near_n", { n: num(list.length) })) : t("near_none");
+              }).catch(() => {});
+          }
         } else if (r.status !== "cancelled") {
           const [tpm, tPhone] = await Promise.all([profilesMap([r.technician_id]), getContact(r.id, r.status)]);
           const tp = tpm[r.technician_id] || {};
           const live = LIVE.includes(r.status);
           const gEnd = guaranteeEnd(r);
-          const cash = Number(r.final_price) - Number(r.credit_used || 0);
+          const cash = Number(r.final_price) - Number(r.credit_used || 0) + partsDue(r);
           let body = head;
           if (live) body += `
             <div class="track-wrap">
@@ -1683,9 +1812,9 @@
                 <div class="grow"><h3><a class="plain" href="#/tech/${tp.id}">${esc(tp.full_name || t("technician"))}</a> ${verifiedTag(tp)}</h3>
                   <div class="small">${stars(tp.rating_avg, tp.rating_count)} • ${num(tp.jobs_count || 0)} ${t("jobs")}</div>
                   ${guaranteeChip()}</div>
-                <div style="text-align:end"><div class="price-lg">${money(r.final_price)}</div>
-                  ${r.market_price && Number(r.market_price) > Number(r.final_price) ? `<div class="save small">${t("saved_n", { n: money(Number(r.market_price) - Number(r.final_price)) })}</div>` : ""}
-                  ${Number(r.credit_used) > 0 ? `<div class="muted xsmall">${t("pay_cash")}: <b>${money(cash)}</b></div>` : ""}</div>
+                <div style="text-align:end"><div class="muted xsmall">${t("you_pay")}</div><div class="price-lg">${money(cash)}</div>
+                  ${partsDue(r) ? `<div class="muted xsmall">${t("incl_parts", { n: money(partsDue(r)) })}</div>` : ""}
+                  ${Number(r.credit_used) > 0 ? `<div class="muted xsmall">${t("after_credit")}</div>` : ""}</div>
               </div>
               ${trackStepper(r.status)}
               ${CHAT_OPEN.includes(r.status) ? `${!tPhone ? `<div class="lock-note">${ic("shield", "xs")} ${t("phone_locked")}</div>` : ""}<div class="row">
@@ -1699,7 +1828,7 @@
               <div class="row"><div class="li-ic" style="background:#F1F3F6;color:#0B1526">${ic("shieldok")}</div><div class="grow"><h3>${t("inspect_title")}</h3><div class="muted small">${t("inspect_sub")}</div></div></div>
               ${checklistBlock(jt, r.status === "review")}
               ${r.status === "review" ? `<div class="review-cd" data-deadline="${new Date(r.review_at).getTime() + REVIEW_SEC * 1000}" data-total="${REVIEW_SEC * 1000}">
-                  <div class="cd-track"></div><div class="cd-bar"></div><span class="muted xsmall">${ic("clock", "xs")} <span class="cd-time"></span></span></div>
+                  <div class="cd-track"></div><div class="cd-bar"></div><span class="muted xsmall">${ic("clock", "xs")} ${t("auto_approve_in")} <span class="cd-time"></span></span></div>
                 <button class="btn ok" id="confirm" ${items.length ? "disabled" : ""}>${ic("check", "sm")} ${t("confirm_receipt")}</button>
                 <button class="btn link" id="issue">${ic("flag", "sm")} ${t("has_issue")}</button>` : ""}
             </div>`;
@@ -1720,7 +1849,7 @@
                   <textarea id="cm" placeholder="${t("rate_ph")}"></textarea>
                   <button class="btn" id="rate">${t("send_rating")}</button></div>`;
           }
-          if (r.status !== "done") body += materialsCard(r, "customer") + suppliersBlock(r.service, true, [r.lat, r.lng], matList(r).length ? "" : "sup_note_customer", matList(r).length ? matText(r) : "");
+          if (r.status !== "done") body += materialsCard(r, "customer") + (r.parts_mode === "self" ? suppliersBlock(r.service, [r.lat, r.lng]) : "");
           else if (matList(r).length) body += materialsCard(r, "customer");
           body += `<div class="card flat row">${ic("pin", "sm")}<div class="grow small muted">${esc(r.address)}</div></div>
             <button class="btn link" id="report">${ic("alert", "sm")} ${t("problem")}</button>`;
@@ -1953,7 +2082,7 @@
     const tp = pm[r.technician_id] || {}, cp = pm[r.customer_id] || (r.customer_id === S.profile.id ? S.profile : {});
     const no = r.id.split("-")[0].toUpperCase();
     const saved = Math.max(0, Number(r.market_price || 0) - Number(r.final_price || 0));
-    const cash = Number(r.final_price || 0) - Number(r.credit_used || 0);
+    const cash = Number(r.final_price || 0) - Number(r.credit_used || 0) + partsDue(r);
     const gEnd = guaranteeEnd(r);
     const line = (k, v, cls = "") => `<div class="rc-line ${cls}"><span>${k}</span><b>${v}</b></div>`;
     render(`
@@ -1977,6 +2106,7 @@
           ${r.market_price ? line(t("market_ref"), `<span class="strike">${money(r.market_price)}</span>`) : ""}
           ${line(t("labour"), money(r.final_price))}
           ${saved ? line(t("you_saved"), money(saved), "ok") : ""}
+          ${partsDue(r) ? line(t("parts_line"), money(partsDue(r))) : ""}
           ${Number(r.credit_used) > 0 ? line(t("credit_used"), "− " + money(r.credit_used), "ok") : ""}
           <div class="rc-sep"></div>
           ${line(t("pay_cash"), money(cash), "big")}
@@ -2176,7 +2306,7 @@
             <div class="incoming">
               <div class="inc-head">${svcIcon(r.service, "li-ic")}<div class="grow"><b>${esc(jobName(r))}</b><div class="small" style="color:#AEB7C6">${r.km != null ? `${num(r.km.toFixed(1))} ${t("km")} • ` : ""}${t("when_" + r.when_text)}</div></div></div>
               <div class="inc-body waiting-card">
-                ${ring(offerDeadline(waiting), OFFER_SEC * 1000, t("waiting_customer"), "sec")}
+                ${ring(offerDeadline(waiting), OFFER_SEC * 1000, t("waiting_customer"))}
                 <div class="muted">${t("your_offer")}</div>
                 <div class="price-lg" style="font-size:34px">${money(waiting.price)}</div>
                 <button class="btn link withdraw" data-id="${waiting.id}">${t("withdraw")}</button>
@@ -2216,12 +2346,12 @@
                   <div>${esc(r.description)}</div>
                   ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
                   <div class="mini-map" id="rmap"></div>
-                  <div class="fare"><div class="muted small">${t("customer_fare")}</div><div class="price-lg">${money(r.offered_price)}</div></div>
+                  ${techEarn(r, Number(r.offered_price), pctNow)}
                   <label style="margin-top:4px">${t("eta")}</label>
                   <div class="seg" id="eta">${[15, 30, 45, 60].map((m) => `<button data-m="${m}" class="${m === eta ? "on" : ""}">${num(m)} ${t("minutes")}</button>`).join("")}</div>
                   <button class="btn take" data-p="${r.offered_price}">${t("accept_for", { n: money(r.offered_price) })}</button>
                   ${quick.length ? `<div class="muted small center" style="margin-top:12px">${t("or_offer")}</div>
-                    <div class="quick">${quick.map((v) => `<button class="q" data-p="${v}">${money(v)}</button>`).join("")}</div>` : ""}
+                    <div class="quick">${quick.map((v) => `<button class="q" data-p="${v}">${money(v)}<small>${t("net_short", { n: money(Math.round(v * (1 - pctNow / 100))) })}</small></button>`).join("")}</div>` : ""}
                   <div class="muted small center" style="margin-top:10px">${t("commission_note", { n: money(fee) })} • ${t("max_market", { n: money(max) })}</div>
                   <button class="btn ghost skip">${ic("skip", "sm ltr-flip")} ${t("skip")}</button>
                 </div>
@@ -2356,6 +2486,7 @@
                 ${Number(r.credit_used) > 0 ? `<div class="muted xsmall">${t("pay_cash")}: <b>${money(Number(r.final_price) - Number(r.credit_used))}</b></div>` : ""}</div>
             </div>
             ${Number(r.credit_used) > 0 ? `<div class="guide small">${ic("gift", "xs")} ${t("promo_credit_tech", { n: money(r.credit_used) })}</div>` : ""}
+            ${r.final_price && r.status !== "cancelled" ? techEarn(r, Number(r.final_price), r.commission != null && Number(r.final_price) ? Math.round(Number(r.commission) / Number(r.final_price) * 100) : Number(r.repeat_customer ? S.settings.repeat_commission_pct ?? S.settings.commission_pct : S.settings.commission_pct)) : ""}
             ${answersHtml(r)}
             <div style="margin-top:10px">${esc(r.description)}</div>
             ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
@@ -2376,7 +2507,7 @@
               <a class="btn light" href="#/receipt/${r.id}">${ic("receipt", "sm")} ${t("view_receipt")}</a></div>` : ""}
           ${checklist(jt).length && r.status !== "done" ? `<div class="card"><div class="row"><div class="li-ic" style="background:#F1F3F6;color:#0B1526">${ic("shieldok")}</div><div class="grow"><h3>${t("inspect_title")}</h3><div class="muted small">${t("inspect_preview_sub")}</div></div></div>${checklistBlock(jt, false)}</div>` : ""}
           ${r.status !== "cancelled" && (r.status !== "done" || matList(r).length) ? materialsCard(r, "tech") : ""}
-          ${r.status !== "done" ? suppliersBlock(r.service, false, [r.lat, r.lng], "sup_note_tech") : ""}`);
+`);
         bindMaterials(r);
         if ($("#jmap")) disposeLive = mountTechMap(r, live);
         if (CHAT_OPEN.includes(r.status)) chatBadge(r.id);
