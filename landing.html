@@ -52,6 +52,8 @@
   .offer { margin:12px; background:#fff; border-radius:18px; padding:12px; box-shadow:0 6px 20px rgba(11,21,38,.08); border:1.5px solid var(--brand); position:relative; overflow:hidden; animation:float 4s ease-in-out infinite; }
   .offer:nth-of-type(2) { border-color:transparent; animation-delay:.6s; }
   .o-row { display:flex; gap:10px; align-items:center; }
+  .offer, .offer b, .o-price { color:var(--ink, #0B1526); }
+  .o-price { white-space:nowrap; }
   .av { width:38px; height:38px; border-radius:50%; background:var(--ink); color:#fff; display:grid; place-items:center; font-weight:700; }
   .vf { font-size:10px; color:#1D6FE0; background:#EAF2FF; padding:1px 7px; border-radius:99px; font-weight:700; }
   .o-price { margin-inline-start:auto; font-weight:800; font-size:18px; }
@@ -145,7 +147,7 @@
     <div class="cta"><a class="btn" href="./" data-t="cta1">اطلب فنيًا الآن</a><a class="btn ghost" href="./?pro=1" data-t="cta2">انضم كفني</a></div>
     <div class="stats">
       <div><b>11</b><span data-t="s1">تخصصات صيانة وإصلاح</span></div>
-      <div><b>60s</b><span data-t="s2">عدّاد لكل عرض</span></div>
+      <div><b>3</b><span data-t="s2">دقائق لمراجعة كل عرض</span></div>
       <div><b>30</b><span data-t="s3">يوم ضمان على التنفيذ</span></div>
     </div>
   </div>
@@ -164,7 +166,7 @@
   <div class="sec-h reveal"><div class="kicker" data-t="k1">كيف يعمل</div><h2 data-t="h2a">ثلاث خطوات، وعدّاد في كل خطوة</h2><p data-t="p2a">لا قوائم انتظار مملة. كل طلب وكل عرض يظهر أمامك ببطاقة وعدّاد زمني لتقرر بسرعة.</p></div>
   <div class="steps">
     <div class="step reveal"><div class="n">1</div><h3 data-t="st1">صف العطل واعرف السعر</h3><p data-t="sp1">اختر الخدمة وحدد موقعك. نعرض لك متوسط السوق، وسعرنا يبدأ أقل منه.</p></div>
-    <div class="step reveal"><div class="n">2</div><h3 data-t="st2">اختر أفضل عرض</h3><p data-t="sp2">تصلك عروض الفنيين الموثّقين القريبين، ولكل عرض 60 ثانية للقبول أو الرفض.</p></div>
+    <div class="step reveal"><div class="n">2</div><h3 data-t="st2">اختر أفضل عرض</h3><p data-t="sp2">تصلك عروض الفنيين الموثّقين القريبين، ولكل عرض 3 دقائق للقبول أو الرفض.</p></div>
     <div class="step reveal"><div class="n">3</div><h3 data-t="st3">تابع واستلم بثقة</h3><p data-t="sp3">تتبّع الفني مباشرة على الخريطة، وافحص العمل بدليل استلام قبل التأكيد.</p></div>
   </div>
 </div></section>
@@ -236,11 +238,11 @@
 const EN = {
   open:"Open the app", pill:"Verified pros near you", h1:"Anything broken at home,<br/><em>fixed by a trusted pro</em>",
   lead:"Describe the problem and get offers from nearby pros within minutes. Track your pro live on the map, then approve the work with a clear checklist and a 30-day guarantee.",
-  cta1:"Book a pro now", cta2:"Join as a pro", s1:"repair & maintenance trades", s2:"timer on every offer", s3:"day workmanship guarantee",
+  cta1:"Book a pro now", cta2:"Join as a pro", s1:"repair & maintenance trades", s2:"minutes to review each offer", s3:"day workmanship guarantee",
   min:"min", n1:"Mohamed Ali", n2:"Ahmed Samir", vf:"Verified ✓", p1:"EGP 225", p2:"EGP 240", dec:"Decline", acc:"Accept",
   k1:"HOW IT WORKS", h2a:"Three steps, with a timer at every step", p2a:"No dull waiting lists. Every request and offer appears as a card with a countdown, so you decide fast.",
   st1:"Describe it and see the price", sp1:"Pick a service and your location. We show the market average — our price starts below it.",
-  st2:"Pick the best offer", sp2:"Verified pros nearby send offers. Each one has 60 seconds for you to accept or decline.",
+  st2:"Pick the best offer", sp2:"Verified pros nearby send offers. Each one stays open for 3 minutes for you to accept or decline.",
   st3:"Track and approve with confidence", sp3:"Follow your pro live on the map, then inspect the work with a checklist before approving.",
   k2:"SERVICES", h2b:"From a dripping tap to an AC that won't cool", p2b:"Every everyday home repair in one place, with clear prices that start below the market average.",
   v1:"Plumbing", v2:"Electrical", v3:"Air conditioning", v4:"Carpentry", v5:"Aluminium", v6:"Paint touch-ups", v7:"Plaster repair", v8:"Tiles", v9:"Gypsum repair", v10:"Leaks & waterproofing", v11:"Home appliances", v12:"Material suppliers",

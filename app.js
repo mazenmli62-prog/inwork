@@ -121,10 +121,16 @@
   const LIVE = ["assigned", "on_the_way", "arrived"];
   const CHAT_OPEN = ["assigned", "on_the_way", "arrived", "working", "review"];
   const WHENS = ["today", "now", "tomorrow"];
+  const SLOTS = ["any", "morning", "noon", "evening"];
+  const SLOT_END = { any: 21, morning: 12, noon: 16, evening: 21 };   // hour each slot ends
+  const slotOpen = (k, w) => w !== "today" || new Date().getHours() < SLOT_END[k] - 1;
+  const todayOver = () => new Date().getHours() >= 20;
+  const whenText = (r) => t("when_" + r.when_text) + (r.time_slot && r.time_slot !== "any" && r.when_text !== "now" ? " • " + t("slot_" + r.time_slot) : "");
   const RADIUS_KM = 5;
   const SEARCH_SEC = 600;          // customer search window
   const OFFER_SEC = 180;           // each offer stays open 3 minutes
-  const REVIEW_SEC = 48 * 3600;    // auto-close window after "work finished"
+  const REVIEW_SEC = 48 * 3600;    // fallback auto-approval window after "work finished"
+  const reviewSec = (r) => (Number(r.review_hours) || 48) * 3600;   // each job has its own window
   const GUARANTEE_DAYS = 30;
   const TRACK_MS = 5000;           // live position every 5 seconds
   const TRAFFIC = 1.35;            // Cairo traffic factor on OSRM durations
@@ -179,6 +185,7 @@
     const str = h ? `${h}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${mm}:${String(ss).padStart(2, "0")}`;
     return digits(str);
   };
+  const fmtHrs = (ms) => { const h = Math.ceil(Math.max(0, ms) / 3600000); return h > 1 ? t("in_hours", { n: num(h) }) : t("in_hour_less"); };
   const fmtSec = (ms) => `${num(Math.max(0, Math.ceil(ms / 1000)))}${t("sec")}`;
   const fmtDist = (km) => km < 1 ? t("dist_m", { n: num(Math.max(10, Math.round(km * 1000 / 10) * 10)) }) : t("dist_km", { n: num(km.toFixed(1)) });
   const phoneToEmail = (p) => `${p}@sanay3y.app`;
@@ -233,6 +240,9 @@
     if ((x = m.match(/PRICE_TOO_LOW:(\d+)/))) return t("e_low", { n: money(x[1]) });
     if ((x = m.match(/PRICE_ABOVE_MARKET:(\d+)/))) return t("e_high", { n: money(x[1]) });
     if (/TECH_BALANCE/.test(m)) return t("e_tech_bal");
+    if (/PARTS_PENDING/.test(m)) return t("e_parts_pending");
+    if (/CANNOT_CANCEL/.test(m)) return t("e_cannot_cancel");
+    if (/ACTIVE_JOB/.test(m)) return t("e_active_job");
     if (/NOT_ALLOWED|BAD_STATUS|row-level security/i.test(m)) return t("e_not_allowed");
     if (/REQUEST_CLOSED|OFFER_UNAVAILABLE|OFFER_NOT_FOUND/.test(m)) return t("e_closed");
     if (/PROMO_INVALID/.test(m)) return t("promo_invalid");
@@ -282,7 +292,7 @@
       el.classList.toggle("warn", frac <= 0.35 && frac > 0.15);
       el.classList.toggle("danger", frac <= 0.15);
       const tm = $(".cd-time", el);
-      if (tm) tm.textContent = el.classList.contains("sec") ? fmtSec(left) : fmtClock(left);
+      if (tm) tm.textContent = tm.classList.contains("hrs") ? fmtHrs(left) : el.classList.contains("sec") ? fmtSec(left) : fmtClock(left);
       const pc = $(".prog-c", el);
       if (pc) pc.setAttribute("stroke-dashoffset", String(RING_C * (1 - frac)));
       const bar = $(".cd-bar", el);
@@ -306,6 +316,24 @@
       openModal(`<h3>${esc(title)}</h3><textarea id="m-txt" placeholder="${esc(placeholder || "")}" style="margin-top:10px"></textarea>
         <button class="btn" id="m-ok">${esc(okText || t("send"))}</button><button class="btn link" id="m-no">${t("cancel")}</button>`, (m) => {
         $("#m-ok", m).onclick = () => { const v = $("#m-txt", m).value.trim(); closeModal(); resolve(v || null); };
+        $("#m-no", m).onclick = () => { closeModal(); resolve(null); };
+      });
+    });
+  }
+  // a short report with up to 3 photos and a clear "what happens next"
+  function askReport(title, next) {
+    return new Promise((resolve) => {
+      const files = [];
+      openModal(`<h3>${esc(title)}</h3><textarea id="m-txt" placeholder="${t("problem_ph")}" style="margin-top:10px"></textarea>
+        <div class="photos" id="m-prev"><label class="photo-add wide" for="m-ph" style="margin:0">${ic("camera")}<span>${t("add_defect_photo")}</span></label></div>
+        <input id="m-ph" type="file" accept="image/*" multiple class="hidden" />
+        <div class="next-note">${ic("clock", "xs")} <span>${esc(next)}</span></div>
+        <button class="btn" id="m-ok">${t("send")}</button><button class="btn link" id="m-no">${t("cancel")}</button>`, (m) => {
+        $("#m-ph", m).onchange = () => {
+          files.length = 0; Array.from($("#m-ph", m).files).slice(0, 3).forEach((f) => files.push(f));
+          $("#m-prev", m).innerHTML = files.map((f) => `<img src="${URL.createObjectURL(f)}" />`).join("") + `<label class="photo-add" for="m-ph" style="margin:0">${ic("camera")}</label>`;
+        };
+        $("#m-ok", m).onclick = () => { const v = $("#m-txt", m).value.trim(); if (!v && !files.length) { toast(t("e_report_empty"), true); return; } closeModal(); resolve({ text: v || t("photo_only"), files }); };
         $("#m-no", m).onclick = () => { closeModal(); resolve(null); };
       });
     });
@@ -725,7 +753,9 @@
     const choice = r.parts_mode === "tech"
       ? `<div class="parts-done ok">${ic("check", "sm")}<div class="grow"><b>${t(role === "tech" ? "parts_tech_yes_t" : "parts_tech_yes", { n: money(tot) })}</b><div class="xsmall">${t("parts_pay_note")}</div></div>${role === "customer" && open ? `<button class="link-btn" id="partsChange">${t("parts_change")}</button>` : ""}</div>`
       : r.parts_mode === "self"
-        ? `<div class="parts-done">${ic("store", "sm")}<div class="grow"><b>${t(role === "tech" ? "parts_self_t" : "parts_self")}</b>${role === "customer" ? `<div class="xsmall">${t("parts_self_sub")}</div>` : ""}</div>${role === "customer" && open ? `<button class="link-btn" id="partsChange">${t("parts_change")}</button>` : ""}</div>`
+        ? `<div class="parts-done">${ic("store", "sm")}<div class="grow"><b>${t(role === "tech" ? "parts_self_t" : "parts_self")}</b>${role === "customer" ? `<div class="xsmall">${t("parts_self_sub")}</div>` : `<div class="xsmall">${t("parts_self_t_sub")}</div>`}</div>${role === "customer" && open ? `<button class="link-btn" id="partsChange">${t("parts_change")}</button>` : ""}</div>
+          ${role === "customer" && open ? `<div class="eta-pick"><div class="small" style="font-weight:600">${t("parts_eta_q")}</div>
+            <div class="chips">${["eta_1h", "eta_2h", "eta_eve", "eta_tmr"].map((k) => `<button class="chip parts-eta" data-k="${k}">${t(k)}</button>`).join("")}</div></div>` : ""}`
         : role === "customer" && open
           ? `<div class="parts-ask"><div class="small" style="font-weight:600;margin-bottom:8px">${t("parts_who")}</div>
               <button class="btn ok" id="partsTech">${t("parts_by_tech", { n: money(tot) })}</button>
@@ -750,6 +780,12 @@
     if ($("#partsSelf")) $("#partsSelf").onclick = pick("self");
     if ($("#partsChange")) $("#partsChange").onclick = pick(r.parts_mode === "tech" ? "self" : "tech");
     if ($("#matEdit")) $("#matEdit").onclick = () => openMaterialsEditor(r);
+    $$(".parts-eta").forEach((b) => (b.onclick = () => run(b, async () => {
+      const { error } = await sb.from("messages").insert({ request_id: r.id, sender_id: S.profile.id, body: t("parts_eta_msg", { w: t(b.dataset.k) }) });
+      if (error) throw error;
+      $$(".parts-eta").forEach((x) => x.classList.toggle("on", x === b));
+      toast(t("parts_eta_sent"));
+    })));
     $$(".sup-order").forEach((a) => (a.onclick = () => window.open(`https://wa.me/${a.dataset.wa}?text=${encodeURIComponent(matText(r))}`, "_blank")));
   }
   function openMaterialsEditor(r) {
@@ -1171,8 +1207,27 @@
         <a href="privacy.html" target="_blank">${ic("shield")}<span class="grow">${t("privacy_t")}</span>${ic("chev", "rtl-flip sm")}</a>
         <a href="landing.html" target="_blank">${ic("globe")}<span class="grow">${t("landing")}</span>${ic("chev", "rtl-flip sm")}</a>
       </div>
+      <div class="card menu">
+        ${CFG.SUPPORT_WHATSAPP ? `<a href="#" id="chPhone">${ic("phone")}<span class="grow">${t("change_phone_acc")}<div class="muted xsmall">${esc(p.phone || "")}</div></span>${ic("chev", "rtl-flip sm")}</a>` : ""}
+        <a href="#" id="delAcc" class="danger-link">${ic("close")}<span class="grow">${t("delete_acc")}</span>${ic("chev", "rtl-flip sm")}</a>
+      </div>
       <div class="card flat row">${ic("shield")}<div class="muted small">${t("privacy")}</div></div>
       <button class="btn ghost" id="out">${ic("logout", "sm")} ${t("logout")}</button>`);
+    if ($("#chPhone")) $("#chPhone").onclick = (e) => {
+      e.preventDefault();
+      window.open(`https://wa.me/${CFG.SUPPORT_WHATSAPP}?text=${encodeURIComponent(t("change_phone_msg", { n: p.full_name || "", o: p.phone || "" }))}`, "_blank", "noopener");
+    };
+    $("#delAcc").onclick = (e) => { e.preventDefault(); run(null, async () => {
+      if (!(await confirmBox(t("delete_q"), t(isT ? "delete_sub_t" : "delete_sub"), t("delete_ok"), true))) return;
+      const word = await askText(t("delete_type"), t("delete_word"), t("delete_ok"));
+      if (!word || word.replace(/\s/g, "").toUpperCase() !== t("delete_word").toUpperCase()) { if (word) toast(t("delete_mismatch"), true); return; }
+      const { error } = await sb.rpc("delete_my_account");
+      if (error) throw error;
+      stopBroadcast(); stopSharing();
+      await sb.auth.signOut().catch(() => {});
+      localStorage.removeItem("onboarded");
+      toast(t("delete_done"));
+    }); };
     $$("#lng button").forEach((b) => (b.onclick = () => setLang(b.dataset.l)));
     $("#av").onchange = () => run(null, async () => {
       const f = $("#av").files[0]; if (!f) return;
@@ -1262,10 +1317,7 @@
   // Arabic number agreement: ٣–١٠ خدمات، ١١+ خدمة
   const nServices = (n) => LANG === "en" ? t("n_services", { n: num(n) }) : n === 1 ? "خدمة واحدة" : n === 2 ? "خدمتان" : n <= 10 ? `${num(n)} خدمات` : `${num(n)} خدمة`;
   const jobHref = (j) => `#/new/${j.service}/job/${j.id}`;
-  const jobPrice = (j) => {
-    const one = j.unit === "job" ? Number(j.market_price) : Math.max(Number(j.min_charge || 0), Number(j.base_fee || 0) + Number(j.market_price));
-    return t("from_price", { p: money(one) });
-  };
+  const jobPrice = (j) => t("from_price", { p: money(appPrice(fairMarket(j, 1, {}, "today").market)) });
   // Everyday Egyptian words for each job, so a customer can describe the problem in their own words
   const JOB_HINTS = {
     "تغيير حنفية أو خلاط": "حنفيه حنفيات خلاط خلاطات بتنقط تنقيط بينقط بتخر بيخر بتسرب بيسرب دش شاور بطاريه",
@@ -1429,14 +1481,16 @@
     const draw = async () => {
       const { data, error } = await sb.from("requests").select("*").eq("customer_id", S.profile.id).order("created_at", { ascending: false }).limit(50);
       if (error) throw error;
-      $("#list").innerHTML = (data || []).length ? data.map((r) => `
+      const techs = await profilesMap((data || []).map((r) => r.technician_id));
+      $("#list").innerHTML = (data || []).length ? data.map((r) => { const tp = techs[r.technician_id]; return `
         <a class="card click list-item" href="#/req/${r.id}">
-          ${svcIcon(r.service, "li-ic")}
+          ${tp ? `<div class="li-av">${avatar(tp)}<span class="li-av-svc">${svcIcon(r.service, "")}</span></div>` : svcIcon(r.service, "li-ic")}
           <div class="grow">
             <div class="row between"><b>${esc(jobName(r))}</b>${badge(r.status)}</div>
+            ${tp ? `<div class="small li-tech">${esc(tp.full_name || t("technician"))} ${verifiedTag(tp)}</div>` : ""}
             <div class="row between"><span class="muted small">${timeAgo(r.created_at)}${qtyText(r) ? " • " + qtyText(r) : ""}</span><b>${money(r.final_price || r.offered_price)}</b></div>
           </div>
-        </a>`).join("") : `<div class="empty">${ic("list")}<div>${t("no_requests")}</div><a class="btn" href="#/">${t("order_tech")}</a></div>`;
+        </a>`; }).join("") : `<div class="empty">${ic("list")}<div>${t("no_requests")}</div><a class="btn" href="#/">${t("order_tech")}</a></div>`;
     };
     await draw();
     listen("myreq", "requests", `customer_id=eq.${S.profile.id}`, () => draw().catch(console.error));
@@ -1444,8 +1498,8 @@
 
   async function viewNewRequest(service, prefTech, jobId) {
     if (!SERVICES[service]) { location.hash = "#/"; return; }
-    let unsure = false;
-    let jt = null, price = 0, when = "today", qty = 1, useCredit = Number(S.profile.credit) > 0, answers = {};
+    let unsure = false, slot = null;
+    let jt = null, price = 0, when = todayOver() ? "tomorrow" : "today", qty = 1, useCredit = Number(S.profile.credit) > 0, answers = {};
     const files = [];
     const jobs = S.jobTypes.filter((j) => j.service === service && j.active);
     const pre = jobId ? jobs.find((j) => j.id === jobId) : null;
@@ -1482,7 +1536,8 @@
         </div>
         <div id="factors"></div>
         <label>${t("when")}</label>
-        <div class="seg" id="when">${WHENS.map((k) => `<button data-w="${k}" class="${k === when ? "on" : ""}">${t("when_" + k)}</button>`).join("")}</div>
+        <div class="seg" id="when">${WHENS.filter((k) => !(k === "today" && todayOver())).map((k) => `<button data-w="${k}" class="${k === when ? "on" : ""}">${t("when_" + k)}</button>`).join("")}</div>
+        <div class="slot-box" id="slotBox"><div class="muted xsmall" style="margin:8px 2px 0">${t("slot_q")}</div><div class="chips slots" id="slots"></div></div>
         <div class="card price-card" id="priceCard" style="margin-top:14px;display:none">
           <div class="row between"><span class="muted">${t("market_avg")}</span><span class="strike" id="mk"></span></div>
           <div class="center" style="margin-top:8px"><div class="muted small">${t("service_price")}</div></div>
@@ -1492,12 +1547,14 @@
           ${Number(S.profile.credit) > 0 ? `<label class="switch slim" style="margin-top:12px"><span class="toggle sm"><input type="checkbox" id="uc" checked/><i></i></span><span class="grow small">${ic("gift", "xs")} ${t("use_credit", { n: money(S.profile.credit) })}</span></label>` : ""}
         </div>
         <div id="inspect"></div>
+        ${service === "appliances" ? `<label>${t("brand_l")}</label><input id="brand" placeholder="${t("brand_ph")}" maxlength="80" />` : ""}
         <label>${t("describe")}</label>
         <textarea id="desc" placeholder="${t("ph_" + service) !== "ph_" + service ? t("ph_" + service) : t("describe_ph")}"></textarea>
         <div class="photos" id="prev"><label class="photo-add wide" for="phf" style="margin:0">${ic("camera")}<span>${t("add_photo")}</span></label></div>
         <input id="phf" type="file" accept="image/*" multiple class="hidden" />
         <label>${t("address")}</label>
-        <input id="addr" placeholder="${t("address_ph")}" />
+        <div class="street-box">${ic("pin", "sm")}<input id="street" placeholder="${t("street_ph")}" /><span class="street-spin hidden" id="streetSpin"></span></div>
+        <input id="addr" class="addr-details" placeholder="${t("details_ph")}" />
         <label class="switch slim" style="margin-top:10px"><span class="toggle sm"><input type="checkbox" id="saveAddr"/><i></i></span><span class="grow small">${t("save_address")}</span></label>
         <input id="addrLbl" placeholder="${t("addr_label_ph")}" style="display:none;margin-top:8px"/>
         <div class="muted small" style="margin-top:12px">${t("parts_note")}</div>
@@ -1510,12 +1567,33 @@
     $("#me").onclick = () => locate(false);
     if (!S.lastLoc) locate(true);
     map.on("movestart", () => { located = true; });
+    // street name from the map pin; the customer adds building, floor and flat
+    let streetEdited = false, fromSaved = false, geoT = null, geoN = 0;
+    $("#street").oninput = () => { streetEdited = true; };
+    const fillStreet = async () => {
+      if (streetEdited || fromSaved) return;
+      const c = map.getCenter(), n = ++geoN;
+      $("#streetSpin").classList.remove("hidden");
+      try {
+        const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 6000);
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&addressdetails=1&accept-language=${LANG === "en" ? "en" : "ar"}&lat=${c.lat}&lon=${c.lng}`, { signal: ctl.signal });
+        clearTimeout(tm);
+        const j = await res.json(), a = j.address || {};
+        const parts = [a.road || a.pedestrian || a.residential, a.neighbourhood || a.suburb || a.quarter, a.city_district || a.city || a.town || a.state]
+          .filter(Boolean).filter((x, i, arr) => arr.indexOf(x) === i);
+        if (n === geoN && !streetEdited && !fromSaved && parts.length) $("#street").value = parts.join(LANG === "en" ? ", " : "، ");
+      } catch (e) { /* the customer can type it */ }
+      if (n === geoN) $("#streetSpin").classList.add("hidden");
+    };
+    map.on("moveend", () => { clearTimeout(geoT); geoT = setTimeout(fillStreet, 700); });
+    setTimeout(fillStreet, 900);
 
     $$(".addr").forEach((b) => (b.onclick = () => {
       const a = addrs.find((x) => x.id === b.dataset.id);
       if (!a) return;
+      fromSaved = true;
       map.setView([a.lat, a.lng], 17); located = true;
-      $("#addr").value = a.address;
+      $("#street").value = a.address; $("#addr").value = "";
       $$(".addr").forEach((x) => x.classList.toggle("on", x === b));
     }));
     $("#saveAddr").onchange = () => { $("#addrLbl").style.display = $("#saveAddr").checked ? "" : "none"; };
@@ -1591,7 +1669,15 @@
     $("#qm").onclick = () => setQty(qty - 1);
     $("#qp").onclick = () => setQty(qty + 1);
     $("#qty").onchange = () => setQty(Number($("#qty").value));
-    $$("#when button").forEach((b) => (b.onclick = () => { when = b.dataset.w; $$("#when button").forEach((x) => x.classList.toggle("on", x === b)); if (jt) { price = 0; showPrice(); } }));
+    const drawSlots = () => {
+      $("#slotBox").classList.toggle("hidden", when === "now");
+      const ok = SLOTS.filter((k) => slotOpen(k, when));
+      if (slot && !ok.includes(slot)) slot = null;
+      $("#slots").innerHTML = ok.map((k) => `<button class="chip ${k === slot ? "on" : ""}" data-s="${k}">${t("slot_" + k)}</button>`).join("");
+      $$("#slots .chip").forEach((b) => (b.onclick = () => { slot = b.dataset.s; $$("#slots .chip").forEach((x) => x.classList.toggle("on", x.dataset.s === slot)); }));
+    };
+    drawSlots();
+    $$("#when button").forEach((b) => (b.onclick = () => { when = b.dataset.w; drawSlots(); $$("#when button").forEach((x) => x.classList.toggle("on", x === b)); if (jt) { price = 0; showPrice(); } }));
     if (pre) { const pb = $(`#jobs .chip[data-j="${pre.id}"]`); if (pb) { pb.click(); setTimeout(() => pb.scrollIntoView({ block: "center", behavior: "smooth" }), 300); } }
     $("#phf").onchange = () => {
       files.length = 0;
@@ -1602,10 +1688,14 @@
       const typed = $("#desc").value.trim();
       if (!jt) throw new Error(t("e_job"));
       const extra = unsure ? ` (${t("qty_unsure_tag")})` : "";
-      const description = ((typed || (jt ? jtName(jt) : "")) + extra).trim();
+      const brand = $("#brand") ? $("#brand").value.trim() : "";
+      const description = ((brand ? `${t("brand_tag")}: ${brand}. ` : "") + (typed || (jt ? jtName(jt) : "")) + extra).trim();
       if (!located) throw new Error(t("e_loc"));
-      const address = $("#addr").value.trim();
-      if (!address) throw new Error(t("e_addr"));
+      if (when !== "now" && !slot) { $("#slotBox").scrollIntoView({ block: "center", behavior: "smooth" }); throw new Error(t("e_slot")); }
+      const street = $("#street").value.trim(), details = $("#addr").value.trim();
+      if (!street && !details) throw new Error(t("e_addr"));
+      if (!details && !fromSaved) { $("#addr").focus(); throw new Error(t("e_details")); }
+      const address = [street, details].filter(Boolean).join(LANG === "en" ? ", " : "، ");
       const c = map.getCenter();
       const btn = $("#send");
       btn.textContent = t("sending");
@@ -1614,7 +1704,7 @@
         for (let i = 0; i < files.length; i++) photos.push(publicUrl(await upload("photos", files[i], "p" + i)));
         const row = {
           customer_id: S.profile.id, service, job_type_id: jt.id, description, photos, quantity: qty, answers,
-          lat: c.lat, lng: c.lng, address, when_text: when, offered_price: price, use_credit: useCredit && Number(S.profile.credit) > 0,
+          lat: c.lat, lng: c.lng, address, when_text: when, time_slot: when === "now" ? null : slot, offered_price: price, use_credit: useCredit && Number(S.profile.credit) > 0,
         };
         if (prefTech) row.preferred_tech = prefTech;
         const { data, error } = await sb.from("requests").insert(row).select().single();
@@ -1709,7 +1799,7 @@
         const head = `
           <div class="row" style="margin-bottom:12px">
             ${backBtn("#/my")}${svcIcon(r.service, "li-ic")}
-            <div class="grow"><h3>${esc(jobName(r))}</h3><div class="muted small">${timeAgo(r.created_at)} • ${t("when_" + r.when_text)}${qtyText(r) ? " • " + qtyText(r) : ""}</div></div>
+            <div class="grow"><h3>${esc(jobName(r))}</h3><div class="muted small">${timeAgo(r.created_at)} • ${whenText(r)}${qtyText(r) ? " • " + qtyText(r) : ""}</div></div>
             ${badge(r.status)}
           </div>`;
 
@@ -1722,6 +1812,13 @@
           const techs = await profilesMap(live.map((o) => o.technician_id));
           const deadline = searchDeadline(r);
           const timeUp = deadline <= Date.now();
+          const elapsed = Date.now() - new Date(r.search_started_at || r.created_at).getTime();
+          const km = Number(r.search_km || RADIUS_KM);
+          if (r.preferred_tech && !r.others_notified && !live.length && elapsed > 120000) sb.rpc("open_to_all", { p_request: id }).then(() => {}, () => {});
+          if (!live.length && !timeUp && ((elapsed > 180000 && km < 10) || (elapsed > 360000 && km < 15))) {
+            const { data: nk } = await sb.rpc("widen_search", { p_request: id });
+            if (nk && Number(nk) > km) { r.search_km = nk; S.nearCache = null; toast(t("widened_toast", { n: num(nk) })); }
+          }
           const room = r.market_price ? Number(r.market_price) - Number(r.offered_price) : 100;
           let body = head;
 
@@ -1753,7 +1850,7 @@
                 <div class="cd-track"></div><div class="cd-bar"></div>
               </div>`;
             }).join("");
-            if (!timeUp) body += `<div class="card flat row" style="margin-top:4px">${ring(deadline, SEARCH_SEC * 1000, "", "sm")}<div class="grow"><b>${t("searching")}</b><div class="muted small">${t("time_left")}</div></div></div>`;
+            if (!timeUp) body += `<div class="still-searching"><span class="pulse-dot"></span> ${t("still_searching")}</div>`;
           } else if (!timeUp) {
             body += `
               <div class="card center">
@@ -1761,7 +1858,7 @@
                 <h3><span class="pulse-dot"></span> ${t("searching")}</h3>
                 <div class="muted small">${t("searching_sub")}</div>
                 <div class="divider"></div>
-                <div class="near-wrap"><div id="nearMap" class="near-map"></div><div class="near-txt" id="nearTxt">${t("near_looking")}</div></div>
+                <div class="near-wrap"><div id="nearMap" class="near-map"></div><div class="near-txt" id="nearTxt">${t("near_looking")}</div><div class="near-km">${ic("radar", "xs")} ${t(Number(r.search_km || RADIUS_KM) > RADIUS_KM ? "near_widened" : "near_radius", { n: num(Number(r.search_km || RADIUS_KM)) })}</div></div>
                 <div class="row between"><span class="muted">${t("service_price")}</span><span class="price brand">${money(r.offered_price)}</span></div>
                 <div class="muted xsmall" style="margin-top:10px">${t("search_rule")}</div>
               </div>`;
@@ -1773,13 +1870,15 @@
                 <h3>${t("times_up")}</h3>
                 <div class="muted small">${t("times_up_sub")}</div>
                 ${opts.map((n, i) => `<button class="btn ${i === opts.length - 1 ? "" : "light"} again" data-n="${n}">${t("search_again_same")}</button>`).join("")}
+                ${r.notify_when_free ? `<div class="parts-done ok" style="text-align:start">${ic("bell", "sm")}<b class="grow">${t("notify_on")}</b></div>`
+                  : `<button class="btn light" id="notifyFree">${ic("bell", "sm")} ${t("notify_free")}</button>`}
               </div>`;
           }
           body += `<button class="btn link" id="cancel">${t("cancel_req")}</button>`;
           render(body);
           if ($("#nearMap")) {
             // show the customer that real technicians are around while we search
-            const nm = makeMap($("#nearMap"), [r.lat, r.lng], 14, { dragging: false, scrollWheelZoom: false, touchZoom: false, doubleClickZoom: false, zoomControl: false });
+            const nm = makeMap($("#nearMap"), [r.lat, r.lng], Number(r.search_km || 5) > 10 ? 11 : Number(r.search_km || 5) > 5 ? 12 : 13, { dragging: false, scrollWheelZoom: false, touchZoom: false, doubleClickZoom: false, zoomControl: false });
             L.marker([r.lat, r.lng], { icon: pinIcon("home", "#0B1526") }).addTo(nm);
             const nc = S.nearCache && S.nearCache.id === r.id && Date.now() - S.nearCache.at < 30000 ? S.nearCache.list : null;
             (nc ? Promise.resolve(nc) : sb.rpc("nearby_techs", { p_request: r.id }).then(({ data }) => { S.nearCache = { id: r.id, at: Date.now(), list: data || [] }; return data || []; }))
@@ -1788,7 +1887,7 @@
                 list.forEach((p) => L.marker([p.lat, p.lng], { icon: pinIcon("tools", "#0EA371") }).addTo(nm));
                 if (list.length) nm.fitBounds(L.latLngBounds([[r.lat, r.lng], ...list.map((p) => [p.lat, p.lng])]), { padding: [24, 24], maxZoom: 15 });
                 const tx = $("#nearTxt");
-                if (tx) tx.textContent = list.length ? (list.length === 1 ? t("near_one") : t("near_n", { n: num(list.length) })) : t("near_none");
+                if (tx) tx.textContent = list.length ? (list.length === 1 ? t("near_one") : t("near_n", { n: num(list.length) })) : Number(r.search_km || RADIUS_KM) >= 15 ? t("near_none_max") : t("near_none");
               }).catch(() => {});
           }
         } else if (r.status !== "cancelled") {
@@ -1812,7 +1911,7 @@
                 <div class="grow"><h3><a class="plain" href="#/tech/${tp.id}">${esc(tp.full_name || t("technician"))}</a> ${verifiedTag(tp)}</h3>
                   <div class="small">${stars(tp.rating_avg, tp.rating_count)} • ${num(tp.jobs_count || 0)} ${t("jobs")}</div>
                   ${guaranteeChip()}</div>
-                <div style="text-align:end"><div class="muted xsmall">${t("you_pay")}</div><div class="price-lg">${money(cash)}</div>
+                <div style="text-align:end"><div class="muted xsmall">${t(r.status === "done" ? "you_paid" : "you_pay")}</div><div class="price-lg">${money(cash)}</div>
                   ${partsDue(r) ? `<div class="muted xsmall">${t("incl_parts", { n: money(partsDue(r)) })}</div>` : ""}
                   ${Number(r.credit_used) > 0 ? `<div class="muted xsmall">${t("after_credit")}</div>` : ""}</div>
               </div>
@@ -1827,8 +1926,10 @@
             body += `<div class="card review-card ${r.status === "review" ? "hot" : ""}">
               <div class="row"><div class="li-ic" style="background:#F1F3F6;color:#0B1526">${ic("shieldok")}</div><div class="grow"><h3>${t("inspect_title")}</h3><div class="muted small">${t("inspect_sub")}</div></div></div>
               ${checklistBlock(jt, r.status === "review")}
-              ${r.status === "review" ? `<div class="review-cd" data-deadline="${new Date(r.review_at).getTime() + REVIEW_SEC * 1000}" data-total="${REVIEW_SEC * 1000}">
-                  <div class="cd-track"></div><div class="cd-bar"></div><span class="muted xsmall">${ic("clock", "xs")} ${t("auto_approve_in")} <span class="cd-time"></span></span></div>
+              ${r.status === "review" && r.review_hold ? `<div class="parts-done wait">${ic("flag", "sm")}<div class="grow"><b>${t("hold_cust_t")}</b><div class="xsmall">${t("hold_cust_sub")}</div></div></div>`
+                : r.status === "review" ? `<div class="review-cd" data-deadline="${new Date(r.review_at).getTime() + reviewSec(r) * 1000}" data-total="${reviewSec(r) * 1000}">
+                  <div class="cd-track"></div><div class="cd-bar"></div><span class="muted xsmall">${ic("clock", "xs")} ${t("auto_approve_in")} <span class="cd-time hrs"></span></span></div>` : ""}
+              ${r.status === "review" ? `
                 <button class="btn ok" id="confirm" ${items.length ? "disabled" : ""}>${ic("check", "sm")} ${t("confirm_receipt")}</button>
                 <button class="btn link" id="issue">${ic("flag", "sm")} ${t("has_issue")}</button>` : ""}
             </div>`;
@@ -1852,6 +1953,7 @@
           if (r.status !== "done") body += materialsCard(r, "customer") + (r.parts_mode === "self" ? suppliersBlock(r.service, [r.lat, r.lng]) : "");
           else if (matList(r).length) body += materialsCard(r, "customer");
           body += `<div class="card flat row">${ic("pin", "sm")}<div class="grow small muted">${esc(r.address)}</div></div>
+            ${["assigned", "on_the_way", "arrived"].includes(r.status) ? `<button class="btn link danger-link" id="cancelJob">${ic("close", "sm")} ${t("cancel_req")}</button>` : ""}
             <button class="btn link" id="report">${ic("alert", "sm")} ${t("problem")}</button>`;
           render(body);
           if (live) disposeTrack = mountTracking(r, tp);
@@ -1894,6 +1996,12 @@
         await draw();
       })));
       $$(".again").forEach((b) => (b.onclick = () => run(b, () => bump(Number(b.dataset.n)))));
+      if ($("#notifyFree")) $("#notifyFree").onclick = (e) => run(e.currentTarget, async () => {
+        const { error } = await sb.rpc("notify_when_free", { p_request: r.id });
+        if (error) throw error;
+        if (pushSupported() && Notification.permission === "default") await enablePush(false).catch(() => {});
+        toast(t("notify_on")); await draw();
+      });
       if ($("#cancel")) $("#cancel").onclick = (e) => run(e.currentTarget, async () => {
         if (!(await confirmBox(t("cancel_q"), t("cancel_sub"), t("cancel_req"), true))) return;
         const { error } = await sb.from("requests").update({ status: "cancelled" }).eq("id", r.id);
@@ -1913,9 +2021,11 @@
         await draw();
       });
       const report = async (kind, q) => {
-        const body = await askText(q, t("problem_ph"));
-        if (!body) return;
-        const { error } = await sb.from("reports").insert({ request_id: r.id, reporter_id: S.profile.id, body, kind });
+        const res = await askReport(q, kind === "warranty" ? t("claim_next") : t("issue_next"));
+        if (!res) return;
+        const photos = [];
+        for (let i = 0; i < res.files.length; i++) photos.push(publicUrl(await upload("photos", res.files[i], "r" + i)));
+        const { error } = await sb.from("reports").insert({ request_id: r.id, reporter_id: S.profile.id, body: res.text, kind, photos });
         if (error) throw error;
         toast(kind === "warranty" ? t("claim_sent") : t("problem_sent"));
       };
@@ -1934,6 +2044,12 @@
         lastStatus = null; await draw();
       });
       if ($("#report")) $("#report").onclick = (e) => run(e.currentTarget, () => report("problem", t("problem_q")));
+      if ($("#cancelJob")) $("#cancelJob").onclick = (e) => run(e.currentTarget, async () => {
+        if (!(await confirmBox(t("cancel_q"), t("cancel_job_sub"), t("cancel_req"), true))) return;
+        const { error } = await sb.rpc("cancel_assigned", { p_request: r.id });
+        if (error) throw error;
+        toast(t("cancelled_ok")); await draw();
+      });
     };
 
     await draw();
@@ -2091,7 +2207,8 @@
         <div class="rc-head">
           <div class="rc-brand"><span class="logo-mark"></span><span class="wordmark">inwork</span></div>
           <div class="rc-ok">${ic("check")}</div>
-          <div class="rc-total">${money(r.final_price)}</div>
+          <div class="rc-total">${money(cash)}</div>
+          <div class="rc-paid">${t("you_paid")}</div>
           <div class="muted small">${esc(jobName(r))}${qtyText(r) ? " • " + qtyText(r) : ""}</div>
         </div>
         <div class="rc-cut"></div>
@@ -2142,11 +2259,11 @@
           ${oPhone ? `<a class="icon-btn" href="tel:${esc(oPhone)}">${ic("phone", "sm")}</a>` : ""}</div>
         <div class="chat-guard">${ic("shieldok", "xs")} ${t("chat_guard")}</div>
         <div class="chat-body" id="cb"><div class="loading"><div class="spinner"></div></div></div>
-        ${open ? `<form class="chat-input" id="cf"><input id="ci" autocomplete="off" placeholder="${t("type_msg")}" maxlength="1000"/><button class="send-btn" type="submit">${ic("send", "rtl-flip")}</button></form>`
+        ${open ? `<form class="chat-input" id="cf"><label class="cam-btn" for="cph" aria-label="${t("send_photo")}">${ic("camera", "sm")}</label><input id="cph" type="file" accept="image/*" class="hidden"/><input id="ci" autocomplete="off" placeholder="${t("type_msg")}" maxlength="1000"/><button class="send-btn" type="submit">${ic("send", "rtl-flip")}</button></form>`
           : `<div class="chat-closed muted small">${t("chat_closed")}</div>`}
       </div>`, true);
     const msgs = [];
-    const bubble = (m) => `<div class="msg ${m.sender_id === S.profile.id ? "me" : ""}"><div class="b">${esc(m.body)}</div><span class="tm">${fmtTime(m.created_at)}</span></div>`;
+    const bubble = (m) => `<div class="msg ${m.sender_id === S.profile.id ? "me" : ""}"><div class="b">${m.photo ? `<a href="${esc(m.photo)}" target="_blank" rel="noopener"><img class="msg-img" src="${esc(m.photo)}" alt=""/></a>` : ""}${m.photo && m.body === t("photo_msg") ? "" : esc(m.body)}</div><span class="tm">${fmtTime(m.created_at)}</span></div>`;
     const paint = () => {
       const cb = $("#cb"); if (!cb) return;
       cb.innerHTML = msgs.length ? msgs.map(bubble).join("") : `<div class="chat-empty">${ic("chat", "lg")}<div class="muted small">${t("no_msgs")}</div></div>`;
@@ -2159,6 +2276,17 @@
     listen("chat", "messages", `request_id=eq.${id}`, (x) => {
       if (x.new && !msgs.find((m) => m.id === x.new.id)) { msgs.push(x.new); paint(); if (x.new.sender_id !== S.profile.id) beep(); }
     }, "INSERT");
+    if (open) $("#cph").onchange = () => {
+      const f = $("#cph").files[0]; if (!f) return;
+      run(null, async () => {
+        toast(t("sending"));
+        const url = publicUrl(await upload("photos", f, "chat", 1280));
+        const { data: m, error: e3 } = await sb.from("messages").insert({ request_id: id, sender_id: S.profile.id, body: t("photo_msg"), photo: url }).select().single();
+        if (e3) throw e3;
+        $("#cph").value = "";
+        if (!msgs.find((x) => x.id === m.id)) { msgs.push(m); paint(); }
+      });
+    };
     if (open) $("#cf").onsubmit = (e) => {
       e.preventDefault();
       const body = $("#ci").value.trim();
@@ -2291,7 +2419,7 @@
         const list = (reqs || []).map((r) => ({ ...r, km: distanceKm(S.profile.lat, S.profile.lng, r.lat, r.lng), mine: r.preferred_tech === p.id }))
           // a "book again" request is reserved for its technician for the first 2 minutes
           .filter((r) => r.mine || !r.preferred_tech || minutesAgo(r.search_started_at || r.created_at) > 2)
-          .filter((r) => (r.mine || r.km == null || r.km <= RADIUS_KM) && searchDeadline(r) > Date.now())
+          .filter((r) => (r.mine || r.km == null || r.km <= Number(r.search_km || RADIUS_KM)) && searchDeadline(r) > Date.now())
           .sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0));
         const ids = new Set(list.map((r) => r.id));
         if (known && [...ids].some((x) => !known.has(x))) { beep(); toast(t("new_request")); }
@@ -2304,7 +2432,7 @@
           const r = list.find((x) => x.id === waiting.request_id);
           stage.innerHTML = `
             <div class="incoming">
-              <div class="inc-head">${svcIcon(r.service, "li-ic")}<div class="grow"><b>${esc(jobName(r))}</b><div class="small" style="color:#AEB7C6">${r.km != null ? `${num(r.km.toFixed(1))} ${t("km")} • ` : ""}${t("when_" + r.when_text)}</div></div></div>
+              <div class="inc-head">${svcIcon(r.service, "li-ic")}<div class="grow"><b>${esc(jobName(r))}</b><div class="small" style="color:#AEB7C6">${r.km != null ? `${num(r.km.toFixed(1))} ${t("km")} • ` : ""}${whenText(r)}</div></div></div>
               <div class="inc-body waiting-card">
                 ${ring(offerDeadline(waiting), OFFER_SEC * 1000, t("waiting_customer"))}
                 <div class="muted">${t("your_offer")}</div>
@@ -2338,7 +2466,7 @@
                 <div class="inc-head">
                   ${ring(searchDeadline(r), SEARCH_SEC * 1000, "", "sm")}
                   <div class="grow"><div class="small" style="color:#AEB7C6">${t("new_request")}</div><b style="font-size:18px">${esc(jobName(r))}</b>
-                    <div class="small" style="color:#AEB7C6">${r.km != null ? `${ic("pin", "sm")} ${num(r.km.toFixed(1))} ${t("km")} • ` : ""}${t("when_" + r.when_text)}${qtyText(r) ? " • " + qtyText(r) : ""}</div></div>
+                    <div class="small" style="color:#AEB7C6">${r.km != null ? `${ic("pin", "sm")} ${num(r.km.toFixed(1))} ${t("km")} • ` : ""}${whenText(r)}${qtyText(r) ? " • " + qtyText(r) : ""}</div></div>
                   ${svcIcon(r.service, "li-ic")}
                 </div>
                 <div class="inc-body">
@@ -2464,7 +2592,7 @@
         const jt = jobType(r.job_type_id);
         const live = LIVE.includes(r.status);
         if (live) startBroadcast(r.id); else if (S.track.reqId === r.id) stopBroadcast();
-        const reviewEnd = r.review_at ? new Date(r.review_at).getTime() + REVIEW_SEC * 1000 : 0;
+        const reviewEnd = r.review_at ? new Date(r.review_at).getTime() + reviewSec(r) * 1000 : 0;
         S.maps.forEach((m) => m.remove()); S.maps = [];
         render(`
           <div class="row" style="margin-bottom:12px">
@@ -2497,9 +2625,15 @@
               <a class="btn light small grow chat-btn" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("chat")} <span class="dot-n hidden" id="chatN"></span></a>
             </div>` : ""}
           </div>
-          ${next ? `<button class="btn ${next === "review" ? "ok" : ""}" id="next">${t("next_" + next)}</button>` : ""}
-          ${r.status === "review" ? `<div class="card center review-wait">
-              ${ring(reviewEnd, REVIEW_SEC * 1000, t("review_waiting"))}
+          ${next === "review" && matList(r).length && !r.parts_mode
+            ? `<div class="parts-done wait">${ic("clock", "sm")}<div class="grow"><b>${t("parts_waiting")}</b><div class="xsmall">${t("finish_after_parts")}</div></div></div><button class="btn ok" disabled>${t("next_review")}</button>`
+            : next ? `<button class="btn ${next === "review" ? "ok" : ""}" id="next">${t("next_" + next)}</button>` : ""}
+          ${r.status === "review" && r.review_hold ? `<div class="card hold-card">
+              <div class="row"><div class="li-ic hold-ic">${ic("flag")}</div><div class="grow"><h3>${t("hold_tech_t")}</h3><div class="muted small">${t("hold_tech_sub")}</div></div></div>
+              <a class="btn light small" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("hold_read")}</a>
+              <button class="btn ok" id="resolve">${ic("check", "sm")} ${t("note_fixed")}</button>
+            </div>` : r.status === "review" ? `<div class="card center review-wait">
+              ${ring(reviewEnd, reviewSec(r) * 1000, t("review_waiting"))}
               <div class="muted small">${t("review_wait_sub")}</div>
               ${reviewEnd <= Date.now() ? `<button class="btn" id="close">${t("next_done")}</button>` : ""}
             </div>` : ""}
@@ -2518,6 +2652,12 @@
           if (e2) throw e2;
           if (next === "on_the_way") { location.hash = "#/nav/" + r.id; return; }
           await draw();
+        });
+        if ($("#resolve")) $("#resolve").onclick = (e) => run(e.currentTarget, async () => {
+          if (!(await confirmBox(t("note_fixed_q"), t("note_fixed_sub"), t("note_fixed")))) return;
+          const { error } = await sb.rpc("resolve_note", { p_request: r.id });
+          if (error) throw error;
+          toast(t("note_fixed_ok")); router();
         });
         if ($("#close")) $("#close").onclick = (e) => run(e.currentTarget, async () => {
           const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: "done" });

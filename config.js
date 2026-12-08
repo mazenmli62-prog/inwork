@@ -11,6 +11,6 @@ window.APP_CONFIG = {
   // Optional free CARTO key (carto.com/basemaps/apikey) — used only if there is no Google key.
   CARTO_KEY: "",
   // Optional: support WhatsApp number in international format, e.g. "2010xxxxxxxx"
-  SUPPORT_WHATSAPP: "",
+  SUPPORT_WHATSAPP: "201159259368",
   SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1jaHFkbmRnZ3R0dWZycXN0YWZrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyOTAzMDUsImV4cCI6MjExMTg2NjMwNX0.ONT_N2ovl0rH2y5iWGXjTXza6Q8-Agrialf5i7QkM2Q",
 };
