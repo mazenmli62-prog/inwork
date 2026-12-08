@@ -84,6 +84,8 @@
     link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
     flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
     house: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/>',
+    sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   };
   const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24">${P[n] || ""}</svg>`;
@@ -91,24 +93,29 @@
   // ---------------- constants ----------------
   const SERVICES = {
     plumbing: "drop", electrical: "bolt", ac: "snow", carpentry: "saw", aluminum: "window",
-    painting: "roller", plastering: "trowel", tiling: "grid", gypsum: "ceiling", insulation: "umbrella", demolition: "hammer",
+    painting: "roller", tiling: "grid", gypsum: "ceiling", plastering: "trowel", insulation: "umbrella",
   };
-  const GROUPS = [
-    ["grp_repairs", ["plumbing", "electrical", "ac", "carpentry", "aluminum"]],
-    ["grp_finishing", ["painting", "plastering", "tiling", "gypsum", "insulation"]],
-    ["grp_labour", ["demolition"]],
-  ];
-  // Engineering finishing, in the order the work is done on site
-  const STAGES = [
-    [1, "demolition"], [2, "electrical"], [3, "plumbing"], [4, "insulation"], [5, "ac"], [6, "plastering"], [7, "plastering"],
-    [8, "gypsum"], [9, "tiling"], [10, "painting"], [11, "carpentry"], [12, "electrical"], [13, "painting"], [14, "demolition"],
-  ];
+  const CORE = ["plumbing", "electrical", "ac", "carpentry", "aluminum"];
+  const HOME_FIX = ["painting", "tiling", "gypsum", "plastering", "insulation"];
+  const GROUPS = [["grp_repairs", CORE], ["grp_home_fix", HOME_FIX]];
+  // The most requested jobs, shown as one-tap shortcuts on the customer home
+  const POPULAR = ["تسليك حوض أو بالوعة", "صيانة وتنظيف تكييف", "كشف عطل أو ماس كهربائي", "تغيير حنفية أو خلاط", "شحن فريون", "كشف وإصلاح تسريب مياه", "تصليح باب أو تغيير كالون", "تغيير مفتاح أو بريزة"];
+  // Everyday words people use for each trade, so the search understands them
+  const SVC_WORDS = {
+    plumbing: "مياه ميه مية سباك سباكة حنفيه خلاط سيفون بالوعه حوض تسريب تسرب محبس موتور سخان مواسير صرف انسداد مسدود تسليك فلتر",
+    electrical: "كهرباء كهربا كهربائي نور لمبه اضاءه نجفه فيشه بريزه مفتاح قاطع لوحه ماس شفاط سلك فصل",
+    ac: "تكييف تكيف مكيف فريون تبريد يبرد ساقع حر سبليت",
+    carpentry: "نجار نجاره باب ابواب كالون قفل دولاب مطبخ ضلفه مفصله خشب اثاث سرير",
+    aluminum: "الوميتال المونيوم شباك شبابيك بكر سلك منخل زجاج ازاز",
+    painting: "دهان دهانات نقاش نقاشه حائط حيطه رطوبه شرخ شروخ",
+    tiling: "سيراميك بورسلين بلاط بلاطه وزره فواصل ارضيه",
+    gypsum: "جبس جبسن سقف معلق",
+    plastering: "محاره لياسه حائط شرخ",
+    insulation: "عزل سطح تسريب رشح نش مياه سقف",
+  };
   const STATUS_CLS = { open: "amber", assigned: "blue", on_the_way: "blue", arrived: "blue", working: "blue", review: "violet", done: "ok", cancelled: "red" };
-  // Simplified flow: accepting an offer means the technician is on the way; tapping "arrived" means work has started.
-  // ("assigned" and "arrived" remain only for requests created before this change.)
-  const JOB_FLOW = ["on_the_way", "working", "review", "done"];
-  const FLOW_OF = { assigned: "on_the_way", arrived: "working" };
-  const NEXT_STEP = { assigned: "working", on_the_way: "working", arrived: "working", working: "review" };
+  const JOB_FLOW = ["assigned", "on_the_way", "arrived", "working", "review", "done"];
+  const NEXT_STEP = { assigned: "on_the_way", on_the_way: "arrived", arrived: "working", working: "review" };
   const LIVE = ["assigned", "on_the_way", "arrived"];
   const CHAT_OPEN = ["assigned", "on_the_way", "arrived", "working", "review"];
   const WHENS = ["now", "today", "tomorrow"];
@@ -253,54 +260,6 @@
     if (filter) opts.filter = filter;
     const ch = sb.channel(name + "-" + Math.random().toString(36).slice(2)).on("postgres_changes", opts, cb).subscribe();
     S.channels.push(ch);
-  }
-
-  // ---------------- in-app notifications (while the app is open, on any screen) ----------------
-  // Push notifications cover the closed app; this banner covers the open one.
-  let inbox = null;
-  function stopInbox() { if (inbox) { sb.removeChannel(inbox.ch); inbox = null; } }
-  function startInbox() {
-    const p = S.profile;
-    if (!p || !p.id || (inbox && inbox.id === p.id)) return;
-    stopInbox();
-    const isC = p.role === "customer", isT = p.role === "technician";
-    if (!isC && !isT) return;
-    const ch = sb.channel("inbox-" + p.id);
-    // realtime doesn't send the previous row, so remember each request's last status to react only to real status changes
-    const known = {};
-    sb.from("requests").select("id,status").eq(isC ? "customer_id" : "technician_id", p.id).not("status", "in", "(done,cancelled)").limit(100)
-      .then(({ data }) => (data || []).forEach((x) => { if (!(x.id in known)) known[x.id] = x.status; }));
-    ch.on("postgres_changes", { event: "UPDATE", schema: "public", table: "requests", filter: (isC ? "customer_id=eq." : "technician_id=eq.") + p.id }, ({ new: n }) => {
-      if (!n) return;
-      const prev = known[n.id];
-      known[n.id] = n.status;
-      if (prev === n.status) return;
-      const k = isC ? { on_the_way: "inb_on_the_way", working: "inb_working", review: "inb_review", done: "inb_done_c" }[n.status]
-                    : { on_the_way: "inb_accepted", done: "inb_done_t", cancelled: "inb_cancelled" }[n.status];
-      if (k) inAppNotify(t(k), jobName(n), (isC ? "#/req/" : "#/job/") + n.id, n.status === "review" ? "shieldok" : n.status === "on_the_way" ? "nav" : "bell");
-    });
-    if (isC) ch.on("postgres_changes", { event: "INSERT", schema: "public", table: "offers" }, ({ new: o }) => {
-      if (o && o.status === "pending") inAppNotify(t("inb_offer", { p: money(o.price) }), t("inb_offer_sub"), "#/req/" + o.request_id, "bell");
-    });
-    ch.on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, ({ new: m }) => {
-      if (!m || m.sender_id === p.id || location.hash === "#/chat/" + m.request_id) return;
-      inAppNotify(t("inb_msg"), String(m.body || "").slice(0, 90), "#/chat/" + m.request_id, "chat");
-    });
-    ch.subscribe();
-    inbox = { id: p.id, ch };
-  }
-  function inAppNotify(title, body, url, icon = "bell") {
-    let box = $("#inapp");
-    if (!box) { box = document.createElement("div"); box.id = "inapp"; document.body.appendChild(box); }
-    const el = document.createElement("button");
-    el.className = "inapp";
-    el.innerHTML = `<span class="inapp-ic">${ic(icon)}</span><span class="grow"><b>${esc(title)}</b><span class="muted small">${esc(body || "")}</span></span>${ic("chev", "sm rtl-flip")}`;
-    el.onclick = () => { el.remove(); if (url) location.hash = url; };
-    box.prepend(el);
-    while (box.children.length > 3) box.lastChild.remove();
-    requestAnimationFrame(() => el.classList.add("show"));
-    try { beep(); if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch (e) { /* ignore */ }
-    setTimeout(() => { el.classList.remove("show"); setTimeout(() => el.remove(), 350); }, 7000);
   }
 
   // ---------------- countdown engine ----------------
@@ -506,38 +465,6 @@
     html: `<div class="map-pin-ic ${cls}" style="background:${color}">${ic(iconName)}</div>`,
     className: "", iconSize: [40, 40], iconAnchor: [20, 20],
   });
-  const techDot = (svc) => L.divIcon({
-    html: `<div class="tech-dot">${ic(SERVICES[svc] || "tools")}</div>`, className: "", iconSize: [30, 30], iconAnchor: [15, 15],
-  });
-  // customer, while searching: map of available technicians around the job (blurred positions from the server)
-  const NEAR_CACHE = {};
-  async function nearbyTechs(reqId) {
-    const c = NEAR_CACHE[reqId];
-    if (c && Date.now() - c.at < 30000) return c.list;
-    const { data, error } = await sb.rpc("nearby_techs", { p_request: reqId });
-    const list = error ? (c ? c.list : []) : data || [];
-    NEAR_CACHE[reqId] = { at: Date.now(), list };
-    return list;
-  }
-  async function mountNearMap(r) {
-    const el = $("#nearMap");
-    if (!el) return;
-    const home = [r.lat, r.lng];
-    const map = makeMap(el, home, 14, { gmaps: () => gmPlace(home), dragging: true, scrollWheelZoom: false });
-    S.maps.push(map);
-    L.circle(home, { radius: RADIUS_KM * 1000, color: "#0B1526", weight: 1, opacity: 0.25, fillOpacity: 0.04, interactive: false }).addTo(map);
-    L.marker(home, { icon: L.divIcon({ html: `<div class="map-radar"><span></span><span></span></div>`, className: "", iconSize: [140, 140], iconAnchor: [70, 70] }), interactive: false }).addTo(map);
-    L.marker(home, { icon: pinIcon("home", "#0B1526"), zIndexOffset: 600 }).addTo(map);
-    const list = await nearbyTechs(r.id);
-    if (!$("#nearMap")) return;
-    list.forEach((p) => L.marker([p.lat, p.lng], { icon: techDot(r.service) }).addTo(map));
-    if (list.length) map.fitBounds(L.latLngBounds([home, ...list.map((p) => [p.lat, p.lng])]), { paddingTopLeft: [30, 60], paddingBottomRight: [30, 100], maxZoom: 15 });
-    const near = list.length ? Math.min(...list.map((p) => Number(p.km))) : null;
-    const chip = $("#nearChip");
-    if (chip) chip.innerHTML = list.length
-      ? `<b>${list.length === 1 ? t("near_1") : t("near_n", { n: num(list.length) })}</b><span class="muted xsmall">${t("near_closest", { d: fmtDist(Math.max(near, 0.2)) })}</span>`
-      : `<b>${t("near_0")}</b><span class="muted xsmall">${t("near_0_sub")}</span>`;
-  }
   const carIcon = () => L.divIcon({
     html: `<div class="car-ic"><div class="car-pulse"></div><div class="car-body">${ic("arrow")}</div></div>`,
     className: "", iconSize: [48, 48], iconAnchor: [24, 24],
@@ -683,7 +610,7 @@
       sb.from("job_types").select("*").order("sort"),
       sb.from("settings").select("*").eq("id", 1).single(),
     ]);
-    S.jobTypes = j || [];
+    S.jobTypes = (j || []).filter((x) => x.kind !== "finish" && SERVICES[x.service]);
     if (s) S.settings = s;
   }
   async function loadSuppliers() {
@@ -932,7 +859,7 @@
   }
   const guaranteeChip = () => `<a href="#/help" class="g-chip">${ic("shieldok", "xs")} ${t("guarantee")}</a>`;
   const trackStepper = (status) => {
-    const idx = JOB_FLOW.indexOf(FLOW_OF[status] || status);
+    const idx = JOB_FLOW.indexOf(status);
     const n = JOB_FLOW.length - 1;
     return `<div class="track"><div class="bar" style="width:calc(${(Math.max(0, idx) / n) * 100}% - ${idx === n ? 24 : 0}px)"></div>
       ${t("flow").map((s, i) => `<div class="st ${i <= idx ? "on" : ""}"><div class="dot">${i <= idx ? ic("check") : ""}</div>${s}</div>`).join("")}
@@ -941,7 +868,6 @@
 
   // ---------------- layout ----------------
   function setNav() {
-    startInbox();
     const nav = $("#bottom-nav");
     const top = $("#top-right");
     if (!S.profile || (S.profile.role === "technician" && (S.profile.status !== "approved" || !S.profile.id_front_path))) {
@@ -991,7 +917,6 @@
       if (parts[0] === "receipt" && parts[1]) return viewReceipt(parts[1]);
       if (parts[0] === "chat" && parts[1]) return viewChat(parts[1]);
       if (role === "customer") {
-        if (parts[0] === "finish") return viewFinishStages(parts[1]);
         if (parts[0] === "new" && parts[1]) return viewNewRequest(parts[1], parts[2] === "tech" ? parts[3] : null, parts[2] === "job" ? Number(parts[3]) : null);
         if (parts[0] === "req" && parts[1]) return viewCustomerRequest(parts[1]);
         if (parts[0] === "my") return viewMyRequests();
@@ -1034,7 +959,8 @@
           <div class="ob-art ob-art-${i}">
             <div class="ob-orb"></div>
             ${i === 0 ? `<div class="ob-card c1">${svcIcon("plumbing", "li-ic")}<div><b>${t("offers_n", { n: num(3) })}</b><div class="cd-mini"><span></span></div></div></div>
-                        <div class="ob-card c2">${ic("star", "sm")} ${num("4.9")}</div>` : ""}
+                        <div class="ob-card c2">${ic("star", "sm")} ${num("4.9")}</div>
+                        <div class="ob-trades">${CORE.map((k) => `<span class="pop-ic hue-${k}">${ic(SERVICES[k])}</span>`).join("")}</div>` : ""}
             ${i === 1 ? `<div class="ob-price"><span class="strike">${money(250)}</span><b>${money(225)}</b><span class="save small">${t("you_save", { n: money(25) })}</span></div>` : ""}
             ${i === 2 ? `<div class="ob-route"><svg viewBox="0 0 200 120"><path d="M20 100 C 60 100, 70 30, 110 40 S 160 20, 180 20" fill="none" stroke="#0EA371" stroke-width="5" stroke-linecap="round" stroke-dasharray="6 9"/><circle cx="180" cy="20" r="9" fill="#0B1526"/><circle cx="20" cy="100" r="9" fill="#0EA371"/></svg><div class="ob-card c3">${ic("shieldok", "sm")} ${t("guarantee")}</div></div>` : ""}
             <div class="ob-ic">${ic(icon)}</div>
@@ -1186,11 +1112,7 @@
           <div class="card"><div class="num">${num(p.jobs_count)}</div><div class="muted small">${t("jobs_done", { n: "" }).trim()}</div></div>
           <div class="card"><div class="num">${num(p.years_exp || 0)}</div><div class="muted small">${t("years")}</div></div>
         </div>
-        <a class="btn light" href="#/tech/${p.id}">${ic("user", "sm")} ${t("view_profile")}</a>
-        <div class="card" id="svcs"><h3>${t("my_svcs")}</h3><div class="muted small">${t("my_svcs_sub")}</div>
-          ${p.status === "approved" ? `<div class="sup-note">${ic("alert", "xs")}<span>${t("trade_review_note")}</span></div>` : ""}
-          ${GROUPS.map(([g, list]) => `<div class="grp-h">${t(g)}</div><div class="tiles">${list.map((k) => `<div class="tile pick ${(p.services || [])[0] === k ? "on" : ""}" data-s="${k}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></div>`).join("")}</div>`).join("")}
-          <button class="btn" id="saveSvcs">${t("save")}</button></div>` : ""}
+        <a class="btn light" href="#/tech/${p.id}">${ic("user", "sm")} ${t("view_profile")}</a>` : ""}
       ${isC ? `
         <div class="card credit-card">
           <div class="row between"><div><div class="muted small" style="color:#AEB7C6">${t("credit")}</div><div class="price" style="color:#fff;font-size:28px">${money(p.credit)}</div></div><div class="gift-ic">${ic("gift")}</div></div>
@@ -1226,20 +1148,6 @@
       <div class="card flat row">${ic("shield")}<div class="muted small">${t("privacy")}</div></div>
       <button class="btn ghost" id="out">${ic("logout", "sm")} ${t("logout")}</button>`);
     $$("#lng button").forEach((b) => (b.onclick = () => setLang(b.dataset.l)));
-    if ($("#saveSvcs")) {
-      $$("#svcs .tile.pick").forEach((b) => (b.onclick = () => $$("#svcs .tile.pick").forEach((x) => x.classList.toggle("on", x === b))));
-      $("#saveSvcs").onclick = (e) => run(e.currentTarget, async () => {
-        const services = $$("#svcs .tile.pick.on").map((b) => b.dataset.s).slice(0, 1);
-        if (!services.length) throw new Error(t("e_trade"));
-        if (services[0] === (p.services || [])[0]) return toast(t("saved"));
-        if (p.status === "approved" && !(await confirmBox(t("trade_change_q"), t("trade_review_note"), t("trade_change_ok")))) return;
-        const { error } = await sb.from("profiles").update({ services }).eq("id", p.id);
-        if (error) throw error;
-        await loadProfile();
-        toast(t("saved")); router();
-      });
-      if (location.hash.endsWith("/svcs")) setTimeout(() => $("#svcs").scrollIntoView({ block: "start", behavior: "smooth" }), 200);
-    }
     $("#av").onchange = () => run(null, async () => {
       const f = $("#av").files[0]; if (!f) return;
       const url = publicUrl(await upload("photos", f, "avatar", 512));
@@ -1321,27 +1229,78 @@
   }
 
   // ======================= CUSTOMER =======================
+  // Arabic-aware text normaliser for the issue search
+  const normAr = (x) => String(x || "").toLowerCase()
+    .replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/ؤ/g, "و").replace(/ئ/g, "ي")
+    .replace(/[()،,.-]/g, " ").replace(/\s+/g, " ").trim();
+  const jobHref = (j) => `#/new/${j.service}/job/${j.id}`;
+  const jobPrice = (j) => `${t("from_price", { p: money(j.unit === "job" ? j.market_price : Math.max(Number(j.min_charge || 0), Number(j.market_price))) })}`;
+  function searchIssues(q) {
+    const words = normAr(q).split(" ").filter((w) => w.length > 1);
+    if (!words.length) return { jobs: [], svcs: [] };
+    const jobs = S.jobTypes.filter((j) => j.active).map((j) => {
+      const hay = normAr(`${j.name_ar} ${j.name_en || ""} ${svcName(j.service)}`), syn = normAr(SVC_WORDS[j.service] || "");
+      let sc = 0;
+      words.forEach((w) => { if (hay.includes(w)) sc += 3; else if (syn.includes(w)) sc += 1; });
+      if (/معاينه|other/.test(normAr(j.name_ar + " " + (j.name_en || "")))) sc -= .5;
+      return [sc, j];
+    }).filter(([sc]) => sc > 0).sort((a, b) => b[0] - a[0]).slice(0, 6).map(([, j]) => j);
+    const svcs = Object.keys(SERVICES).filter((k) => words.some((w) => normAr(SVC_WORDS[k] + " " + svcName(k)).includes(w)));
+    return { jobs, svcs };
+  }
+
   async function viewCustomerHome() {
+    const popular = POPULAR.map((n) => S.jobTypes.find((j) => j.active && j.name_ar === n)).filter(Boolean);
+    const count = (k) => S.jobTypes.filter((j) => j.active && j.service === k).length;
+    const svcTile = (k) => `<a class="fx-card hue-${k}" href="#/new/${k}"><div class="fx-ic">${ic(SERVICES[k])}</div><b>${svcName(k)}</b><span>${t("n_services", { n: num(count(k)) })}</span></a>`;
     render(`
       <div id="hmap" class="map-full"></div>
       <div class="sheet floating home-sheet">
         <div class="grab"></div>
-        <h3 style="font-size:19px">${t("need_what", { n: firstName(S.profile.full_name) })}</h3>
-        <div id="active"></div>
-        <a class="finish-card" href="#/finish">
-          <div class="fc-steps">${[1, 2, 3].map((n) => `<i>${num(n)}</i>`).join("")}</div>
-          <div class="grow"><b>${t("finish_title")}</b><div class="muted small">${t("finish_sub", { n: num(STAGES.length) })}</div></div>
-          ${ic("chev", "rtl-flip")}
-        </a>
-        <div class="grp-h">${t("grp_repairs")}</div>
-        <div class="tiles c4">
-          ${Object.keys(SERVICES).map((k) => `<a class="tile" href="#/new/${k}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></a>`).join("")}
+        <div class="hello">
+          <div class="muted small">${t("hello_n", { n: firstName(S.profile.full_name) })}</div>
+          <h2>${t("what_broke")}</h2>
         </div>
-        <div class="home-trust">
-          <span>${ic("check", "xs")} ${t("below_market")}</span>
-          <span>${ic("shieldok", "xs")} ${t("guarantee")}</span>
+        <label class="fix-search">${ic("search", "sm")}<input id="q" type="search" autocomplete="off" placeholder="${t("search_ph")}"/><button id="qx" class="q-clear hidden" aria-label="${t("cancel")}">${ic("close", "sm")}</button></label>
+        <div id="qres"></div>
+        <div id="homeBody">
+          <div id="active"></div>
+          <div class="sec-h"><span>${t("grp_repairs")}</span></div>
+          <div class="fx-grid">
+            ${CORE.map(svcTile).join("")}
+            <button class="fx-card more" id="more"><div class="fx-ic">${ic("plus")}</div><b>${t("more_fixes")}</b><span>${t("n_trades", { n: num(HOME_FIX.length) })}</span></button>
+          </div>
+          <div id="extra" class="hidden">
+            <div class="sec-h"><span>${t("grp_home_fix")}</span></div>
+            <div class="fx-grid">${HOME_FIX.map(svcTile).join("")}</div>
+          </div>
+          ${popular.length ? `<div class="sec-h"><span>${t("popular")}</span><span class="muted xsmall">${t("one_tap")}</span></div>
+          <div class="pop-row">${popular.map((j) => `<a class="pop-card" href="${jobHref(j)}"><div class="pop-ic hue-${j.service}">${ic(SERVICES[j.service])}</div><b>${esc(jtName(j))}</b><span>${jobPrice(j)}</span></a>`).join("")}</div>` : ""}
+          <div class="how">
+            ${[["search", "how1"], ["workers", "how2"], ["shieldok", "how3"]].map(([i, k], x) => `<div class="how-step"><div class="how-n">${num(x + 1)}</div><b>${t(k + "_t")}</b><span>${t(k + "_s")}</span></div>`).join("")}
+          </div>
+          <div class="home-trust">
+            <span>${ic("check", "xs")} ${t("below_market")}</span>
+            <span>${ic("shieldok", "xs")} ${t("guarantee")}</span>
+            <span>${ic("cash", "xs")} ${t("pay_after")}</span>
+          </div>
         </div>
       </div>`, true);
+    $("#more").onclick = () => { const x = $("#extra"); x.classList.toggle("hidden"); $("#more").classList.toggle("on", !x.classList.contains("hidden")); if (!x.classList.contains("hidden")) x.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
+    const q = $("#q"), drawQ = () => {
+      const v = q.value.trim();
+      $("#qx").classList.toggle("hidden", !v);
+      $("#homeBody").classList.toggle("hidden", !!v);
+      if (!v) { $("#qres").innerHTML = ""; return; }
+      const { jobs, svcs } = searchIssues(v);
+      $("#qres").innerHTML = jobs.length || svcs.length ? `
+        ${jobs.length ? `<div class="card q-list">${jobs.map((j) => `<a href="${jobHref(j)}"><div class="pop-ic hue-${j.service}">${ic(SERVICES[j.service])}</div><div class="grow"><b>${esc(jtName(j))}</b><div class="muted xsmall">${svcName(j.service)} • ${jobPrice(j)}</div></div>${ic("chev", "rtl-flip sm")}</a>`).join("")}</div>` : ""}
+        ${svcs.length ? `<div class="sec-h"><span>${t("or_pick_trade")}</span></div><div class="chips">${svcs.map((k) => `<a class="chip" href="#/new/${k}">${svcName(k)}</a>`).join("")}</div>` : ""}`
+        : `<div class="card flat center q-empty">${ic("help")}<b>${t("q_none")}</b><div class="muted small">${t("q_none_sub")}</div><div class="chips" style="justify-content:center;margin-top:10px">${CORE.map((k) => `<a class="chip" href="#/new/${k}">${svcName(k)}</a>`).join("")}</div></div>`;
+    };
+    q.oninput = drawQ;
+    q.onfocus = () => { const sh = $(".home-sheet"); if (sh) sh.classList.add("tall"); };
+    $("#qx").onclick = (e) => { e.preventDefault(); q.value = ""; drawQ(); q.focus(); };
     const map = makeMap($("#hmap"), S.lastLoc || CAIRO, S.lastLoc ? 15 : 12, { gmaps: () => gmPlace(S.lastLoc || CAIRO) });
     let me = null;
     const showMe = (loc) => {
@@ -1386,37 +1345,13 @@
     listen("myreq", "requests", `customer_id=eq.${S.profile.id}`, () => draw().catch(console.error));
   }
 
-  // -------- finishing, stage by stage --------
-  function viewFinishStages(open) {
-    const active = (S.jobTypes || []).filter((j) => j.active && j.kind === "finish");
-    const openN = Number(open) || null;
-    render(`
-      <div class="row" style="margin-bottom:6px">${backBtn("#/")}<h1 class="grow" style="margin:0">${t("finish_title")}</h1></div>
-      <p class="muted small" style="margin-top:4px">${t("finish_intro")}</p>
-      <div class="stages">
-        ${STAGES.map(([n]) => {
-          const items = active.filter((j) => Number(j.stage) === n);
-          if (!items.length) return "";
-          return `<details class="stage" ${n === openN ? "open" : ""} id="st-${n}">
-            <summary><span class="st-n">${num(n)}</span><div class="grow"><b>${t("st_" + n)}</b><div class="muted xsmall">${(items.length === 1 ? t("st_item1") : items.length === 2 ? t("st_item2") : t("st_items", { n: num(items.length) }))}</div></div>${ic("chev", "sm chev-d")}</summary>
-            <div class="st-body">
-              <div class="st-note">${ic("alert", "xs")} <span>${t("stn_" + n)}</span></div>
-              ${items.map((j) => `<a class="st-item" href="#/new/${j.service}/job/${j.id}">${svcIcon(j.service, "li-ic sm")}<div class="grow"><div>${esc(jtName(j))}</div><div class="muted xsmall">${svcName(j.service)} • ${t("from_price", { p: money(j.market_price) })}${j.unit !== "job" ? " / " + t("u_" + j.unit) : ""}</div></div>${ic("chev", "rtl-flip sm")}</a>`).join("")}
-            </div>
-          </details>`;
-        }).join("")}
-      </div>
-      <div class="guide small" style="margin-top:14px">${ic("shieldok", "xs")} ${t("finish_foot")}</div>`);
-    if (openN && $("#st-" + openN)) $("#st-" + openN).scrollIntoView({ block: "center" });
-  }
-
   async function viewNewRequest(service, prefTech, jobId) {
     if (!SERVICES[service]) { location.hash = "#/"; return; }
     let jt = null, price = 0, when = "now", qty = 1, useCredit = Number(S.profile.credit) > 0, answers = {};
     const files = [];
     const jobs = S.jobTypes.filter((j) => j.service === service && j.active);
     const pre = jobId ? jobs.find((j) => j.id === jobId) : null;
-    const repJobs = jobs.filter((j) => j.kind !== "finish"), finJobs = jobs.filter((j) => j.kind === "finish");
+    const repJobs = jobs;
     const chip = (j) => `<button class="chip" data-j="${j.id}">${esc(jtName(j))}${j.unit !== "job" ? ` <span class="unit-tag">/${t("u_" + j.unit)}</span>` : ""}</button>`;
     const [addrRes, techMap] = await Promise.all([
       sb.from("addresses").select("*").eq("user_id", S.profile.id).order("created_at", { ascending: false }),
@@ -1438,10 +1373,7 @@
         <div class="muted small">${t("move_map")}</div>
         <label>${t("job_type")}</label>
         <div id="jobs">
-          ${pre && pre.kind === "finish" ? `<div class="stage-tag">${t("stage_n", { n: num(pre.stage) })} • ${t("st_" + pre.stage)}</div>` : ""}
-          ${repJobs.length && !(pre && pre.kind === "finish") ? `<div class="sub-h">${t("kind_repair")}</div><div class="chips">${repJobs.map(chip).join("")}</div>` : ""}
-          ${finJobs.length ? `<div class="sub-h">${t("kind_finish")}</div><div class="chips">${finJobs.map(chip).join("")}</div>` : ""}
-          ${pre && pre.kind === "finish" && repJobs.length ? `<div class="sub-h">${t("kind_repair")}</div><div class="chips">${repJobs.map(chip).join("")}</div>` : ""}
+          <div class="chips">${repJobs.map(chip).join("")}</div>
         </div>
         <div id="qtyBox" style="display:none">
           <label id="qtyLbl"></label>
@@ -1708,8 +1640,6 @@
             if (!timeUp) body += `<div class="card flat row" style="margin-top:4px">${ring(deadline, SEARCH_SEC * 1000, "", "sm")}<div class="grow"><b>${t("searching")}</b><div class="muted small">${t("time_left")}</div></div></div>`;
           } else if (!timeUp) {
             body += `
-              <div class="near-wrap"><div id="nearMap" class="map near-map"></div>
-                <div class="near-chip" id="nearChip"><span class="muted small">${ic("radar", "xs")} ${t("near_loading")}</span></div></div>
               <div class="card center">
                 ${ring(deadline, SEARCH_SEC * 1000, t("time_left"))}
                 <h3><span class="pulse-dot"></span> ${t("searching")}</h3>
@@ -1731,9 +1661,7 @@
               </div>`;
           }
           body += `<button class="btn link" id="cancel">${t("cancel_req")}</button>`;
-          S.maps.forEach((m) => m.remove()); S.maps = [];
           render(body);
-          mountNearMap(r).catch(console.error);
         } else if (r.status !== "cancelled") {
           const [tpm, tPhone] = await Promise.all([profilesMap([r.technician_id]), getContact(r.id, r.status)]);
           const tp = tpm[r.technician_id] || {};
@@ -2118,12 +2046,12 @@
   // ======================= TECHNICIAN =======================
   function viewTechOnboarding() {
     const p = S.profile;
-    const chosen = new Set((p.services || []).slice(0, 1));
+    const chosen = new Set(p.services || []);
     render(`
       <h1>${t("tech_onb")}</h1>
       <div class="muted" style="margin-bottom:12px">${t("tech_onb_sub")}</div>
       <div class="card">
-        <label style="margin-top:0">${t("your_trade")}</label><div class="muted xsmall" style="margin:-2px 0 4px">${t("one_trade_note")}</div>
+        <label style="margin-top:0">${t("your_trade")}</label>
         ${GROUPS.map(([g, list]) => `<div class="grp-h">${t(g)}</div><div class="tiles" id="svcs-${g}">${list.map((k) => `<div class="tile pick ${chosen.has(k) ? "on" : ""}" data-s="${k}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></div>`).join("")}</div>`).join("")}
         <label>${t("work_area")}</label><input id="area" placeholder="${t("area_ph")}" value="${esc(p.area)}" />
         <label>${t("years")}</label><input id="yrs" type="number" inputmode="numeric" min="0" max="60" value="${p.years_exp ?? ""}" />
@@ -2133,8 +2061,9 @@
         <button class="btn" id="go">${t("submit_review")}</button>
       </div>`);
     $$(".tile.pick").forEach((b) => (b.onclick = () => {
-      chosen.clear(); chosen.add(b.dataset.s);
-      $$(".tile.pick").forEach((x) => x.classList.toggle("on", x === b));
+      const k = b.dataset.s;
+      chosen.has(k) ? chosen.delete(k) : chosen.add(k);
+      b.classList.toggle("on", chosen.has(k));
     }));
     $("#go").onclick = (e) => run(e.currentTarget, async () => {
       if (!chosen.size) throw new Error(t("e_trade"));
@@ -2258,10 +2187,7 @@
           if (!queue.length) {
             stage.innerHTML = `<div class="card center" style="padding:26px 16px">
               <div class="radar"><span></span><span></span><span></span><div class="core">${ic("radar")}</div></div>
-              <h3>${t("waiting_requests")}</h3><div class="muted small">${t("waiting_requests_sub")}</div>
-              <div class="my-svcs"><div class="muted xsmall">${t("my_svcs_lbl", { km: num(RADIUS_KM) })}</div>
-                <div class="chips">${(p.services || []).slice(0, 1).map((k) => `<span class="chip on">${ic(SERVICES[k] || "tools", "xs")} ${svcName(k)}</span>`).join("")}</div>
-                <a class="btn link small" href="#/profile/svcs">${ic("edit", "xs")} ${t("edit_svcs")}</a></div></div>
+              <h3>${t("waiting_requests")}</h3><div class="muted small">${t("waiting_requests_sub")}</div></div>
               ${S.profile.lat == null ? `<div class="guide">${t("no_loc")}</div>` : ""}`;
           } else {
             const r = queue[0];
@@ -2440,7 +2366,7 @@
               <a class="btn light small grow chat-btn" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("chat")} <span class="dot-n hidden" id="chatN"></span></a>
             </div>` : ""}
           </div>
-          ${next ? `<button class="btn ok" id="next">${next === "working" ? ic("pin", "sm") + " " : ""}${t("next_" + next)}</button>` : ""}
+          ${next ? `<button class="btn ${next === "review" ? "ok" : ""}" id="next">${t("next_" + next)}</button>` : ""}
           ${r.status === "review" ? `<div class="card center review-wait">
               ${ring(reviewEnd, REVIEW_SEC * 1000, t("review_waiting"))}
               <div class="muted small">${t("review_wait_sub")}</div>
@@ -2456,9 +2382,10 @@
         if (CHAT_OPEN.includes(r.status)) chatBadge(r.id);
         if ($("#next")) $("#next").onclick = (e) => run(e.currentTarget, async () => {
           if (next === "review" && !(await confirmBox(t("review_q"), t("review_sub"), t("review_ok")))) return;
+          if (next === "on_the_way") startBroadcast(r.id);
           const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: next });
           if (e2) throw e2;
-          if (next === "working") stopBroadcast();
+          if (next === "on_the_way") { location.hash = "#/nav/" + r.id; return; }
           await draw();
         });
         if ($("#close")) $("#close").onclick = (e) => run(e.currentTarget, async () => {
@@ -2520,7 +2447,7 @@
             <a class="btn light small" style="width:auto;margin:0" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}&travelmode=driving">${ic("link", "xs")} ${t("nav_google")}</a>
           </div>
           <div class="nav-hint muted xsmall" id="nhint">${ic("bolt", "xs")} ${t("nav_screen")}</div>
-          ${r.status === "on_the_way" || r.status === "assigned" ? `<button class="btn ok" id="arr">${ic("pin", "sm")} ${t("next_working")}</button>` : ""}
+          ${r.status === "on_the_way" || r.status === "assigned" ? `<button class="btn ok" id="arr">${ic("pin", "sm")} ${t(r.status === "assigned" ? "next_on_the_way" : "next_arrived")}</button>` : ""}
         </div>
       </div>`, true);
     try { if ("wakeLock" in navigator) S.wake = await navigator.wakeLock.request("screen"); } catch (e) { /* not supported */ }
@@ -2597,9 +2524,11 @@
       }, (e) => toast(t("e_gps"), true), { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
     }
     if ($("#arr")) $("#arr").onclick = (e) => run(e.currentTarget, async () => {
-      const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: "working" });
+      const nx = r.status === "assigned" ? "on_the_way" : "arrived";
+      const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: nx });
       if (e2) throw e2;
-      stopBroadcast(); location.hash = "#/job/" + r.id;
+      if (nx === "arrived") { stopBroadcast(); location.hash = "#/job/" + r.id; }
+      else { r.status = "on_the_way"; $("#arr").innerHTML = `${ic("pin", "sm")} ${t("next_arrived")}`; }
     });
   }
 
@@ -2964,7 +2893,7 @@
       const was = !!S.session;
       S.session = session;
       setTimeout(async () => {
-        if (ev === "SIGNED_OUT") { S.profile = null; stopInbox(); stopBroadcast(); stopSharing(); location.hash = "#/"; router(); }
+        if (ev === "SIGNED_OUT") { S.profile = null; stopBroadcast(); stopSharing(); location.hash = "#/"; router(); }
         else if (ev === "SIGNED_IN" && !was) {
           S.profile = null; await Promise.all([loadSettings().catch(console.error), loadSuppliers().catch(console.error)]);
           localStorage.setItem("onboarded", "1"); location.hash = "#/"; router();
