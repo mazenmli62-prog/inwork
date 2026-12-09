@@ -169,12 +169,15 @@
   const minutesAgo = (d) => (Date.now() - new Date(d).getTime()) / 60000;
   const fmtDate = (d) => new Date(d).toLocaleDateString(LANG === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "short", year: "numeric" });
   const fmtTime = (d) => new Date(d).toLocaleTimeString(LANG === "ar" ? "ar-EG" : "en-GB", { hour: "numeric", minute: "2-digit" });
+  const arCount = (n, one, two, few) => { n = Math.abs(Math.round(Number(n) || 0)); return n === 2 ? two : n >= 3 && n <= 10 ? few : one; };
+  const minW = (n) => (LANG === "ar" ? arCount(n, "دقيقة", "دقيقة", "دقائق") : t("minutes"));
+  const hrW = (n) => (LANG === "ar" ? arCount(n, "ساعة", "ساعة", "ساعات") : "h");
   const timeAgo = (d) => {
     const m = Math.floor(minutesAgo(d));
     if (m < 1) return t("now");
-    if (m < 60) return t("ago_m", { n: num(m) });
+    if (m < 60) return t("ago_m", { n: num(m), u: minW(m) });
     const h = Math.floor(m / 60);
-    if (h < 24) return t("ago_h", { n: num(h) });
+    if (h < 24) return t("ago_h", { n: num(h), u: hrW(h) });
     return fmtDate(d);
   };
   const digits = (str) => LANG === "ar" ? String(str).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]) : String(str);
@@ -185,7 +188,7 @@
     const str = h ? `${h}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${mm}:${String(ss).padStart(2, "0")}`;
     return digits(str);
   };
-  const fmtHrs = (ms) => { const h = Math.ceil(Math.max(0, ms) / 3600000); return h > 1 ? t("in_hours", { n: num(h) }) : t("in_hour_less"); };
+  const fmtHrs = (ms) => { const h = Math.ceil(Math.max(0, ms) / 3600000); return h > 1 ? t("in_hours", { n: num(h), u: hrW(h) }) : t("in_hour_less"); };
   const fmtSec = (ms) => `${num(Math.max(0, Math.ceil(ms / 1000)))}${t("sec")}`;
   const fmtDist = (km) => km < 1 ? t("dist_m", { n: num(Math.max(10, Math.round(km * 1000 / 10) * 10)) }) : t("dist_km", { n: num(km.toFixed(1)) });
   const phoneToEmail = (p) => `${p}@sanay3y.app`;
@@ -782,7 +785,7 @@
         : role === "customer" && open
           ? `<div class="parts-ask"><div class="small" style="font-weight:600;margin-bottom:8px">${t("parts_who")}</div>
               <button class="btn ok" id="partsTech">${t("parts_by_tech", { n: money(tot) })}</button>
-              <button class="btn light" id="partsSelf">${ic("store", "sm")} ${t("parts_by_me")}</button></div>`
+              ${S.suppliers && !orderSuppliers(r.service).length ? "" : `<button class="btn light" id="partsSelf">${ic("store", "sm")} ${t("parts_by_me")}</button>`}</div>`
           : role === "tech" && items.length ? `<div class="parts-done wait">${ic("clock", "sm")}<b class="grow">${t("parts_waiting")}</b></div>` : "";
     return `<div class="card mat-card">
       <div class="row"><div class="li-ic mat-ic">${ic("list")}</div><div class="grow"><h3>${t("mat_title")}</h3><div class="muted small">${items.length ? (r.materials_at ? t("mat_updated", { t: timeAgo(r.materials_at) }) : "") : t("mat_empty_tech")}</div></div>
@@ -810,6 +813,7 @@
       toast(t("parts_eta_sent"));
     })));
     $$(".sup-order").forEach((a) => (a.onclick = () => window.open(`https://wa.me/${a.dataset.wa}?text=${encodeURIComponent(matText(r))}`, "_blank")));
+    $$(".sup-web").forEach((a) => (a.onclick = () => { const sp = (S.suppliers || []).find((x) => String(x.id) === a.dataset.id); if (sp) openStore(sp, r); }));
   }
   function openMaterialsEditor(r) {
     let rows = matList(r).map((m) => ({ ...m }));
@@ -894,8 +898,20 @@
   }
   const dirUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
   const kmTag = (km) => `<span class="km-tag">${ic("pin", "xs")} ${t("away_km", { n: km < 1 ? t("dist_m", { n: num(Math.max(50, Math.round(km * 20) * 50)) }) : t("dist_km", { n: num(km.toFixed(1)) }) })}</span>`;
+  // a supplier counts only if the customer can actually order from it: WhatsApp with the list, or an online store
+  const canOrder = (s) => !!(s.whatsapp || s.order_url);
+  const orderSuppliers = (service) => (S.suppliers || []).filter((s) => canOrder(s) && (s.services || []).includes(service));
+  const storeLink = (s, q) => String(s.order_url).replace("{q}", encodeURIComponent(q));
+  function openStore(s, r) {
+    const items = matList(r);
+    const nm = LANG === "en" && s.name_en ? s.name_en : s.name_ar;
+    if (items.length <= 1) { window.open(storeLink(s, items[0] ? items[0].name : ""), "_blank", "noopener"); return; }
+    openModal(`<h3>${t("store_pick_t", { n: esc(nm) })}</h3><div class="muted small" style="margin-bottom:8px">${t("store_pick_sub")}</div>
+      <div class="store-items">${items.map((m) => `<a class="store-item" href="${esc(storeLink(s, m.name))}" target="_blank" rel="noopener"><div class="grow"><b>${esc(m.name)}</b><div class="muted xsmall">${num(fmtQty(m.qty))} ${matUnit(m.unit)}${m.note ? ` • ${esc(m.note)}` : ""}</div></div>${ic("search", "sm")}</a>`).join("")}</div>
+      <button class="btn link" id="m-no">${t("close")}</button>`, (m) => { $("#m-no", m).onclick = closeModal; });
+  }
   function suppliersBlock(service, loc) {
-    const sups = (S.suppliers || []).filter((s) => (s.services || []).includes(service));
+    const sups = orderSuppliers(service);
     if (!sups.length) return "";
     const nm = (s) => esc(LANG === "en" && s.name_en ? s.name_en : s.name_ar);
     const note = (s) => esc(LANG === "en" && s.note_en ? s.note_en : s.note_ar);
@@ -909,6 +925,7 @@
             <div class="muted xsmall">${note(s)}${km != null && km <= SUP_RADIUS_KM ? ` • ${t("branch_near", { n: km < 1 ? t("dist_m", { n: num(Math.max(50, Math.round(km * 20) * 50)) }) : t("dist_km", { n: num(km.toFixed(1)) }) })}` : ""}</div></div>
           <div class="sup-actions">
             ${s.whatsapp ? `<button class="chip-btn wa sup-order" data-wa="${esc(s.whatsapp)}">${ic("wa", "xs")} ${t("sup_order")}</button>` : ""}
+            ${s.order_url ? `<button class="chip-btn sup-web" data-id="${esc(s.id)}">${ic("store", "xs")} ${t("sup_order_web")}</button>` : ""}
             ${s.phone ? `<a class="chip-btn" href="tel:${esc(s.phone)}">${ic("phone", "xs")} ${t("sup_call")}</a>` : ""}
           </div>
         </div>`).join("")}
@@ -1792,7 +1809,7 @@
       if (eta) {
         eta.innerHTML = r.status === "arrived" || straight < 0.08
           ? `<span class="eta-big">${ic("pin", "sm")}</span><span>${t("tech_arrived")}</span>`
-          : `<span class="eta-big">${digits(rem.min)}<small>${t("minutes")}</small></span><span class="muted small">${fmtDist(rem.km)}${route.ok ? "" : " • " + t("route_approx")}</span><span class="live-tag">${t("live")}</span>`;
+          : `<span class="eta-big">${digits(rem.min)}<small>${minW(rem.min)}</small></span><span class="muted small">${fmtDist(rem.km)}${route.ok ? "" : " • " + t("route_approx")}</span><span class="live-tag">${t("live")}</span>`;
       }
       if (r.status !== "arrived") {
         if (straight < 0.15 && !alerted.arrived) { alerted.arrived = true; setBanner("arrived"); beep(); }
@@ -1883,7 +1900,7 @@
                     <h3><a href="#/tech/${tp.id}" class="plain">${esc(tp.full_name || t("technician"))}</a> ${verifiedTag(tp)}</h3>
                     <div class="small nowrap">${stars(tp.rating_avg, tp.rating_count)} • ${nJobs(tp.jobs_count)}</div>
                     ${tp.years_exp ? `<div class="muted small">${t("years_exp", { n: num(tp.years_exp) })}</div>` : ""}
-                    <div class="muted small">${ic("clock", "sm")} ${t("arrives_in", { n: num(o.eta_minutes) })}</div>
+                    <div class="muted small">${ic("clock", "sm")} ${t("arrives_in", { n: num(o.eta_minutes), u: minW(o.eta_minutes) })}</div>
                   </div>
                   <div style="text-align:end"><div class="price-lg">${money(o.price)}</div>
                     ${below > 0 ? `<div class="save small">${t("below_yours", { n: money(below) })}</div>` : above > 0 ? `<div class="above small">${t("above_yours", { n: money(above) })}</div>` : `<div class="save small">${t("same_yours")}</div>`}
@@ -2052,6 +2069,7 @@
         if (!(await confirmBox(t("cancel_q"), t("cancel_sub"), t("cancel_req"), true))) return;
         const { error } = await sb.from("requests").update({ status: "cancelled" }).eq("id", r.id);
         if (error) throw error;
+        toast(t("cancelled_ok"));
         await draw();
       });
       // inspection checklist
@@ -2522,7 +2540,7 @@
                   <div class="mini-map" id="rmap"></div>
                   ${techEarn(r, Number(r.offered_price), pctNow)}
                   <label style="margin-top:4px">${t("eta")}</label>
-                  <div class="seg" id="eta">${[15, 30, 45, 60].map((m) => `<button data-m="${m}" class="${m === eta ? "on" : ""}">${num(m)} ${t("minutes")}</button>`).join("")}</div>
+                  <div class="seg" id="eta">${[15, 30, 45, 60].map((m) => `<button data-m="${m}" class="${m === eta ? "on" : ""}">${num(m)} ${minW(m)}</button>`).join("")}</div>
                   <button class="btn take" data-p="${r.offered_price}">${t("accept_for", { n: money(r.offered_price) })}</button>
                   ${quick.length ? `<div class="muted small center" style="margin-top:12px">${t("or_offer")}</div>
                     <div class="quick">${quick.map((v) => `<button class="q" data-p="${v}">${money(v)}<small>${t("net_short", { n: money(Math.round(v * (1 - pctNow / 100))) })}</small></button>`).join("")}</div>` : ""}
@@ -2734,7 +2752,7 @@
       const rem0 = route && remaining(route, pos);
       if (!route || (rem0 && rem0.off > 0.1)) { route = await fetchRoute(pos, dest); layers = drawRoute(map, route.coords, layers); }
       const rem = remaining(route, pos);
-      if ($("#eta") && rem) $("#eta").innerHTML = `<span class="eta-big">${digits(rem.min)}<small>${t("minutes")}</small></span><span class="muted small">${fmtDist(rem.km)}</span><span class="live-tag">${t("live")}</span>`;
+      if ($("#eta") && rem) $("#eta").innerHTML = `<span class="eta-big">${digits(rem.min)}<small>${minW(rem.min)}</small></span><span class="muted small">${fmtDist(rem.km)}</span><span class="live-tag">${t("live")}</span>`;
     };
     if (S.lastLoc) upd(S.lastLoc);
     else getPosition().then(upd).catch(() => {});
@@ -2812,7 +2830,7 @@
       }
       if (rem) {
         const arrive = new Date(Date.now() + rem.min * 60000);
-        $("#neta").innerHTML = `${digits(rem.min)} <small>${t("minutes")}</small>`;
+        $("#neta").innerHTML = `${digits(rem.min)} <small>${minW(rem.min)}</small>`;
         $("#nsub").textContent = `${fmtDist(rem.km)} • ${fmtTime(arrive)}`;
         if (rem.km < 0.15) $("#nhint").innerHTML = `${ic("pin", "xs")} ${t("nav_close_hint")}`;
       }
