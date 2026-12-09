@@ -667,10 +667,18 @@
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") presencePing(); });
     presencePing();
   }
+  async function signOutHere() {
+    try { const { error } = await sb.auth.signOut(); if (error) throw error; }
+    catch (e) { await sb.auth.signOut({ scope: "local" }).catch(() => {}); }
+    try { Object.keys(localStorage).filter((k) => k.startsWith("inwork-auth") || k.startsWith("sb-")).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* ignore */ }
+    S.session = null; S.profile = null; stopBroadcast(); stopSharing();
+    location.hash = "#/"; router();
+  }
   async function loadProfile() {
     const { data, error } = await sb.rpc("my_profile");
     if (error) throw error;
     if (!data || !data.id) throw new Error(t("e_activate"));
+    if (data.deleted_at) { S.profile = null; await signOutHere(); return; }
     S.profile = data;
     if (data.role === "technician") startPresence();
   }
@@ -1072,7 +1080,7 @@
         if (!localStorage.getItem("onboarded")) return viewOnboarding();
         return viewAuth();
       }
-      if (!S.profile) await loadProfile();
+      if (!S.profile) { await loadProfile(); if (!S.profile) return; }
       setNav();
       const role = S.profile.role;
       if (parts[0] === "profile") return viewProfile();
@@ -1335,9 +1343,9 @@
       const { error } = await sb.rpc("delete_my_account");
       if (error) throw error;
       stopBroadcast(); stopSharing();
-      await sb.auth.signOut().catch(() => {});
       localStorage.removeItem("onboarded");
       toast(t("delete_done"));
+      await signOutHere();
     }); };
     $$("#lng button").forEach((b) => (b.onclick = () => setLang(b.dataset.l)));
     $("#av").onchange = () => run(null, async () => {
@@ -1360,7 +1368,7 @@
     });
     $("#out").onclick = async () => {
       if (!(await confirmBox(t("logout_q"), t("logout_sub"), t("logout_ok"), true))) return;
-      stopBroadcast(); stopSharing(); await sb.auth.signOut();
+      await signOutHere();
     };
     if (!isC) return;
     const inviteText = t("invite_msg", { c: p.referral_code, n: money(reward), u: `${APP_URL}?ref=${p.referral_code}` });
@@ -2463,7 +2471,7 @@
         <div class="muted">${t(blocked ? "blocked_sub" : "in_review_sub")}</div>
       </div>
       <button class="btn ghost" id="out">${ic("logout", "sm")} ${t("logout")}</button>`);
-    $("#out").onclick = async () => { await sb.auth.signOut(); };
+    $("#out").onclick = () => signOutHere();
     every(15000, async () => {
       const { data } = await sb.rpc("my_profile");
       if (data && data.status === "approved") { Object.assign(S.profile, data); toast(t("activated")); router(); }
