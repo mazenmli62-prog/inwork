@@ -1154,7 +1154,13 @@
   // ======================= AUTH (phone-first, one time) =======================
   function viewAuth() {
     app().ontouchstart = app().ontouchend = null;
-    let role = new URLSearchParams(location.search).get("pro") ? "technician" : "customer";
+    let role = new URLSearchParams(location.search).get("pro") ? "technician" : sessionStorage.getItem("authRole") || "customer";
+    const setRole = (v) => { role = v; sessionStorage.setItem("authRole", v); };
+    // the account type is chosen up front and stays visible until the account is created
+    const roleSeg = () => `<div class="seg role-seg" id="roleSeg">
+        <button data-r="customer" class="${role === "customer" ? "on" : ""}">${ic("house", "sm")} ${t("role_c")}</button>
+        <button data-r="technician" class="${role === "technician" ? "on" : ""}">${ic("tools", "sm")} ${t("role_t")}</button></div>`;
+    const bindRole = (redraw) => $$("#roleSeg button").forEach((b) => (b.onclick = () => { if (b.dataset.r !== role) { setRole(b.dataset.r); redraw(); } }));
     let phone = "";
     const hero = (title, sub) => `<div class="auth-hero"><h1>${title}</h1><p>${sub}</p></div>`;
 
@@ -1162,14 +1168,14 @@
       render(`
         ${hero(t(role === "customer" ? "hero_c" : "hero_t"), t(role === "customer" ? "hero_c_sub" : "hero_t_sub"))}
         <div class="card auth-card">
+          ${roleSeg()}
           <h3>${t("your_phone")}</h3>
           <div class="muted small" style="margin-bottom:12px">${t("once_only")}</div>
           <div class="phone-field"><span>+20</span><input id="ph" type="tel" inputmode="numeric" placeholder="10 1234 5678" value="${esc(phone)}" autocomplete="tel" /></div>
           <button class="btn dark" id="go">${t("continue")}</button>
         </div>
-        <div class="trust-row">${ic("shieldok", "sm")} ${t("verified")} • ${t("guarantee")}</div>
-        <button class="btn link" id="switch">${t(role === "customer" ? "switch_to_t" : "switch_to_c")}</button>`);
-      $("#switch").onclick = () => { role = role === "customer" ? "technician" : "customer"; stepPhone(); };
+        <div class="trust-row">${ic("shieldok", "sm")} ${t("verified")} • ${t("guarantee")}</div>`);
+      bindRole(() => { phone = $("#ph").value; stepPhone(); });
       const go = () => run($("#go"), async () => {
         phone = normPhone($("#ph").value);
         if (!/^01\d{9}$/.test(phone)) throw new Error(t("e_phone"));
@@ -1207,6 +1213,8 @@
         <div class="card auth-card">
           <button class="back" id="back">${ic("back", "sm rtl-flip")} ${t("change_phone")}</button>
           <div class="muted small" style="direction:ltr;text-align:start">${esc(phone)}</div>
+          <label>${t("acc_type")}</label>
+          ${roleSeg()}
           <label>${t("your_name")}</label><input id="nm" autocomplete="name" />
           <label>${t("make_pw")}</label><input id="pw" type="password" autocomplete="new-password" />
           ${role === "customer" ? `<label>${t("ref_code_ph")}</label><input id="ref" value="${esc(ref)}" style="text-transform:uppercase;direction:ltr" maxlength="10"/>` : ""}
@@ -1215,6 +1223,7 @@
         </div>`);
       $("#nm").focus();
       $("#back").onclick = stepPhone;
+      bindRole(() => { const n = $("#nm").value; stepRegister(); $("#nm").value = n; });
       $("#go").onclick = () => run($("#go"), async () => {
         const full_name = $("#nm").value.trim();
         const password = $("#pw").value;
@@ -1225,7 +1234,7 @@
         const { data, error } = await sb.auth.signUp({ email: phoneToEmail(phone), password, options: { data: data0 } });
         if (error) throw error;
         if (!data.session) throw new Error(t("e_activate"));
-        localStorage.removeItem("ref");
+        localStorage.removeItem("ref"); sessionStorage.removeItem("authRole");
         toast(t("hello", { n: full_name.split(" ")[0] }));
       });
     };
@@ -1321,7 +1330,7 @@
     };
     $("#delAcc").onclick = (e) => { e.preventDefault(); run(null, async () => {
       if (!(await confirmBox(t("delete_q"), t(isT ? "delete_sub_t" : "delete_sub"), t("delete_ok"), true))) return;
-      const word = await askText(t("delete_type"), t("delete_word"), t("delete_ok"));
+      const word = await askText(t("delete_type"), "", t("delete_ok"));
       if (!word || word.replace(/\s/g, "").toUpperCase() !== t("delete_word").toUpperCase()) { if (word) toast(t("delete_mismatch"), true); return; }
       const { error } = await sb.rpc("delete_my_account");
       if (error) throw error;
