@@ -629,11 +629,34 @@
   }
 
   // ---------------- data ----------------
+  // ---------------- technician presence ----------------
+  // While the pro has "available" switched on and the app is open, tell the server every 3 minutes.
+  // The server turns him unavailable after 20 minutes of silence; reopening the app turns him back on.
+  const PRESENCE_MS = 3 * 60 * 1000;
+  async function presencePing() {
+    const p = S.profile;
+    if (!p || p.role !== "technician" || p.status !== "approved" || localStorage.getItem("online") !== "1") return;
+    if (document.visibilityState === "hidden") return;
+    try {
+      const { data } = await sb.from("profiles").select("online").eq("id", p.id).single();
+      if (data && data.online) { await sb.rpc("touch_presence"); return; }
+      const pos = S.lastLoc || (p.lat != null ? [p.lat, p.lng] : await getPosition());
+      await sb.from("profiles").update({ lat: pos[0], lng: pos[1], online: true }).eq("id", p.id);
+      p.online = true;
+    } catch (e) { /* try again on the next tick */ }
+  }
+  function startPresence() {
+    if (S.presenceTimer) return;
+    S.presenceTimer = setInterval(presencePing, PRESENCE_MS);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") presencePing(); });
+    presencePing();
+  }
   async function loadProfile() {
     const { data, error } = await sb.rpc("my_profile");
     if (error) throw error;
     if (!data || !data.id) throw new Error(t("e_activate"));
     S.profile = data;
+    if (data.role === "technician") startPresence();
   }
   async function loadSettings() {
     const [{ data: j }, { data: s }] = await Promise.all([
