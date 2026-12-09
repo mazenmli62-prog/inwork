@@ -172,6 +172,16 @@
   const arCount = (n, one, two, few) => { n = Math.abs(Math.round(Number(n) || 0)); return n === 2 ? two : n >= 3 && n <= 10 ? few : one; };
   const minW = (n) => (LANG === "ar" ? arCount(n, "دقيقة", "دقيقة", "دقائق") : t("minutes"));
   const hrW = (n) => (LANG === "ar" ? arCount(n, "ساعة", "ساعة", "ساعات") : "h");
+  // Arabic counted phrase: [one, two, few (3-10), many (11+)]; {n} is replaced by the number
+  const AR_CNT = {
+    years: ["سنة واحدة", "سنتان", "{n} سنوات", "{n} سنة"],
+    offers: ["عرض واحد", "عرضان", "{n} عروض", "{n} عرضًا"],
+    techs: ["فني واحد متاح", "فنيان متاحان", "{n} فنيين متاحين", "{n} فنيًا متاحًا"],
+    days: ["يوم واحد", "يومين", "{n} أيام", "{n} يومًا"],
+    more: ["طلب آخر", "طلبان آخران", "{n} طلبات أخرى", "{n} طلبًا آخر"],
+  };
+  const cnt = (key, n) => { n = Math.round(Number(n) || 0); const f = AR_CNT[key]; const w = n === 1 ? f[0] : n === 2 ? f[1] : n >= 3 && n <= 10 ? f[2] : f[3]; return w.replace("{n}", num(n)); };
+  const tc = (k, key, n) => (LANG === "ar" ? t(k, { c: cnt(key, n) }) : t(k, { n: num(n) }));
   const timeAgo = (d) => {
     const m = Math.floor(minutesAgo(d));
     if (m < 1) return t("now");
@@ -1081,7 +1091,7 @@
           <div class="ob-top"><span></span><button class="btn link ob-skip" id="skip">${t("ob_skip")}</button></div>
           <div class="ob-art ob-art-${i}">
             <div class="ob-orb"></div>
-            ${i === 0 ? `<div class="ob-card c1">${svcIcon("plumbing", "li-ic")}<div><b>${t("offers_n", { n: num(3) })}</b><div class="cd-mini"><span></span></div></div></div>
+            ${i === 0 ? `<div class="ob-card c1">${svcIcon("plumbing", "li-ic")}<div><b>${tc("offers_n", "offers", 3)}</b><div class="cd-mini"><span></span></div></div></div>
                         <div class="ob-card c2">${ic("star", "sm")} ${num("4.9")}</div>
                         <div class="ob-trades">${CORE.map((k) => `<span class="pop-ic hue-${k}">${ic(SERVICES[k])}</span>`).join("")}</div>` : ""}
             ${i === 1 ? `<div class="ob-price"><span class="strike">${money(250)}</span><b>${money(225)}</b><span class="save small">${t("you_save", { n: money(25) })}</span></div>` : ""}
@@ -1560,7 +1570,7 @@
 
   async function viewNewRequest(service, prefTech, jobId) {
     if (!SERVICES[service]) { location.hash = "#/"; return; }
-    let unsure = false, slot = null;
+    let unsure = false, slot = "any";
     let jt = null, price = 0, when = todayOver() ? "tomorrow" : "today", qty = 1, useCredit = Number(S.profile.credit) > 0, answers = {};
     const files = [];
     const jobs = S.jobTypes.filter((j) => j.service === service && j.active);
@@ -1734,7 +1744,7 @@
     const drawSlots = () => {
       $("#slotBox").classList.toggle("hidden", when === "now");
       const ok = SLOTS.filter((k) => slotOpen(k, when));
-      if (slot && !ok.includes(slot)) slot = null;
+      if (!ok.includes(slot)) slot = ok[0] || null;
       $("#slots").innerHTML = ok.map((k) => `<button class="chip ${k === slot ? "on" : ""}" data-s="${k}">${t("slot_" + k)}</button>`).join("");
       $$("#slots .chip").forEach((b) => (b.onclick = () => { slot = b.dataset.s; $$("#slots .chip").forEach((x) => x.classList.toggle("on", x.dataset.s === slot)); }));
     };
@@ -1886,7 +1896,7 @@
 
           if (live.length) {
             body += `<div class="row between" style="margin:4px 0 10px">
-              <h2 style="margin:0">${t("offers_n", { n: num(live.length) })}</h2>
+              <h2 style="margin:0">${tc("offers_n", "offers", live.length)}</h2>
               <span class="muted small">${t("your_fare")} <b>${money(r.offered_price)}</b></span></div>`;
             body += live.map((o, i) => {
               const tp = techs[o.technician_id] || {};
@@ -1899,7 +1909,7 @@
                   <div class="grow">
                     <h3><a href="#/tech/${tp.id}" class="plain">${esc(tp.full_name || t("technician"))}</a> ${verifiedTag(tp)}</h3>
                     <div class="small nowrap">${stars(tp.rating_avg, tp.rating_count)} • ${nJobs(tp.jobs_count)}</div>
-                    ${tp.years_exp ? `<div class="muted small">${t("years_exp", { n: num(tp.years_exp) })}</div>` : ""}
+                    ${tp.years_exp ? `<div class="muted small">${tc("years_exp", "years", tp.years_exp)}</div>` : ""}
                     <div class="muted small">${ic("clock", "sm")} ${t("arrives_in", { n: num(o.eta_minutes), u: minW(o.eta_minutes) })}</div>
                   </div>
                   <div style="text-align:end"><div class="price-lg">${money(o.price)}</div>
@@ -1950,7 +1960,7 @@
                 list.forEach((p) => L.marker([p.lat, p.lng], { icon: pinIcon("tools", "#0EA371") }).addTo(nm));
                 if (list.length) nm.fitBounds(L.latLngBounds([[r.lat, r.lng], ...list.map((p) => [p.lat, p.lng])]), { padding: [24, 24], maxZoom: 15 });
                 const tx = $("#nearTxt");
-                if (tx) tx.textContent = list.length ? (list.length === 1 ? t("near_one") : t("near_n", { n: num(list.length) })) : Number(r.search_km || RADIUS_KM) >= 15 ? t("near_none_max") : t("near_none");
+                if (tx) tx.textContent = list.length ? (list.length === 1 ? t("near_one") : tc("near_n", "techs", list.length)) : Number(r.search_km || RADIUS_KM) >= 15 ? t("near_none_max") : t("near_none");
               }).catch(() => {});
           }
         } else if (r.status !== "cancelled") {
@@ -2146,7 +2156,7 @@
     return `<div class="card maint ${overdue ? "due" : ""}" data-deadline="${m.due.getTime()}" data-total="${m.total}">
       <div class="row">${svcIcon(m.r.service, "li-ic")}<div class="grow"><b>${esc(jtName(m.jt))}</b>
         <div class="muted small">${overdue ? t("maint_due_now") : t("maint_due_on", { d: fmtDate(m.due) })}</div></div>
-        ${overdue ? `<span class="badge amber">${t("maint_due")}</span>` : `<span class="badge">${t("maint_in", { n: num(Math.max(1, Math.ceil((m.due - new Date()) / 864e5))) })}</span>`}</div>
+        ${overdue ? `<span class="badge amber">${t("maint_due")}</span>` : `<span class="badge">${tc("maint_in", "days", Math.max(1, Math.ceil((m.due - new Date()) / 864e5)))}</span>`}</div>
       <a class="btn small ${overdue ? "" : "light"}" style="width:100%;margin-top:12px" href="#/new/${m.r.service}${m.r.technician_id ? "/tech/" + m.r.technician_id : ""}">${ic("refresh", "xs")} ${tp.full_name ? t("maint_book_with", { n: firstName(tp.full_name) }) : t("maint_book")}</a>
       <div class="cd-track"></div><div class="cd-bar"></div>
     </div>`;
@@ -2157,7 +2167,7 @@
     const { data, error } = await sb.from("requests").select("*").eq("customer_id", S.profile.id).order("created_at", { ascending: false }).limit(300);
     if (error) throw error;
     const reqs = data || [];
-    const done = reqs.filter((r) => r.status === "done");
+    const done = reqs.filter((r) => r.status === "done").sort((x, y) => new Date(y.done_at || y.created_at) - new Date(x.done_at || x.created_at));
     const techs = await profilesMap(done.map((r) => r.technician_id));
     const spent = done.reduce((s, r) => s + Number(r.final_price || 0), 0);
     const saved = done.reduce((s, r) => s + Math.max(0, Number(r.market_price || 0) - Number(r.final_price || 0)), 0);
@@ -2236,7 +2246,7 @@
       </div>
       <div class="kpis three">
         <div class="card"><div class="num">★ ${num(Number(tp.rating_avg || 0).toFixed(1))}</div><div class="muted small">${t("rating")}</div></div>
-        <div class="card"><div class="num">${num(tp.jobs_count || 0)}</div><div class="muted small">${t("jobs")}</div></div>
+        <div class="card"><div class="num">${num(tp.jobs_count || 0)}</div><div class="muted small">${t("jobs_done_lbl")}</div></div>
         <div class="card"><div class="num">${num(tp.years_exp || 0)}</div><div class="muted small">${t("years")}</div></div>
       </div>
       ${tp.bio ? `<div class="card"><p style="margin:0">${esc(tp.bio)}</p></div>` : ""}
@@ -2548,7 +2558,7 @@
                   <button class="btn ghost skip">${ic("skip", "sm ltr-flip")} ${t("skip")}</button>
                 </div>
               </div>
-              ${queue.length > 1 ? `<div class="queue-note">${t("more_requests", { n: num(queue.length - 1) })}</div>` : ""}`;
+              ${queue.length > 1 ? `<div class="queue-note">${(LANG === "ar" ? "+" : "") + tc("more_requests", "more", queue.length - 1)}</div>` : ""}`;
             S.maps.forEach((m) => m.remove()); S.maps = [];
             const mm = makeMap($("#rmap"), [r.lat, r.lng], 14, { dragging: false, scrollWheelZoom: false, touchZoom: false, doubleClickZoom: false, gmaps: () => gmRoute([r.lat, r.lng], S.lastLoc) });
             L.marker([r.lat, r.lng], { icon: pinIcon("home", "#0B1526") }).addTo(mm);
