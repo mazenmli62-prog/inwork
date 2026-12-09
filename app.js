@@ -179,6 +179,9 @@
     techs: ["فني واحد متاح", "فنيان متاحان", "{n} فنيين متاحين", "{n} فنيًا متاحًا"],
     days: ["يوم واحد", "يومين", "{n} أيام", "{n} يومًا"],
     more: ["طلب آخر", "طلبان آخران", "{n} طلبات أخرى", "{n} طلبًا آخر"],
+    reqs: ["طلب واحد", "طلبان", "{n} طلبات", "{n} طلبًا"],
+    done: ["طلب واحد مكتمل", "طلبان مكتملان", "{n} طلبات مكتملة", "{n} طلبًا مكتملًا"],
+    cancels: ["ألغى مرة واحدة بعد الاتفاق", "ألغى مرتين بعد الاتفاق", "ألغى {n} مرات بعد الاتفاق", "ألغى {n} مرة بعد الاتفاق"],
   };
   const cnt = (key, n) => { n = Math.round(Number(n) || 0); const f = AR_CNT[key]; const w = n === 1 ? f[0] : n === 2 ? f[1] : n >= 3 && n <= 10 ? f[2] : f[3]; return w.replace("{n}", num(n)); };
   const tc = (k, key, n) => (LANG === "ar" ? t(k, { c: cnt(key, n) }) : t(k, { n: num(n) }));
@@ -720,6 +723,17 @@
     return `<div class="ans-list">${fs.map((f) => `<span class="ans"><span class="muted">${esc(fQ(f))}:</span> ${esc(fText(f.o[optIdx(f, r.answers)]))}</span>`).join("")}</div>`;
   };
   // Technician-side earnings view: what makes a job worth taking (never shown to customers)
+  // estimated working time for a job: first unit + each extra unit
+  const estMinutes = (r) => { const j = jobType(r.job_type_id); if (!j || !j.est_min) return null; const q = unitOf(j) === "job" ? 1 : Math.max(1, Number(r.quantity) || 1); return Number(j.est_min) + Number(j.est_unit_min || 0) * (q - 1); };
+  const fmtDur = (min) => {
+    if (min < 60) { const m = Math.max(15, Math.round(min / 5) * 5); return LANG === "ar" ? `${num(m)} ${minW(m)}` : `${m} min`; }
+    if (min >= 420) return t("dur_day");
+    const h = Math.round(min / 30) / 2, whole = Math.floor(h), half = h % 1 !== 0;
+    if (LANG !== "ar") return `${h} h`;
+    const base = whole === 1 ? "ساعة" : whole === 2 ? "ساعتان" : `${num(whole)} ساعات`;
+    return half ? `${base} ونصف` : base;
+  };
+  const perHour = (net, min) => (min ? Math.round((net / (min / 60)) / 10) * 10 : null);
   const techEarn = (r, price, pct) => {
     const b = r.price_basis || {}, j = jobType(r.job_type_id), fee = Math.round(price * pct / 100), net = Math.round(price - fee);
     const perks = [];
@@ -732,6 +746,7 @@
     return `<div class="earn-box">
       <div class="earn-top"><div><div class="small">${t("your_net")}</div><div class="earn-net">${money(net)}</div></div>
         <div class="earn-side"><div>${t("job_value")} <b>${money(price)}</b></div><div>${t("app_fee", { n: num(pct) })} <b>${money(fee)}</b></div></div></div>
+      ${estMinutes(r) ? `<div class="earn-time">${ic("clock", "xs")} ${t("est_time", { d: fmtDur(estMinutes(r)) })} <b>${t("per_hour", { p: money(perHour(net, estMinutes(r))) })}</b></div>` : ""}
       <div class="perks">${perks.map(([i, x]) => `<span>${ic(i, "xs")} ${x}</span>`).join("")}</div>
     </div>`;
   };
@@ -781,27 +796,35 @@
   const fmtQty = (q) => String(Number(q)).replace(/\.0+$/, "");
   const matText = (r) => `${t("mat_wa_hi")}\n` + matList(r).map((m, i) => `${i + 1}- ${m.name}: ${fmtQty(m.qty)} ${matUnit(m.unit)}${m.note ? ` (${m.note})` : ""}`).join("\n") + `\n\n${t("mat_wa_foot")}`;
   const partsTotal = (r) => Math.round(matList(r).reduce((a, m) => a + Number(m.price || 0) * Number(m.qty || 0), 0));
-  const partsDue = (r) => (r.parts_mode === "tech" ? Number(r.parts_total ?? partsTotal(r)) : 0);
+  const partsFee = (r) => (matList(r).length ? Number(r.parts_fee || 0) : 0);
+  const partsDue = (r) => (r.parts_mode === "tech" ? Number(r.parts_total ?? partsTotal(r)) + partsFee(r) : 0);
+  const feeMax = (tot) => Math.min(500, Math.max(100, Math.round((tot * 0.25) / 10) * 10));
+  const feeSuggest = (tot) => Math.min(300, Math.max(50, Math.round((tot * 0.15) / 10) * 10));
+
   function materialsCard(r, role) {
-    const items = matList(r), tot = partsTotal(r), open = ["assigned", "on_the_way", "arrived", "working", "review"].includes(r.status);
+    const items = matList(r), tot = partsTotal(r), fee = partsFee(r), withFee = tot + fee, open = ["assigned", "on_the_way", "arrived", "working", "review"].includes(r.status);
+    // the customer sees one price per part with the trip already inside it, so the list adds up to one total
+    const k = role === "customer" && tot > 0 ? withFee / tot : 1;
+    const shownTot = role === "customer" ? withFee : tot;
     const canEdit = role === "tech" && open;
     if (role === "customer" && !items.length) return `<div class="card mat-card empty-mat"><div class="row"><div class="li-ic mat-ic">${ic("list")}</div><div class="grow"><h3>${t("mat_title")}</h3><div class="muted small">${t("mat_wait_cust")}</div></div></div></div>`;
     const choice = r.parts_mode === "tech"
-      ? `<div class="parts-done ok">${ic("check", "sm")}<div class="grow"><b>${t(role === "tech" ? "parts_tech_yes_t" : "parts_tech_yes", { n: money(tot) })}</b><div class="xsmall">${t("parts_pay_note")}</div></div>${role === "customer" && open ? `<button class="link-btn" id="partsChange">${t("parts_change")}</button>` : ""}</div>`
+      ? `<div class="parts-done ok">${ic("check", "sm")}<div class="grow"><b>${t(role === "tech" ? "parts_tech_yes_t" : "parts_tech_yes", { n: money(withFee) })}</b><div class="xsmall">${t("parts_pay_note")}</div></div>${role === "customer" && open ? `<button class="link-btn" id="partsChange">${t("parts_change")}</button>` : ""}</div>`
       : r.parts_mode === "self"
         ? `<div class="parts-done">${ic("store", "sm")}<div class="grow"><b>${t(role === "tech" ? "parts_self_t" : "parts_self")}</b>${role === "customer" ? `<div class="xsmall">${t("parts_self_sub")}</div>` : `<div class="xsmall">${t("parts_self_t_sub")}</div>`}</div>${role === "customer" && open ? `<button class="link-btn" id="partsChange">${t("parts_change")}</button>` : ""}</div>
           ${role === "customer" && open ? `<div class="eta-pick"><div class="small" style="font-weight:600">${t("parts_eta_q")}</div>
             <div class="chips">${["eta_1h", "eta_2h", "eta_eve", "eta_tmr"].map((k) => `<button class="chip parts-eta" data-k="${k}">${t(k)}</button>`).join("")}</div></div>` : ""}`
         : role === "customer" && open
           ? `<div class="parts-ask"><div class="small" style="font-weight:600;margin-bottom:8px">${t("parts_who")}</div>
-              <button class="btn ok" id="partsTech">${t("parts_by_tech", { n: money(tot) })}</button>
-              ${S.suppliers && !orderSuppliers(r.service).length ? "" : `<button class="btn light" id="partsSelf">${ic("store", "sm")} ${t("parts_by_me")}</button>`}</div>`
+              <button class="btn ok" id="partsTech">${t("parts_by_tech", { n: money(withFee) })}</button>
+<button class="btn light" id="partsSelf">${ic("store", "sm")} ${t("parts_by_me")}</button></div>`
           : role === "tech" && items.length ? `<div class="parts-done wait">${ic("clock", "sm")}<b class="grow">${t("parts_waiting")}</b></div>` : "";
     return `<div class="card mat-card">
       <div class="row"><div class="li-ic mat-ic">${ic("list")}</div><div class="grow"><h3>${t("mat_title")}</h3><div class="muted small">${items.length ? (r.materials_at ? t("mat_updated", { t: timeAgo(r.materials_at) }) : "") : t("mat_empty_tech")}</div></div>
         ${canEdit ? `<button class="btn small light" id="matEdit" style="width:auto;margin:0">${ic(items.length ? "edit" : "plus", "xs")} ${t(items.length ? "mat_edit" : "mat_add")}</button>` : ""}</div>
-      ${items.length ? `<div class="mat-rows">${items.map((m, i) => `<div class="mat-row"><span class="mat-n">${num(i + 1)}</span><div class="grow"><div>${esc(m.name)}</div><div class="muted xsmall">${num(fmtQty(m.qty))} ${matUnit(m.unit)}${m.note ? ` • ${esc(m.note)}` : ""}</div></div><b class="mat-q">${Number(m.price) > 0 ? money(Math.round(Number(m.price) * Number(m.qty))) : "—"}</b></div>`).join("")}
-        <div class="mat-row mat-total"><span class="grow">${t("parts_total")}</span><b>${money(tot)}</b></div></div>` : ""}
+      ${items.length ? `<div class="mat-rows">${items.map((m, i) => `<div class="mat-row"><span class="mat-n">${num(i + 1)}</span><div class="grow"><div>${esc(m.name)}</div><div class="muted xsmall">${num(fmtQty(m.qty))} ${matUnit(m.unit)}${m.note ? ` • ${esc(m.note)}` : ""}</div></div><div class="mat-q"><b>${Number(m.price) > 0 ? money(Math.round(Number(m.price) * Number(m.qty) * k)) : "—"}</b></div></div>`).join("")}
+        <div class="mat-row mat-total"><span class="grow">${t("parts_total")}</span><b>${money(shownTot)}</b></div>
+        ${fee && role === "tech" ? `<div class="mat-row mat-fee"><div class="grow"><div>${t("fee_line")}</div><div class="muted xsmall">${t(role === "tech" ? "fee_line_sub_t" : "fee_line_sub")}</div></div><b class="mat-q">${money(fee)}</b></div>` : ""}</div>` : ""}
       ${choice}
     </div>`;
   }
@@ -823,7 +846,7 @@
       toast(t("parts_eta_sent"));
     })));
     $$(".sup-order").forEach((a) => (a.onclick = () => window.open(`https://wa.me/${a.dataset.wa}?text=${encodeURIComponent(matText(r))}`, "_blank")));
-    $$(".sup-web").forEach((a) => (a.onclick = () => { const sp = (S.suppliers || []).find((x) => String(x.id) === a.dataset.id); if (sp) openStore(sp, r); }));
+    hydrateSuppliers();
   }
   function openMaterialsEditor(r) {
     let rows = matList(r).map((m) => ({ ...m }));
@@ -848,8 +871,19 @@
       ${sugg.length ? `<div class="chips me-sugg">${sugg.map((x) => `<button class="chip" data-s="${esc(x)}">+ ${esc(x)}</button>`).join("")}</div>` : ""}
       <div id="meRows"></div>
       <button class="btn light small" id="meAdd">${ic("plus", "xs")} ${t("mat_add_row")}</button>
+      <div class="me-fee"><label style="margin-top:0">${t("fee_l")}</label>
+        <div class="muted xsmall">${t("fee_sub")}</div>
+        <input id="meFee" type="number" inputmode="numeric" min="0" step="10" />
+        <div class="muted xsmall" id="meFeeHint"></div></div>
       <button class="btn" id="meSave">${t("mat_save")}</button>`, (m) => {
       paint(m);
+      let feeTouched = Number(r.parts_fee) > 0;
+      const itemsTot = () => { collect(m); return rows.reduce((a, x) => a + (Number(x.price) || 0) * (Number(x.qty) || 0), 0); };
+      const feeHint = () => { const tt = itemsTot(); if (!feeTouched) $("#meFee", m).value = tt > 0 ? feeSuggest(tt) : ""; $("#meFeeHint", m).textContent = tt > 0 ? t("fee_hint", { s: money(feeSuggest(tt)), x: money(feeMax(tt)) }) : t("fee_hint0"); };
+      $("#meFee", m).value = Number(r.parts_fee) > 0 ? Number(r.parts_fee) : "";
+      $("#meFee", m).oninput = () => { feeTouched = true; };
+      m.addEventListener("input", (e) => { if (e.target.classList.contains("me-price") || e.target.classList.contains("me-qty")) feeHint(); });
+      feeHint();
       $$(".me-sugg .chip", m).forEach((c) => (c.onclick = () => {
         collect(m);
         const empty = rows.findIndex((x) => !x.name);
@@ -860,7 +894,10 @@
       $("#meSave", m).onclick = (e) => run(e.currentTarget, async () => {
         collect(m);
         const items = rows.filter((x) => x.name);
-        const { error } = await sb.rpc("set_materials", { p_request: r.id, p_items: items });
+        const tt = items.reduce((a, x) => a + (Number(x.price) || 0) * (Number(x.qty) || 0), 0);
+        const fee = Math.max(0, Math.round(Number($("#meFee", m).value) || 0));
+        if (fee > feeMax(tt)) throw new Error(t("fee_too_high", { x: money(feeMax(tt)) }));
+        const { error } = await sb.rpc("set_materials", { p_request: r.id, p_items: items, p_fee: fee });
         if (error) throw error;
         closeModal(); toast(t("mat_sent"));
       });
@@ -908,37 +945,31 @@
   }
   const dirUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
   const kmTag = (km) => `<span class="km-tag">${ic("pin", "xs")} ${t("away_km", { n: km < 1 ? t("dist_m", { n: num(Math.max(50, Math.round(km * 20) * 50)) }) : t("dist_km", { n: num(km.toFixed(1)) }) })}</span>`;
-  // a supplier counts only if the customer can actually order from it: WhatsApp with the list, or an online store
-  const canOrder = (s) => !!(s.whatsapp || s.order_url);
-  const orderSuppliers = (service) => (S.suppliers || []).filter((s) => canOrder(s) && (s.services || []).includes(service));
-  const storeLink = (s, q) => String(s.order_url).replace("{q}", encodeURIComponent(q));
-  function openStore(s, r) {
-    const items = matList(r);
-    const nm = LANG === "en" && s.name_en ? s.name_en : s.name_ar;
-    if (items.length <= 1) { window.open(storeLink(s, items[0] ? items[0].name : ""), "_blank", "noopener"); return; }
-    openModal(`<h3>${t("store_pick_t", { n: esc(nm) })}</h3><div class="muted small" style="margin-bottom:8px">${t("store_pick_sub")}</div>
-      <div class="store-items">${items.map((m) => `<a class="store-item" href="${esc(storeLink(s, m.name))}" target="_blank" rel="noopener"><div class="grow"><b>${esc(m.name)}</b><div class="muted xsmall">${num(fmtQty(m.qty))} ${matUnit(m.unit)}${m.note ? ` • ${esc(m.note)}` : ""}</div></div>${ic("search", "sm")}</a>`).join("")}</div>
-      <button class="btn link" id="m-no">${t("close")}</button>`, (m) => { $("#m-no", m).onclick = closeModal; });
-  }
+  // shops near the customer: known chains with a branch close by or WhatsApp, live shops from the map, and a Google Maps search
+  const nearestBranch = (sp, loc) => { const bs = (S.branches || []).filter((x) => x.supplier_id === sp.id); return loc && bs.length ? bs.map((x) => ({ ...x, km: dKm(loc, [x.lat, x.lng]) })).sort((x, y) => x.km - y.km)[0] : null; };
   function suppliersBlock(service, loc) {
-    const sups = orderSuppliers(service);
-    if (!sups.length) return "";
-    const nm = (s) => esc(LANG === "en" && s.name_en ? s.name_en : s.name_ar);
-    const note = (s) => esc(LANG === "en" && s.note_en ? s.note_en : s.note_ar);
-    const nearest = (s) => { const bs = (S.branches || []).filter((b) => b.supplier_id === s.id); return loc && bs.length ? Math.min(...bs.map((b) => dKm(loc, [b.lat, b.lng]))) : null; };
-    const list = sups.map((s) => ({ s, km: nearest(s) })).sort((a, b) => (a.km ?? 99) - (b.km ?? 99));
-    return `<div class="card suppliers sup-block">
+    const nm = (sp) => esc(LANG === "en" && sp.name_en ? sp.name_en : sp.name_ar);
+    const note = (sp) => esc(LANG === "en" && sp.note_en ? sp.note_en : sp.note_ar);
+    const known = (S.suppliers || []).filter((sp) => (sp.services || []).includes(service))
+      .map((sp) => ({ sp, br: nearestBranch(sp, loc) }))
+      .filter(({ sp, br }) => sp.whatsapp || (br && br.km <= SUP_RADIUS_KM))
+      .sort((x, y) => (x.br ? x.br.km : 99) - (y.br ? y.br.km : 99));
+    const gq = GMAPS_Q[service] || GMAPS_Q.plumbing;
+    const gUrl = `https://www.google.com/maps/search/${encodeURIComponent(LANG === "en" ? gq[1] : gq[0])}/@${loc[0]},${loc[1]},15z`;
+    return `<div class="card suppliers sup-block" data-lat="${loc[0]}" data-lng="${loc[1]}" data-svc="${esc(service)}">
       <div class="row" style="margin-bottom:6px"><div class="li-ic sup-ic">${ic("store")}</div><div class="grow"><h3>${t("suppliers_near")}</h3><div class="muted small">${t("suppliers_near_sub")}</div></div></div>
-      ${list.map(({ s, km }) => `
+      <a class="btn light gmaps-shops" target="_blank" rel="noopener" href="${gUrl}">${ic("pin", "sm")} ${t("sup_gmaps", { q: esc(LANG === "en" ? gq[1] : gq[0]) })}</a>
+      ${known.map(({ sp, br }) => `
         <div class="sup">
-          <div class="grow"><div class="row between"><b>${nm(s)}</b><span class="dlv-tag">${ic("check", "xs")} ${t("delivery")}</span></div>
-            <div class="muted xsmall">${note(s)}${km != null && km <= SUP_RADIUS_KM ? ` • ${t("branch_near", { n: km < 1 ? t("dist_m", { n: num(Math.max(50, Math.round(km * 20) * 50)) }) : t("dist_km", { n: num(km.toFixed(1)) }) })}` : ""}</div></div>
+          <div class="grow"><div class="row between"><b>${nm(sp)}</b>${br && br.km <= SUP_RADIUS_KM ? kmTag(br.km) : ""}</div>
+            <div class="muted xsmall">${note(sp)}</div></div>
           <div class="sup-actions">
-            ${s.whatsapp ? `<button class="chip-btn wa sup-order" data-wa="${esc(s.whatsapp)}">${ic("wa", "xs")} ${t("sup_order")}</button>` : ""}
-            ${s.order_url ? `<button class="chip-btn sup-web" data-id="${esc(s.id)}">${ic("store", "xs")} ${t("sup_order_web")}</button>` : ""}
-            ${s.phone ? `<a class="chip-btn" href="tel:${esc(s.phone)}">${ic("phone", "xs")} ${t("sup_call")}</a>` : ""}
+            ${sp.whatsapp ? `<button class="chip-btn wa sup-order" data-wa="${esc(sp.whatsapp)}">${ic("wa", "xs")} ${t("sup_send_list")}</button>` : ""}
+            ${br && br.km <= SUP_RADIUS_KM ? `<a class="chip-btn" target="_blank" rel="noopener" href="${dirUrl(br.lat, br.lng)}">${ic("nav", "xs")} ${t("sup_dir")}</a>` : ""}
+            ${sp.phone ? `<a class="chip-btn" href="tel:${esc(sp.phone)}">${ic("phone", "xs")} ${t("sup_call")}</a>` : ""}
           </div>
         </div>`).join("")}
+      <div class="osm-slot"><div class="muted xsmall" style="padding:8px 2px">${t("sup_searching")}</div></div>
     </div>`;
   }
   // fill the live "shops around you" part of every supplier block on screen
@@ -1392,6 +1423,7 @@
   const jobPrice = (j) => t("from_price", { p: money(appPrice(fairMarket(j, 1, {}, "today").market)) });
   // Everyday Egyptian words for each job, so a customer can describe the problem in their own words
   const JOB_HINTS = {
+    "تركيب وتوصيل غسالة (مياه وصرف)": "تركيب توصيل وصل وصله غساله جديده خرطوم صرف دخول مياه تركيب الغساله",
     "تغيير حنفية أو خلاط": "حنفيه حنفيات خلاط خلاطات بتنقط تنقيط بينقط بتخر بيخر بتسرب بيسرب دش شاور بطاريه",
     "تسليك حوض أو بالوعة": "مسدود مسدوده سده انسداد بيصرف مش بيصرف طافح طفح بالوعه بلاعه صرف حوض مطبخ حمام ريحه مجاري تسليك",
     "تصليح سيفون الحمام": "سيفون صندوق طرد تواليت قاعده حمام بيسرب بيخر مش بيملا مش بيشد سايب",
@@ -2436,8 +2468,10 @@
     if (online) startSharing();
     const skipped = new Set(JSON.parse(sessionStorage.getItem("skipped") || "[]"));
     const saveSkipped = () => sessionStorage.setItem("skipped", JSON.stringify([...skipped]));
-    let eta = 30, known = null, busy = false, lastMine = {};
-    const repeatCache = new Map();
+    let eta = 30, known = null, busy = false, lastMine = {}, sel = null;
+    const repeatCache = new Map(), briefCache = new Map();
+    const pctFor = (r) => (repeatCache.get(r.customer_id) ? Number(S.settings.repeat_commission_pct ?? S.settings.commission_pct) : Number(S.settings.commission_pct));
+    const netOf = (r) => Math.round(Number(r.offered_price) * (1 - pctFor(r) / 100));
 
     // an active job always comes first
     const { data: act } = await sb.from("requests").select("*").eq("technician_id", p.id).in("status", ["assigned", "on_the_way", "arrived", "working", "review"]).order("created_at", { ascending: false }).limit(1);
@@ -2448,12 +2482,24 @@
       <div class="card">
         <label class="switch" style="margin:0">
           <span class="toggle"><input type="checkbox" id="on" ${online ? "checked" : ""}/><i></i></span>
-          <div class="grow"><b>${t(online ? "online" : "offline")}</b><div class="muted small">${online ? t("online_sub", { n: num(RADIUS_KM) }) : t("offline_sub")}</div></div>
+          <div class="grow"><b>${t(online ? "online" : "offline")}</b><div class="muted small">${online ? t("online_sub", { n: num(p.work_km || RADIUS_KM) }) : t("offline_sub")}</div></div>
         </label>
+        ${online ? `<div class="km-pick"><span class="small">${t("work_km_q")}</span><div class="seg" id="workKm">${[5, 10, 15].map((k) => `<button data-k="${k}" class="${k === Number(p.work_km || RADIUS_KM) ? "on" : ""}">${num(k)} ${t("km")}</button>`).join("")}</div>
+          <div class="muted xsmall">${t("work_km_note")}</div></div>` : ""}
       </div>
       ${online && pushSupported() && !pushOn() ? `<button class="notif-nudge" id="nudge">${ic("bell", "sm")} ${t("notif_enable")} <span class="muted xsmall">${t("notif_sub")}</span></button>` : ""}
       <div id="stage"></div>`);
     if ($("#nudge")) $("#nudge").onclick = (e) => run(e.currentTarget, async () => { if (await enablePush(false)) $("#nudge").remove(); });
+    $$("#workKm button").forEach((b) => (b.onclick = () => run(b, async () => {
+      const k = Number(b.dataset.k);
+      const { error } = await sb.from("profiles").update({ work_km: k }).eq("id", p.id);
+      if (error) throw error;
+      p.work_km = k;
+      $$("#workKm button").forEach((x) => x.classList.toggle("on", x === b));
+      $(".switch .muted.small").textContent = t("online_sub", { n: num(k) });
+      toast(t("work_km_ok", { n: num(k) }));
+      reload();
+    })));
     $("#on").onchange = async (e) => {
       const v = e.target.checked;
       localStorage.setItem("online", v ? "1" : "0");
@@ -2477,10 +2523,15 @@
       try {
         const since = new Date(Date.now() - SEARCH_SEC * 1000).toISOString();
         const [{ data: reqs }, { data: mine }, { data: me }] = await Promise.all([
-          sb.from("requests").select("*").eq("status", "open").gte("search_started_at", since)
-            .in("service", p.services.length ? p.services : ["none"]).order("created_at", { ascending: true }).limit(50),
+          (() => {
+            const mine = p.services.length ? p.services : ["none"];
+            const extra = (S.jobTypes || []).filter((j) => (j.also_trades || []).some((x) => mine.includes(x))).map((j) => j.id);
+            let q = sb.from("requests").select("*").eq("status", "open").gte("search_started_at", since);
+            q = extra.length ? q.or(`service.in.(${mine.join(",")}),job_type_id.in.(${extra.join(",")})`) : q.in("service", mine);
+            return q.order("created_at", { ascending: true }).limit(50);
+          })(),
           sb.from("offers").select("*").eq("technician_id", p.id).eq("status", "pending"),
-          sb.from("profiles").select("wallet_balance,lat,lng").eq("id", p.id).single(),
+          sb.from("profiles").select("wallet_balance,lat,lng,work_km").eq("id", p.id).single(),
         ]);
         if (me) { Object.assign(S.profile, me); setNav(); }
         const myLive = (mine || []).filter((o) => offerDeadline(o) > Date.now());
@@ -2493,7 +2544,7 @@
         const list = (reqs || []).map((r) => ({ ...r, km: distanceKm(S.profile.lat, S.profile.lng, r.lat, r.lng), mine: r.preferred_tech === p.id }))
           // a "book again" request is reserved for its technician for the first 2 minutes
           .filter((r) => r.mine || !r.preferred_tech || minutesAgo(r.search_started_at || r.created_at) > 2)
-          .filter((r) => (r.mine || r.km == null || r.km <= Number(r.search_km || RADIUS_KM)) && searchDeadline(r) > Date.now())
+          .filter((r) => (r.mine || r.km == null || r.km <= Math.max(Number(r.search_km || RADIUS_KM), Number(S.profile.work_km || RADIUS_KM))) && searchDeadline(r) > Date.now())
           .sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0));
         const ids = new Set(list.map((r) => r.id));
         if (known && [...ids].some((x) => !known.has(x))) { beep(); toast(t("new_request")); }
@@ -2522,7 +2573,34 @@
               <h3>${t("waiting_requests")}</h3><div class="muted small">${t("waiting_requests_sub")}</div></div>
               ${S.profile.lat == null ? `<div class="guide">${t("no_loc")}</div>` : ""}`;
           } else {
-            const r = queue[0];
+            // check repeat customers for the whole list so every net figure is right
+            await Promise.all([...new Set(queue.map((x) => x.customer_id))].filter((c) => !repeatCache.has(c)).map(async (c) => {
+              const { count: prev } = await sb.from("requests").select("id", { count: "exact", head: true }).eq("technician_id", p.id).eq("customer_id", c).eq("status", "done");
+              repeatCache.set(c, (prev || 0) > 0);
+            }));
+            queue.sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || netOf(b) - netOf(a));
+            if (sel && !queue.find((x) => x.id === sel)) sel = null;
+            if (!sel && queue.length > 1) {
+              S.maps.forEach((m) => m.remove()); S.maps = [];
+              stage.innerHTML = `<div class="feed-h"><b>${tc("feed_n", "reqs", queue.length)}</b><span class="muted xsmall">${t("feed_sorted")}</span></div>
+                <div class="feed">${queue.map((x) => { const mins = estMinutes(x), net = netOf(x), ph = perHour(net, mins); return `
+                  <button class="feed-row ${x.mine ? "mine" : ""}" data-id="${x.id}">
+                    ${svcIcon(x.service, "li-ic")}
+                    <div class="grow"><b>${esc(jobName(x))}</b>
+                      <div class="muted xsmall">${x.km != null ? `${num(x.km.toFixed(1))} ${t("km")} • ` : ""}${whenText(x)}${qtyText(x) ? " • " + qtyText(x) : ""}</div>
+                      <div class="xsmall feed-meta">${mins ? `${ic("clock", "xs")} ${fmtDur(mins)}` : ""}${x.mine ? ` <span class="feed-tag">${t("rebook_tag")}</span>` : repeatCache.get(x.customer_id) ? ` <span class="feed-tag">${t("feed_repeat")}</span>` : ""}</div></div>
+                    <div class="feed-net"><div class="xsmall muted">${t("your_net")}</div><b>${money(net)}</b>${ph ? `<div class="xsmall ok-txt">${t("per_hour", { p: money(ph) })}</div>` : ""}
+                      <div class="xsmall muted" data-deadline="${searchDeadline(x)}" data-total="${SEARCH_SEC * 1000}"><span class="cd-time"></span></div></div>
+                  </button>`; }).join("")}</div>`;
+              $$(".feed-row").forEach((b) => (b.onclick = () => { sel = b.dataset.id; reload(); }));
+              return;
+            }
+            const r = sel ? queue.find((x) => x.id === sel) : queue[0];
+            if (!briefCache.has(r.id)) {
+              const { data: cb } = await sb.rpc("customer_brief", { p_request: r.id });
+              briefCache.set(r.id, (cb && cb[0]) || null);
+            }
+            const brief = briefCache.get(r.id);
             if (!repeatCache.has(r.customer_id)) {
               const { count: prev } = await sb.from("requests").select("id", { count: "exact", head: true }).eq("technician_id", p.id).eq("customer_id", r.customer_id).eq("status", "done");
               repeatCache.set(r.customer_id, (prev || 0) > 0);
@@ -2544,6 +2622,9 @@
                   ${svcIcon(r.service, "li-ic")}
                 </div>
                 <div class="inc-body">
+                  ${queue.length > 1 ? `<button class="btn ghost small back-feed">${ic("back", "sm rtl-flip")} ${t("feed_back")}</button>` : ""}
+                  ${brief ? `<div class="cust-brief ${brief.late_cancels >= 2 ? "warn" : ""}">${ic("user", "sm")}<div class="grow"><b>${brief.done_count ? tc("cust_done", "done", brief.done_count) : t("cust_new")}</b>
+                    <div class="xsmall muted">${t("cust_since", { d: new Date(brief.member_since).toLocaleDateString(LANG === "ar" ? "ar-EG" : "en-GB", { month: "long", year: "numeric" }) })} • ${brief.late_cancels ? tc("cust_cancels", "cancels", brief.late_cancels) : t("cust_no_cancels")}</div></div></div>` : ""}
                   ${answersHtml(r)}
                   <div>${esc(r.description)}</div>
                   ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
@@ -2558,7 +2639,7 @@
                   <button class="btn ghost skip">${ic("skip", "sm ltr-flip")} ${t("skip")}</button>
                 </div>
               </div>
-              ${queue.length > 1 ? `<div class="queue-note">${(LANG === "ar" ? "+" : "") + tc("more_requests", "more", queue.length - 1)}</div>` : ""}`;
+`;
             S.maps.forEach((m) => m.remove()); S.maps = [];
             const mm = makeMap($("#rmap"), [r.lat, r.lng], 14, { dragging: false, scrollWheelZoom: false, touchZoom: false, doubleClickZoom: false, gmaps: () => gmRoute([r.lat, r.lng], S.lastLoc) });
             L.marker([r.lat, r.lng], { icon: pinIcon("home", "#0B1526") }).addTo(mm);
@@ -2579,7 +2660,8 @@
             });
             $(".take").onclick = () => send(Number(r.offered_price));
             $$(".q").forEach((b) => (b.onclick = () => send(Number(b.dataset.p))));
-            $(".skip").onclick = () => { skipped.add(r.id); saveSkipped(); reload(); };
+            $(".skip").onclick = () => { skipped.add(r.id); saveSkipped(); sel = null; reload(); };
+            if ($(".back-feed")) $(".back-feed").onclick = () => { sel = null; reload(); };
           }
         }
         $$(".withdraw").forEach((b) => (b.onclick = () => run(b, async () => {
