@@ -954,3 +954,4 @@ html[dir="ltr"] .track.t3 .bar { right: auto; left: 16.67%; }
 .hold-card { border-color: #F2C879; background: #FFFBF2; }
 .hold-ic { background: #FFF1D6 !important; color: #8A5A00 !important; }
 .hold-card .btn { margin-top: 10px; }
+.nowrap{white-space:nowrap}

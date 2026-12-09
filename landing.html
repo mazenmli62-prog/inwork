@@ -124,6 +124,13 @@
   .step { border-radius:16px; }
   .step .n { border-radius:10px; }
   .offer { animation:none !important; border-radius:14px; }
+  @media (min-width:901px) { .hero-grid { grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr); } }
+  .hero-grid > * { min-width:0; }
+  .wrap { padding-inline:24px; box-sizing:border-box; }
+  nav.top .btn { white-space:nowrap; }
+  @media (max-width:560px) { nav.top .btn { padding:10px 14px; font-size:14px; } .wrap { padding-inline:18px; } }
+  h1 { font-size:clamp(34px, 4.6vw, 54px); overflow-wrap:anywhere; }
+  @media (max-width:1100px) and (min-width:901px) { .phone { width:270px; height:560px; } .stats { gap:22px; } }
   .btn { border-radius:12px; font-weight:600; }
   .btn:hover { transform:none; box-shadow:none; opacity:.92; }
   .phone { box-shadow: 0 20px 50px rgba(0,0,0,.35); }
@@ -155,7 +162,7 @@
     <div class="scr-top"><span class="logo"></span>inwork</div>
     <div class="scr-map">
       <svg viewBox="0 0 280 180"><path d="M30 150 C 80 150, 90 60, 150 70 S 220 40, 250 30" fill="none" stroke="#0B1526" stroke-opacity=".15" stroke-width="10" stroke-linecap="round"/><path d="M30 150 C 80 150, 90 60, 150 70 S 220 40, 250 30" fill="none" stroke="#0EA371" stroke-width="5" stroke-linecap="round"/><circle cx="250" cy="30" r="9" fill="#0B1526" stroke="#fff" stroke-width="3"/><circle cx="110" cy="96" r="10" fill="#0EA371" stroke="#fff" stroke-width="3"/></svg>
-      <div class="eta">7 <small data-t="min">دقيقة</small></div>
+      <div class="eta">7 <small data-t="min">دقائق</small></div>
     </div>
     <div class="offer"><div class="o-row"><div class="av">م</div><div><b data-t="n1">محمد علي</b> <span class="vf" data-t="vf">موثّق ✓</span><div style="font-size:12px;color:#F5A524">★ 4.9 <span style="color:#6B7280">(128)</span></div></div><div class="o-price" data-t="p1">225 ج.م</div></div><div class="o-act"><span data-t="dec">رفض</span><span data-t="acc">قبول</span></div><div class="o-bar"></div></div>
     <div class="offer"><div class="o-row"><div class="av" style="background:#2F6FEB">أ</div><div><b data-t="n2">أحمد سمير</b> <span class="vf" data-t="vf">موثّق ✓</span><div style="font-size:12px;color:#F5A524">★ 4.8 <span style="color:#6B7280">(96)</span></div></div><div class="o-price" data-t="p2">240 ج.م</div></div><div class="o-bar" style="animation-duration:8s"></div></div>
@@ -163,7 +170,7 @@
 </div></header>
 
 <section><div class="wrap">
-  <div class="sec-h reveal"><div class="kicker" data-t="k1">كيف يعمل</div><h2 data-t="h2a">ثلاث خطوات، وعدّاد في كل خطوة</h2><p data-t="p2a">لا قوائم انتظار مملة. كل طلب وكل عرض يظهر أمامك ببطاقة وعدّاد زمني لتقرر بسرعة.</p></div>
+  <div class="sec-h reveal"><div class="kicker" data-t="k1">كيف يعمل</div><h2 data-t="h2a">ثلاث خطوات واضحة من الطلب حتى الاستلام</h2><p data-t="p2a">تصف العطل، وتختار العرض المناسب، وتستلم العمل بعد مراجعته بنفسك.</p></div>
   <div class="steps">
     <div class="step reveal"><div class="n">1</div><h3 data-t="st1">صف العطل واعرف السعر</h3><p data-t="sp1">اختر الخدمة وحدد موقعك. نعرض لك متوسط السوق، وسعرنا يبدأ أقل منه.</p></div>
     <div class="step reveal"><div class="n">2</div><h3 data-t="st2">اختر أفضل عرض</h3><p data-t="sp2">تصلك عروض الفنيين الموثّقين القريبين، ولكل عرض 3 دقائق للقبول أو الرفض.</p></div>
@@ -185,7 +192,6 @@
     <div class="svc"><div class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h20"/><path d="M5 5v4h14V5"/><path d="M12 9v4"/><path d="M8 17a4 4 0 0 1 8 0z"/></svg></div><span data-t="v9">إصلاح الجبس</span></div>
     <div class="svc"><div class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12a10 10 0 0 1 20 0z"/><path d="M12 12v7a2 2 0 0 0 4 0"/></svg></div><span data-t="v10">عزل وتسريبات</span></div>
     <div class="svc"><div class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><circle cx="12" cy="13" r="5"/></svg></div><span data-t="v11">الأجهزة المنزلية</span></div>
-    <div class="svc"><div class="ic"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 12v9h14v-9"/></svg></div><span data-t="v12">موردو الخامات</span></div>
   </div>
 </div></section>
 
@@ -201,14 +207,14 @@
 
 <section><div class="wrap split">
   <div class="reveal"><div class="kicker" data-t="k4">مثال: تركيب سيراميك أرضيات</div><h2 style="font-size:34px;margin:6px 0 0" data-t="h2d">تعرف بالضبط كيف تستلم العمل</h2>
-    <ul class="check"><li data-t="c1">إيصال رقمي بالسعر وما وفّرته مقارنة بالسوق</li><li data-t="c2">محادثة داخل التطبيق لتوثيق الاتفاق</li><li data-t="c3">موردون معتمدون للخامات بأرقامهم</li><li data-t="c4">اطلب نفس الفني مرة أخرى بضغطة واحدة</li></ul>
+    <ul class="check"><li data-t="c1">إيصال رقمي بالسعر وما وفّرته مقارنة بالسوق</li><li data-t="c2">محادثة داخل التطبيق لتوثيق الاتفاق</li><li data-t="c3">قطع الغيار بأسعار واضحة: يُحضرها الفني أو تطلبها بالتوصيل</li><li data-t="c4">اطلب نفس الفني مرة أخرى بضغطة واحدة</li></ul>
   </div>
   <div class="card-demo reveal">
     <div class="chk"><b>✓</b><span data-t="d1">اطرق على البلاط وتأكد من عدم وجود صوت أجوف</span></div>
     <div class="chk"><b>✓</b><span data-t="d2">تأكد من استواء البلاط بميزان المياه</span></div>
     <div class="chk"><b>✓</b><span data-t="d3">تأكد من تساوي الفواصل واستقامتها</span></div>
     <div class="chk"><b>✓</b><span data-t="d4">تأكد من ميل الأرضية نحو الصرف</span></div>
-    <a class="btn" style="width:100%;margin-top:6px" href="./" data-t="d5">استلمت العمل وهو مطابق</a>
+    <a class="btn" style="width:100%;margin-top:6px" href="./" data-t="d5">تم العمل بشكل سليم، أؤكد الاستلام</a>
   </div>
 </div></section>
 
@@ -240,20 +246,20 @@ const EN = {
   lead:"Describe the problem and get offers from nearby pros within minutes. Track your pro live on the map, then approve the work with a clear checklist and a 30-day guarantee.",
   cta1:"Book a pro now", cta2:"Join as a pro", s1:"repair & maintenance trades", s2:"minutes to review each offer", s3:"day workmanship guarantee",
   min:"min", n1:"Mohamed Ali", n2:"Ahmed Samir", vf:"Verified ✓", p1:"EGP 225", p2:"EGP 240", dec:"Decline", acc:"Accept",
-  k1:"HOW IT WORKS", h2a:"Three steps, with a timer at every step", p2a:"No dull waiting lists. Every request and offer appears as a card with a countdown, so you decide fast.",
+  k1:"HOW IT WORKS", h2a:"Three clear steps from request to approval", p2a:"Describe the problem, choose the offer that suits you, and approve the work after checking it yourself.",
   st1:"Describe it and see the price", sp1:"Pick a service and your location. We show the market average — our price starts below it.",
   st2:"Pick the best offer", sp2:"Verified pros nearby send offers. Each one stays open for 3 minutes for you to accept or decline.",
   st3:"Track and approve with confidence", sp3:"Follow your pro live on the map, then inspect the work with a checklist before approving.",
   k2:"SERVICES", h2b:"From a dripping tap to an AC that won't cool", p2b:"Every everyday home repair in one place, with clear prices that start below the market average.",
-  v1:"Plumbing", v2:"Electrical", v3:"Air conditioning", v4:"Carpentry", v5:"Aluminium", v6:"Paint touch-ups", v7:"Plaster repair", v8:"Tiles", v9:"Gypsum repair", v10:"Leaks & waterproofing", v11:"Home appliances", v12:"Material suppliers",
+  v1:"Plumbing", v2:"Electrical", v3:"Air conditioning", v4:"Carpentry", v5:"Aluminium", v6:"Paint touch-ups", v7:"Plaster repair", v8:"Tiles", v9:"Gypsum repair", v10:"Leaks & waterproofing", v11:"Home appliances",
   k3:"TRUST FIRST", h2c:"Built so you never worry about who's coming", p2c:"Every pro is ID-checked, and every job has clear approval standards and a guarantee.",
   t1:"Verified pros", tp1:"IDs reviewed before activation, plus real customer ratings on every profile.",
   t2:"Live tracking", tp2:"See your pro's route on the map, with an arrival time that updates every 5 seconds.",
   t3:"An approval checklist for every job", tp3:"Clear checks you run yourself before approving — so poor work never gets signed off.",
   t4:"30-day guarantee", tp4:"If a workmanship defect appears, your pro comes back to fix it at no extra labour cost.",
   k4:"EXAMPLE: FLOOR TILING", h2d:"Know exactly how to approve the work",
-  c1:"A digital receipt showing the price and what you saved vs market", c2:"In-app chat so every agreement is on record", c3:"Trusted material suppliers with their numbers", c4:"Book the same pro again in one tap",
-  d1:"Tap the tiles — no hollow sounds", d2:"Check the tiles are level with a spirit level", d3:"Check grout lines are even and straight", d4:"Confirm the floor slopes to the drain", d5:"Approve the work",
+  c1:"A digital receipt showing the price and what you saved vs market", c2:"In-app chat so every agreement is on record", c3:"Clear parts prices: your pro brings them, or you order them for delivery", c4:"Book the same pro again in one tap",
+  d1:"Tap the tiles — no hollow sounds", d2:"Check the tiles are level with a spirit level", d3:"Check grout lines are even and straight", d4:"Confirm the floor slopes to the drain", d5:"The work is done properly, approve",
   e1:"Earnings this week", k5:"FOR PROS", h2e:"Work more, and set your own price",
   f1:"Nearby requests reach you instantly — even when the app is closed", f2:"Accept the customer's price or counter in seconds", f3:"In-app navigation to the customer's door", f4:"Weekly and monthly earnings dashboard",
   fh:"Ready to try inwork?", fp:"No app-store download needed — open it in your browser and add it to your home screen.",

@@ -17,7 +17,7 @@ window.I18N = {
     st_working: "جارٍ العمل", st_review: "بانتظار الاستلام", st_done: "مكتمل", st_cancelled: "ملغى",
     flow: ["الفني في الطريق", "جارٍ العمل", "تم الاستلام"],
     next_on_the_way: "أنا في الطريق", next_arrived: "وصلت", next_working: "وصلت وبدأت العمل", next_review: "أنهيت العمل — اطلب الاستلام", next_done: "إغلاق الطلب",
-    when_now: "الآن", when_today: "اليوم", when_tomorrow: "غدًا", slot_any: "أي وقت (9–9)", slot_morning: "صباحًا (9–12)", slot_noon: "ظهرًا (12–4)", slot_evening: "مساءً (4–9)",
+    when_now: "الآن", when_today: "اليوم", when_tomorrow: "غدًا", slot_any: "أي وقت خلال اليوم", slot_morning: "صباحًا، من 9 حتى 12", slot_noon: "ظهرًا، من 12 حتى 4", slot_evening: "مساءً، من 4 حتى 9",
     // units
     u_job: "", u_m2: "م²", u_m: "متر", u_day: "يوم", u_trip: "نقلة",
     mat_title: "القطع المطلوبة", mat_add: "إضافة", mat_edit: "تعديل", mat_add_row: "إضافة صنف", mat_save: "حفظ وإرسال للعميل",
@@ -69,7 +69,7 @@ window.I18N = {
     service_price: "سعر الخدمة", price_one_note: "سعر المصنعية، أقل من متوسط السوق. ثمن القطع يُتفق عليه قبل التركيب.",
     near_looking: "نبحث عن الفنيين المتاحين حولك…", near_n: "{n} فنيين متاحين بالقرب منك", near_one: "فني واحد متاح بالقرب منك", near_none: "لا يوجد فنيون متاحون في هذا النطاق بعد، وسنوسّع البحث تلقائيًا.",
     search_rule: "إذا لم يصلك عرض خلال 10 دقائق، يمكنك إعادة البحث بالسعر نفسه وبضغطة واحدة.", search_again_same: "إعادة البحث بالسعر نفسه",
-    above_yours: "أعلى من سعرك بـ {n}", offer_valid: "متاح لمدة", auto_approve_in: "إذا لم تراجع العمل، يُعتمد الاستلام تلقائيًا", you_pay: "المبلغ الذي تدفعه للفني", after_credit: "بعد خصم رصيدك",
+    above_yours: "أعلى من سعرك بـ {n}", below_yours: "أقل من سعرك بـ {n}", search_ended: "انتهى البحث", same_yours: "بالسعر الذي حددته", offer_valid: "متاح لمدة", auto_approve_in: "إذا لم تراجع العمل، يُعتمد الاستلام تلقائيًا", you_pay: "المبلغ الذي تدفعه للفني", after_credit: "بعد خصم رصيدك",
     your_net: "صافي ربحك", net_short: "صافي {n}", job_value: "قيمة العمل", app_fee: "عمولة التطبيق {n}٪",
     perk_visit: "مصنعية زيارة مضمونة {n}", perk_units: "{q} {u} بسعر {p} للوحدة", perk_urgent: "طلب عاجل: زيادة {n}٪",
     perk_complex: "زيادة حسب مواصفات الطلب {n}٪", perk_parts: "ثمن القطع على العميل بفاتورة منفصلة", perk_near: "قريب منك",
@@ -173,7 +173,7 @@ window.I18N = {
     // receipt
     receipt_t: "إيصال الخدمة", receipt_no: "رقم الإيصال", view_receipt: "عرض الإيصال", labour: "المصنعية المتفق عليها",
     market_ref: "متوسط سعر السوق", you_saved: "وفّرت", credit_used: "خصم من رصيدك", pay_cash: "المدفوع نقدًا للفني",
-    receipt_note: "الخامات وقطع الغيار غير مشمولة إلا إذا ذُكر ذلك في المحادثة.", date: "التاريخ", qty: "الكمية",
+    receipt_note: "الخامات وقطع الغيار غير مشمولة إلا إذا ذُكر ذلك في المحادثة.", receipt_note_tech: "يشمل المبلغ قطع الغيار التي أحضرها الفني.", receipt_note_self: "قطع الغيار التي طلبتها بنفسك غير مشمولة في هذا الإيصال.", date: "التاريخ", qty: "الكمية",
     // chat
     chat: "المحادثة", type_msg: "اكتب رسالة…", no_msgs: "ابدأ المحادثة — اتفقا على التفاصيل هنا لتكون موثّقة.", chat_closed: "المحادثة مغلقة بعد انتهاء الطلب",
     // notifications
@@ -254,7 +254,7 @@ window.I18N = {
     st_working: "In progress", st_review: "Awaiting your approval", st_done: "Completed", st_cancelled: "Cancelled",
     flow: ["On the way", "Working", "Approved"],
     next_on_the_way: "I'm on my way", next_arrived: "I've arrived", next_working: "I've arrived and started", next_review: "Work finished — request approval", next_done: "Close job",
-    when_now: "Now", when_today: "Today", when_tomorrow: "Tomorrow", slot_any: "Any time (9–9)", slot_morning: "Morning (9–12)", slot_noon: "Afternoon (12–4)", slot_evening: "Evening (4–9)",
+    when_now: "Now", when_today: "Today", when_tomorrow: "Tomorrow", slot_any: "Any time during the day", slot_morning: "Morning, 9 to 12", slot_noon: "Afternoon, 12 to 4", slot_evening: "Evening, 4 to 9",
     u_job: "", u_m2: "m²", u_m: "m", u_day: "day", u_trip: "load",
     mat_title: "Parts needed", mat_add: "Add", mat_edit: "Edit", mat_add_row: "Add item", mat_save: "Save & send to customer",
     mat_sent: "List sent to the customer", mat_updated: "Updated {t}", mat_empty_tech: "List the materials and quantities the customer should buy.",
@@ -305,7 +305,7 @@ window.I18N = {
     service_price: "Service price", price_one_note: "Labour price, below the market average. Parts are agreed with you before fitting.",
     near_looking: "Looking for available pros around you…", near_n: "{n} pros available near you", near_one: "1 pro available near you", near_none: "No pros available in this range yet; we'll widen the search automatically.",
     search_rule: "If no offer arrives within 10 minutes, you can search again at the same price with one tap.", search_again_same: "Search again at the same price",
-    above_yours: "{n} above your price", offer_valid: "Valid for", auto_approve_in: "If you don't review it, the job is approved automatically in", you_pay: "You pay the pro", after_credit: "after your credit",
+    above_yours: "{n} above your price", below_yours: "{n} below your price", search_ended: "Search ended", same_yours: "At your price", offer_valid: "Valid for", auto_approve_in: "If you don't review it, the job is approved automatically in", you_pay: "You pay the pro", after_credit: "after your credit",
     your_net: "Your net earnings", net_short: "net {n}", job_value: "Job value", app_fee: "App fee {n}%",
     perk_visit: "Guaranteed visit fee {n}", perk_units: "{q} × {u} at {p} each", perk_urgent: "Urgent job: +{n}%",
     perk_complex: "Spec-based increase {n}%", perk_parts: "Parts paid by the customer on a separate receipt", perk_near: "Close to you",
@@ -395,7 +395,7 @@ window.I18N = {
     reviews: "Customer reviews", no_reviews: "No reviews yet", view_profile: "View profile", services_lbl: "Services",
     receipt_t: "Service receipt", receipt_no: "Receipt no.", view_receipt: "View receipt", labour: "Agreed labour",
     market_ref: "Market average", you_saved: "You saved", credit_used: "Paid from credit", pay_cash: "Paid in cash to pro",
-    receipt_note: "Materials and spare parts are not included unless agreed in the chat.", date: "Date", qty: "Quantity",
+    receipt_note: "Materials and spare parts are not included unless agreed in the chat.", receipt_note_tech: "Includes the parts the technician brought.", receipt_note_self: "Parts you ordered yourself are not included in this receipt.", date: "Date", qty: "Quantity",
     chat: "Chat", type_msg: "Type a message…", no_msgs: "Start the conversation — agree the details here so there's a record.", chat_closed: "Chat is closed once the job is complete",
     notif_t: "Notifications", notif_on: "Notifications are on", notif_enable: "Turn on notifications", notif_sub: "Get requests and offers even when the app is closed.",
     notif_denied: "Notifications are blocked in your browser settings", notif_ios: "On iPhone: add the app to your Home Screen first from the Share button.",

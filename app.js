@@ -929,6 +929,28 @@
   };
 
   // ---------------- layout ----------------
+  // which bottom tab owns the current page
+  function tabFor(role) {
+    const p = (location.hash || "#/").slice(1).split("/").filter(Boolean);
+    const a = p[0] || "";
+    if (a === "profile" || a === "help") return "#/profile";
+    if (role === "customer") {
+      if (a === "my" || a === "req" || a === "chat" || a === "receipt") return "#/my";
+      if (a === "home") return "#/home";
+      return "#/";
+    }
+    if (role === "technician") {
+      if (a === "wallet") return "#/wallet";
+      if (a === "myjobs" || a === "nav" || a === "chat" || a === "receipt") return "#/myjobs";
+      if (a === "job") return S.jobTab || "#/myjobs";
+      return "#/";
+    }
+    if (role === "admin") return "#/admin/" + (["techs", "topups", "requests"].includes(p[1]) ? p[1] : p[1] ? "more" : "techs");
+    return "#/";
+  }
+  function markTab(href) {
+    $$("#bottom-nav a").forEach((a) => { const on = a.dataset.tab === href; a.classList.toggle("on", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
+  }
   function setNav() {
     const nav = $("#bottom-nav");
     const top = $("#top-right");
@@ -943,9 +965,8 @@
     if (r === "customer") items = [["#/", "pin", "nav_home"], ["#/my", "list", "nav_my"], ["#/home", "house", "nav_house"], ["#/profile", "user", "nav_profile"]];
     if (r === "technician") items = [["#/", "radar", "nav_requests"], ["#/myjobs", "chart", "nav_earn"], ["#/wallet", "wallet", "nav_wallet"], ["#/profile", "user", "nav_profile"]];
     if (r === "admin") items = [["#/admin/techs", "workers", "nav_techs"], ["#/admin/topups", "cash", "nav_topups"], ["#/admin/requests", "list", "nav_all"], ["#/admin/more", "more", "nav_more"]];
-    const h = location.hash || "#/";
-    const isOn = (href) => (href === "#/" ? h === "#/" || h === "" : h.startsWith(href));
-    nav.innerHTML = items.map(([href, i, k]) => `<a href="${href}" class="${isOn(href) ? "on" : ""}">${ic(i)}${t(k)}</a>`).join("");
+    const tab = tabFor(r);
+    nav.innerHTML = items.map(([href, i, k]) => `<a href="${href}" data-tab="${href}" class="${href === tab ? "on" : ""}"${href === tab ? ' aria-current="page"' : ""}>${ic(i)}${t(k)}</a>`).join("");
     nav.classList.remove("hidden");
     if (r === "technician") top.innerHTML = `<a href="#/wallet" class="top-pill">${ic("wallet", "sm")} ${money(S.profile.wallet_balance)}</a>`;
     else if (r === "customer" && Number(S.profile.credit) > 0) top.innerHTML = `<a href="#/profile" class="top-pill credit">${ic("gift", "sm")} ${money(S.profile.credit)}</a>`;
@@ -1316,6 +1337,7 @@
     .replace(/[()،,.-]/g, " ").replace(/\s+/g, " ").trim();
   // Arabic number agreement: ٣–١٠ خدمات، ١١+ خدمة
   const nServices = (n) => LANG === "en" ? t("n_services", { n: num(n) }) : n === 1 ? "خدمة واحدة" : n === 2 ? "خدمتان" : n <= 10 ? `${num(n)} خدمات` : `${num(n)} خدمة`;
+  const nJobs = (n) => { n = Number(n) || 0; return LANG === "en" ? `${num(n)} ${t("jobs")}` : n === 0 ? "لا أعمال بعد" : n === 1 ? "عمل واحد" : n === 2 ? "عملان" : n <= 10 ? `${num(n)} أعمال` : `${num(n)} عملًا`; };
   const jobHref = (j) => `#/new/${j.service}/job/${j.id}`;
   const jobPrice = (j) => t("from_price", { p: money(appPrice(fairMarket(j, 1, {}, "today").market)) });
   // Everyday Egyptian words for each job, so a customer can describe the problem in their own words
@@ -1488,7 +1510,7 @@
           <div class="grow">
             <div class="row between"><b>${esc(jobName(r))}</b>${badge(r.status)}</div>
             ${tp ? `<div class="small li-tech">${esc(tp.full_name || t("technician"))} ${verifiedTag(tp)}</div>` : ""}
-            <div class="row between"><span class="muted small">${timeAgo(r.created_at)}${qtyText(r) ? " • " + qtyText(r) : ""}</span><b>${money(r.final_price || r.offered_price)}</b></div>
+            <div class="row between"><span class="muted small">${timeAgo(r.created_at)}${qtyText(r) ? " • " + qtyText(r) : ""}</span><b>${money(r.final_price ? Number(r.final_price) - Number(r.credit_used || 0) + partsDue(r) : r.offered_price)}</b></div>
           </div>
         </a>`; }).join("") : `<div class="empty">${ic("list")}<div>${t("no_requests")}</div><a class="btn" href="#/">${t("order_tech")}</a></div>`;
     };
@@ -1800,7 +1822,7 @@
           <div class="row" style="margin-bottom:12px">
             ${backBtn("#/my")}${svcIcon(r.service, "li-ic")}
             <div class="grow"><h3>${esc(jobName(r))}</h3><div class="muted small">${timeAgo(r.created_at)} • ${whenText(r)}${qtyText(r) ? " • " + qtyText(r) : ""}</div></div>
-            ${badge(r.status)}
+            ${r.status === "open" && searchDeadline(r) <= Date.now() ? `<span class="badge amber">${t("search_ended")}</span>` : badge(r.status)}
           </div>`;
 
         if (r.status === "open") {
@@ -1828,7 +1850,7 @@
               <span class="muted small">${t("your_fare")} <b>${money(r.offered_price)}</b></span></div>`;
             body += live.map((o, i) => {
               const tp = techs[o.technician_id] || {};
-              const save = r.market_price && Number(o.price) <= Number(r.offered_price) ? Number(r.market_price) - Number(o.price) : 0;
+              const below = Number(r.offered_price) - Number(o.price);
               const above = Number(o.price) - Number(r.offered_price);
               return `<div class="card offer ${i === 0 ? "best" : ""}" data-deadline="${offerDeadline(o)}" data-total="${OFFER_SEC * 1000}">
                 ${i === 0 && live.length > 1 ? `<div class="best-tag">${t("best")}</div>` : ""}
@@ -1836,11 +1858,12 @@
                   <a href="#/tech/${tp.id}">${avatar(tp)}</a>
                   <div class="grow">
                     <h3><a href="#/tech/${tp.id}" class="plain">${esc(tp.full_name || t("technician"))}</a> ${verifiedTag(tp)}</h3>
-                    <div class="small">${stars(tp.rating_avg, tp.rating_count)} • ${num(tp.jobs_count || 0)} ${t("jobs")}${tp.years_exp ? ` • ${t("years_exp", { n: num(tp.years_exp) })}` : ""}</div>
+                    <div class="small nowrap">${stars(tp.rating_avg, tp.rating_count)} • ${nJobs(tp.jobs_count)}</div>
+                    ${tp.years_exp ? `<div class="muted small">${t("years_exp", { n: num(tp.years_exp) })}</div>` : ""}
                     <div class="muted small">${ic("clock", "sm")} ${t("arrives_in", { n: num(o.eta_minutes) })}</div>
                   </div>
                   <div style="text-align:end"><div class="price-lg">${money(o.price)}</div>
-                    ${save > 0 ? `<div class="save small">${t("saved_n", { n: money(save) })}</div>` : above > 0 ? `<div class="above small">${t("above_yours", { n: money(above) })}</div>` : ""}
+                    ${below > 0 ? `<div class="save small">${t("below_yours", { n: money(below) })}</div>` : above > 0 ? `<div class="above small">${t("above_yours", { n: money(above) })}</div>` : `<div class="save small">${t("same_yours")}</div>`}
                     <div class="cd-pill">${t("offer_valid")} <span class="cd-time"></span></div></div>
                 </div>
                 <div class="actions">
@@ -1909,7 +1932,7 @@
               <div class="row top">
                 <a href="#/tech/${tp.id}">${avatar(tp, "lg")}</a>
                 <div class="grow"><h3><a class="plain" href="#/tech/${tp.id}">${esc(tp.full_name || t("technician"))}</a> ${verifiedTag(tp)}</h3>
-                  <div class="small">${stars(tp.rating_avg, tp.rating_count)} • ${num(tp.jobs_count || 0)} ${t("jobs")}</div>
+                  <div class="small">${stars(tp.rating_avg, tp.rating_count)} • ${nJobs(tp.jobs_count)}</div>
                   ${guaranteeChip()}</div>
                 <div style="text-align:end"><div class="muted xsmall">${t(r.status === "done" ? "you_paid" : "you_pay")}</div><div class="price-lg">${money(cash)}</div>
                   ${partsDue(r) ? `<div class="muted xsmall">${t("incl_parts", { n: money(partsDue(r)) })}</div>` : ""}
@@ -2218,7 +2241,7 @@
           ${line(t("technician"), `${esc(tp.full_name || "")} ${verifiedTag(tp)}`)}
           ${line(t("the_customer"), esc(cp.full_name || ""))}
           ${line(svcName(r.service), esc(jobName(r)))}
-          ${r.quantity && Number(r.quantity) !== 1 ? line(t("qty"), qtyText(r)) : ""}
+          ${qtyText(r) ? line(t("qty"), qtyText(r)) : ""}
           <div class="rc-sep"></div>
           ${r.market_price ? line(t("market_ref"), `<span class="strike">${money(r.market_price)}</span>`) : ""}
           ${line(t("labour"), money(r.final_price))}
@@ -2228,7 +2251,7 @@
           <div class="rc-sep"></div>
           ${line(t("pay_cash"), money(cash), "big")}
           ${gEnd ? `<div class="rc-g">${ic("shieldok", "sm")} ${t("guarantee_until", { d: fmtDate(gEnd) })}</div>` : ""}
-          <div class="muted xsmall" style="margin-top:10px">${t("receipt_note")}</div>
+          ${r.parts_mode === "self" ? `<div class="muted xsmall" style="margin-top:10px">${t("receipt_note_self")}</div>` : r.parts_mode === "tech" ? `<div class="muted xsmall" style="margin-top:10px">${t("receipt_note_tech")}</div>` : ""}
         </div>
       </div>
       <div class="row no-print" style="gap:10px;margin-top:14px">
@@ -2585,6 +2608,7 @@
       try {
         const { data: r, error } = await sb.from("requests").select("*").eq("id", id).single();
         if (error) throw error;
+        S.jobTab = r.status === "open" ? "#/" : "#/myjobs"; markTab(S.jobTab);
         if (disposeLive) { disposeLive(); disposeLive = null; }
         const [cpm, cPhone] = await Promise.all([profilesMap([r.customer_id]), getContact(r.id, r.status)]);
         const cust = cpm[r.customer_id] || {};
@@ -2893,7 +2917,7 @@
             <div class="small">${(x.services || []).map(svcName).join(" • ")} • ${esc(x.area)}</div></div>
           <span class="badge ${x.status === "pending" ? "amber" : x.status === "blocked" ? "red" : "ok"}">${t("t_" + x.status)}</span>
         </div>
-        <div class="small" style="margin-top:6px">${stars(x.rating_avg, x.rating_count)} • ${num(x.jobs_count)} ${t("jobs")} • ${t("balance_n", { n: money(x.wallet_balance) })} ${flagged ? `<span class="badge red">${t("low_rating")}</span>` : ""}</div>
+        <div class="small" style="margin-top:6px">${stars(x.rating_avg, x.rating_count)} • ${nJobs(x.jobs_count)} • ${t("balance_n", { n: money(x.wallet_balance) })} ${flagged ? `<span class="badge red">${t("low_rating")}</span>` : ""}</div>
         <div class="photos">${f ? `<a href="${f}" target="_blank"><img src="${f}"/></a>` : ""}${b ? `<a href="${b}" target="_blank"><img src="${b}"/></a>` : ""}</div>
         <div class="row" style="margin-top:10px">
           ${x.status !== "approved" ? `<button class="btn ok small grow st" data-id="${x.id}" data-s="approved">${t("activate")}</button>` : ""}
