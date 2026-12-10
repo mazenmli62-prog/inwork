@@ -2733,7 +2733,8 @@
             }
             const isRepeat = repeatCache.get(r.customer_id);
             const pctNow = FREE() ? 0 : isRepeat ? Number(S.settings.repeat_commission_pct ?? S.settings.commission_pct) : Number(S.settings.commission_pct);
-            const max = r.market_price ? Number(r.market_price) : Number(r.offered_price) + 100;
+            // technicians may ask a little above the market price; what people agree on teaches the app the real price
+            const max = r.market_price ? Math.round(Number(r.market_price) * Number(S.settings.max_offer_pct ?? 100) / 1000) * 10 : Number(r.offered_price) + 100;
             const stepN = Number(r.offered_price) >= 1000 ? 50 : 10;
             const quick = [1, 2, 3].map((n) => Number(r.offered_price) + n * stepN).filter((v) => v <= max);
             const fee = (Number(r.offered_price) * pctNow) / 100;
