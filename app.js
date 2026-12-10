@@ -757,12 +757,14 @@
     if (r.km != null && r.km < 3) perks.push(["pin", t("perk_near")]);
     return `<div class="earn-box">
       <div class="earn-top"><div><div class="small">${t("your_net")}</div><div class="earn-net">${money(net)}</div></div>
-        <div class="earn-side"><div>${t("job_value")} <b>${money(price)}</b></div><div>${t("app_fee", { n: num(pct) })} <b>${money(fee)}</b></div></div></div>
+        <div class="earn-side"><div>${t("job_value")} <b>${money(price)}</b></div>${pct > 0 ? `<div>${t("app_fee", { n: num(pct) })} <b>${money(fee)}</b></div>` : `<div class="free-tag">${t("free_launch_tag")}</div>`}</div></div>
       ${estMinutes(r) ? `<div class="earn-time">${ic("clock", "xs")} ${t("est_time", { d: fmtDur(estMinutes(r)) })} <b>${t("per_hour", { p: money(perHour(net, estMinutes(r))) })}</b></div>` : ""}
       <div class="perks">${perks.map(([i, x]) => `<span>${ic(i, "xs")} ${x}</span>`).join("")}</div>
     </div>`;
   };
   // the largest job value the wallet can cover in commission
+  // launch period: no commission, no wallet, no credit
+  const FREE = () => !!S.settings.free_launch;
   const balCovers = (bal) => Math.max(0, Math.floor((Number(bal) || 0) / (Number(S.settings.commission_pct || 10) / 100) / 10) * 10);
   const LOW_BAL_JOB = 300; // warn when the wallet cannot cover a typical small job
   const appPrice = (market) => Math.round(market * (1 - S.settings.discount_pct / 100) / 10) * 10;
@@ -1058,13 +1060,13 @@
     const r = S.profile.role;
     let items = [];
     if (r === "customer") items = [["#/", "pin", "nav_home"], ["#/my", "list", "nav_my"], ["#/home", "house", "nav_house"], ["#/profile", "user", "nav_profile"]];
-    if (r === "technician") items = [["#/", "radar", "nav_requests"], ["#/myjobs", "chart", "nav_earn"], ["#/wallet", "wallet", "nav_wallet"], ["#/profile", "user", "nav_profile"]];
+    if (r === "technician") items = [["#/", "radar", "nav_requests"], ["#/myjobs", "chart", "nav_earn"], ...(FREE() ? [] : [["#/wallet", "wallet", "nav_wallet"]]), ["#/profile", "user", "nav_profile"]];
     if (r === "admin") items = [["#/admin/techs", "workers", "nav_techs"], ["#/admin/topups", "cash", "nav_topups"], ["#/admin/requests", "list", "nav_all"], ["#/admin/more", "more", "nav_more"]];
     const tab = tabFor(r);
     nav.innerHTML = items.map(([href, i, k]) => `<a href="${href}" data-tab="${href}" class="${href === tab ? "on" : ""}"${href === tab ? ' aria-current="page"' : ""}>${ic(i)}${t(k)}</a>`).join("");
     nav.classList.remove("hidden");
-    if (r === "technician") top.innerHTML = `<a href="#/wallet" class="top-pill">${ic("wallet", "sm")} ${money(S.profile.wallet_balance)}</a>`;
-    else if (r === "customer" && Number(S.profile.credit) > 0) top.innerHTML = `<a href="#/profile" class="top-pill credit">${ic("gift", "sm")} ${money(S.profile.credit)}</a>`;
+    if (r === "technician" && !FREE()) top.innerHTML = `<a href="#/wallet" class="top-pill">${ic("wallet", "sm")} ${money(S.profile.wallet_balance)}</a>`;
+    else if (r === "customer" && !FREE() && Number(S.profile.credit) > 0) top.innerHTML = `<a href="#/profile" class="top-pill credit">${ic("gift", "sm")} ${money(S.profile.credit)}</a>`;
     else top.innerHTML = "";
   }
   function render(html, flush = false) {
@@ -1107,7 +1109,7 @@
         if (parts[0] === "myjobs") return viewTechJobs();
         if (parts[0] === "job" && parts[1]) return viewTechJob(parts[1]);
         if (parts[0] === "nav" && parts[1]) return viewNavigation(parts[1]);
-        if (parts[0] === "wallet") return viewWallet();
+        if (parts[0] === "wallet") { if (FREE()) { location.hash = "#/"; return; } return viewWallet(); }
         return viewTechHome();
       }
       if (role === "admin") return viewAdmin(parts[1] || "techs");
@@ -1315,7 +1317,7 @@
           <div class="card"><div class="num">${num(p.years_exp || 0)}</div><div class="muted small">${t("years")}</div></div>
         </div>
         <a class="btn light" href="#/tech/${p.id}">${ic("user", "sm")} ${t("view_profile")}</a>` : ""}
-      ${isC ? `
+      ${isC && !FREE() ? `
         <div class="card credit-card">
           <div class="row between"><div><div class="muted small" style="color:#AEB7C6">${t("credit")}</div><div class="price" style="color:#fff;font-size:28px">${money(p.credit)}</div></div><div class="gift-ic">${ic("gift")}</div></div>
           <div class="row" style="margin-top:12px"><input id="promo" class="grow" placeholder="${t("promo_ph")}" style="text-transform:uppercase;direction:ltr"/><button class="btn small light" id="apply" style="margin:0;width:auto">${t("apply")}</button></div>
@@ -1324,7 +1326,8 @@
           <div class="row"><div class="li-ic" style="background:#F1F3F6;color:#0B1526">${ic("share")}</div><div class="grow"><h3>${t("invite")}</h3><div class="muted small">${t("invite_sub", { n: money(reward) })}</div></div></div>
           <div class="code-box"><span class="muted small">${t("your_code")}</span><b dir="ltr">${esc(p.referral_code || "")}</b><button class="chip-btn" id="cpy">${ic("doc", "xs")} ${t("copy")}</button></div>
           <button class="btn" id="shr">${ic("share", "sm")} ${t("share")}</button>
-        </div>
+        </div>` : ""}
+      ${isC ? `
         <h2>${t("my_addresses")}</h2><div id="addrs"><div class="loading"><div class="spinner"></div></div></div>` : ""}
       <div class="card">
         <div class="row between notif-row">
@@ -1393,12 +1396,12 @@
     };
     if (!isC) return;
     const inviteText = t("invite_msg", { c: p.referral_code, n: money(reward), u: `${APP_URL}?ref=${p.referral_code}` });
-    $("#cpy").onclick = async () => { try { await navigator.clipboard.writeText(p.referral_code); toast(t("copied")); } catch (e) { /* ignore */ } };
-    $("#shr").onclick = async () => {
+    if ($("#cpy")) $("#cpy").onclick = async () => { try { await navigator.clipboard.writeText(p.referral_code); toast(t("copied")); } catch (e) { /* ignore */ } };
+    if ($("#shr")) $("#shr").onclick = async () => {
       if (navigator.share) { try { await navigator.share({ title: "inwork", text: inviteText }); } catch (e) { /* cancelled */ } }
       else window.open(`https://wa.me/?text=${encodeURIComponent(inviteText)}`, "_blank");
     };
-    $("#apply").onclick = (e) => run(e.currentTarget, async () => {
+    if ($("#apply")) $("#apply").onclick = (e) => run(e.currentTarget, async () => {
       const code = $("#promo").value.trim();
       if (!code) return;
       const { data, error } = await sb.rpc("redeem_promo", { p_code: code });
@@ -1641,7 +1644,7 @@
   async function viewNewRequest(service, prefTech, jobId) {
     if (!SERVICES[service]) { location.hash = "#/"; return; }
     let unsure = false, slot = "any";
-    let jt = null, price = 0, when = todayOver() ? "tomorrow" : "today", qty = 1, useCredit = Number(S.profile.credit) > 0, answers = {};
+    let jt = null, price = 0, when = todayOver() ? "tomorrow" : "today", qty = 1, useCredit = !FREE() && Number(S.profile.credit) > 0, answers = {};
     const files = [];
     const jobs = S.jobTypes.filter((j) => j.service === service && j.active);
     const pre = jobId ? jobs.find((j) => j.id === jobId) : null;
@@ -1686,7 +1689,7 @@
           <div class="price-one" id="pv"></div>
           <div class="center" style="margin-top:6px"><span class="save" id="sv"></span></div>
           <div class="muted small center" style="margin-top:6px">${t("price_one_note")}</div>
-          ${Number(S.profile.credit) > 0 ? `<label class="switch slim" style="margin-top:12px"><span class="toggle sm"><input type="checkbox" id="uc" checked/><i></i></span><span class="grow small">${ic("gift", "xs")} ${t("use_credit", { n: money(S.profile.credit) })}</span></label>` : ""}
+          ${!FREE() && Number(S.profile.credit) > 0 ? `<label class="switch slim" style="margin-top:12px"><span class="toggle sm"><input type="checkbox" id="uc" checked/><i></i></span><span class="grow small">${ic("gift", "xs")} ${t("use_credit", { n: money(S.profile.credit) })}</span></label>` : ""}
         </div>
         <div id="inspect"></div>
         ${service === "appliances" ? `<label>${t("brand_l")}</label><input id="brand" placeholder="${t("brand_ph")}" maxlength="80" />` : ""}
@@ -2520,7 +2523,7 @@
     const saveSkipped = () => sessionStorage.setItem("skipped", JSON.stringify([...skipped]));
     let eta = 30, known = null, busy = false, lastMine = {}, sel = null;
     const repeatCache = new Map(), briefCache = new Map();
-    const pctFor = (r) => (repeatCache.get(r.customer_id) ? Number(S.settings.repeat_commission_pct ?? S.settings.commission_pct) : Number(S.settings.commission_pct));
+    const pctFor = (r) => (FREE() ? 0 : repeatCache.get(r.customer_id) ? Number(S.settings.repeat_commission_pct ?? S.settings.commission_pct) : Number(S.settings.commission_pct));
     const netOf = (r) => Math.round(Number(r.offered_price) * (1 - pctFor(r) / 100));
 
     // an active job always comes first
@@ -2537,7 +2540,7 @@
         ${online ? `<div class="km-pick"><span class="small">${t("work_km_q")}</span><div class="seg" id="workKm">${[5, 10, 15].map((k) => `<button data-k="${k}" class="${k === Number(p.work_km || RADIUS_KM) ? "on" : ""}">${num(k)} ${t("km")}</button>`).join("")}</div>
           <div class="muted xsmall">${t("work_km_note")}</div></div>` : ""}
       </div>
-      ${balCovers(p.wallet_balance) < LOW_BAL_JOB ? `<a class="low-bal" href="#/wallet">${ic("wallet", "sm")}<div class="grow"><b>${t("low_bal_t")}</b><div class="xsmall">${t("low_bal_sub", { n: money(balCovers(p.wallet_balance)) })}</div></div>${ic("chev", "sm rtl-flip")}</a>` : ""}
+      ${!FREE() && balCovers(p.wallet_balance) < LOW_BAL_JOB ? `<a class="low-bal" href="#/wallet">${ic("wallet", "sm")}<div class="grow"><b>${t("low_bal_t")}</b><div class="xsmall">${t("low_bal_sub", { n: money(balCovers(p.wallet_balance)) })}</div></div>${ic("chev", "sm rtl-flip")}</a>` : ""}
       ${online && pushSupported() && !pushOn() ? `<button class="notif-nudge" id="nudge">${ic("bell", "sm")} ${t("notif_enable")} <span class="muted xsmall">${t("notif_sub")}</span></button>` : ""}
       <div id="stage"></div>`);
     if ($("#nudge")) $("#nudge").onclick = (e) => run(e.currentTarget, async () => { if (await enablePush(false)) $("#nudge").remove(); });
@@ -2657,7 +2660,7 @@
               repeatCache.set(r.customer_id, (prev || 0) > 0);
             }
             const isRepeat = repeatCache.get(r.customer_id);
-            const pctNow = isRepeat ? Number(S.settings.repeat_commission_pct ?? S.settings.commission_pct) : Number(S.settings.commission_pct);
+            const pctNow = FREE() ? 0 : isRepeat ? Number(S.settings.repeat_commission_pct ?? S.settings.commission_pct) : Number(S.settings.commission_pct);
             const max = r.market_price ? Number(r.market_price) : Number(r.offered_price) + 100;
             const stepN = Number(r.offered_price) >= 2000 ? 50 : 10;
             const quick = [1, 2, 3].map((n) => Number(r.offered_price) + n * stepN).filter((v) => v <= max);
@@ -2665,7 +2668,7 @@
             stage.innerHTML = `
               <div class="incoming ${r.mine ? "mine" : ""}">
                 ${r.mine ? `<div class="mine-tag">${ic("star", "xs")} ${t("rebook_tag")}</div>` : ""}
-                ${isRepeat ? `<div class="repeat-tag">${ic("refresh", "xs")} ${t("repeat_tag", { n: num(pctNow), m: num(S.settings.commission_pct) })}</div>` : ""}
+                ${isRepeat && !FREE() ? `<div class="repeat-tag">${ic("refresh", "xs")} ${t("repeat_tag", { n: num(pctNow), m: num(S.settings.commission_pct) })}</div>` : ""}
                 <div class="inc-head">
                   ${ring(searchDeadline(r), SEARCH_SEC * 1000, "", "sm")}
                   <div class="grow"><div class="small" style="color:#AEB7C6">${t("new_request")}</div><b style="font-size:18px">${esc(jobName(r))}</b>
@@ -2686,7 +2689,7 @@
                   <button class="btn take" data-p="${r.offered_price}">${t("accept_for", { n: money(r.offered_price) })}</button>
                   ${quick.length ? `<div class="muted small center" style="margin-top:12px">${t("or_offer")}</div>
                     <div class="quick">${quick.map((v) => `<button class="q" data-p="${v}">${money(v)}<small>${t("net_short", { n: money(Math.round(v * (1 - pctNow / 100))) })}</small></button>`).join("")}</div>` : ""}
-                  <div class="muted small center" style="margin-top:10px">${t("commission_note", { n: money(fee) })} • ${t("max_market", { n: money(max) })}</div>
+                  <div class="muted small center" style="margin-top:10px">${FREE() ? "" : t("commission_note", { n: money(fee) }) + " • "}${t("max_market", { n: money(max) })}</div>
                   <button class="btn ghost skip">${ic("skip", "sm ltr-flip")} ${t("skip")}</button>
                 </div>
               </div>
@@ -2703,7 +2706,7 @@
             $$("#eta button").forEach((b) => (b.onclick = () => { eta = Number(b.dataset.m); $$("#eta button").forEach((x) => x.classList.toggle("on", x === b)); }));
             const send = (price) => run(null, async () => {
               const fee2 = (price * pctNow) / 100;
-              if (Number(S.profile.wallet_balance) < fee2) throw new Error(t("e_balance", { n: money(fee2) }));
+              if (!FREE() && Number(S.profile.wallet_balance) < fee2) throw new Error(t("e_balance", { n: money(fee2) }));
               const { error } = await sb.from("offers").insert({ request_id: r.id, technician_id: p.id, price, eta_minutes: eta });
               if (error) throw error;
               toast(t("offer_sent"));
@@ -2770,7 +2773,7 @@
         <div class="card"><div class="num">★ ${num(Number(S.profile.rating_avg || 0).toFixed(1))}</div><div class="muted small">${t("rating")} (${num(S.profile.rating_count || 0)})</div></div>
         <div class="card"><div class="num">${started && done.length ? num(Math.round((done.length / started) * 100)) + "%" : "—"}</div><div class="muted small">${t("completion")}</div></div>
         <div class="card"><div class="num">${money(sum(done, (r) => Number(r.final_price || 0)))}</div><div class="muted small">${t("gross")}</div></div>
-        <div class="card"><div class="num">${money(sum(done, (r) => Number(r.commission || 0)))}</div><div class="muted small">${t("fees")}</div></div>
+        ${FREE() ? "" : `<div class="card"><div class="num">${money(sum(done, (r) => Number(r.commission || 0)))}</div><div class="muted small">${t("fees")}</div></div>`}
       </div>
       <h2>${t("nav_jobs")}</h2>` +
       (all.length ? all.map((r) => `
@@ -2827,7 +2830,7 @@
             <div style="margin-top:10px">${esc(r.description)}</div>
             ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
             ${trackStepper(r.status)}
-            ${r.repeat_customer ? `<div class="repeat-note">${ic("refresh", "xs")} ${t("repeat_job", { n: num(S.settings.repeat_commission_pct) })}</div>` : ""}
+            ${r.repeat_customer && !FREE() ? `<div class="repeat-note">${ic("refresh", "xs")} ${t("repeat_job", { n: num(S.settings.repeat_commission_pct) })}</div>` : ""}
             ${CHAT_OPEN.includes(r.status) ? `${!cPhone ? `<div class="lock-note">${ic("shield", "xs")} ${t("phone_locked_t")}</div>` : ""}<div class="row">
               ${callBtn(cPhone, t("call"))}
               <a class="btn light small grow chat-btn" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("chat")} <span class="dot-n hidden" id="chatN"></span></a>
@@ -2845,7 +2848,7 @@
               <div class="muted small">${t("review_wait_sub")}</div>
               ${reviewEnd <= Date.now() ? `<button class="btn" id="close">${t("next_done")}</button>` : ""}
             </div>` : ""}
-          ${r.status === "done" ? `<div class="card center">${ic("check", "lg")}<h3>${t("job_done")}</h3><div class="muted small">${t("commission_taken", { n: money(r.commission) })}</div>
+          ${r.status === "done" ? `<div class="card center">${ic("check", "lg")}<h3>${t("job_done")}</h3>${Number(r.commission) > 0 ? `<div class="muted small">${t("commission_taken", { n: money(r.commission) })}</div>` : ""}
               <a class="btn light" href="#/receipt/${r.id}">${ic("receipt", "sm")} ${t("view_receipt")}</a></div>` : ""}
           ${checklist(jt).length && r.status !== "done" ? `<div class="card"><div class="row"><div class="li-ic" style="background:#F1F3F6;color:#0B1526">${ic("shieldok")}</div><div class="grow"><h3>${t("inspect_title")}</h3><div class="muted small">${t("inspect_preview_sub")}</div></div></div>${checklistBlock(jt, false)}</div>` : ""}
           ${r.status !== "cancelled" && (r.status !== "done" || matList(r).length) ? materialsCard(r, "tech") : ""}
