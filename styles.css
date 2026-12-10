@@ -1008,3 +1008,15 @@ html[dir="ltr"] .track.t2 .bar { right: auto; left: 25%; }
 .bal-cover { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; background: rgba(255,255,255,.08); color: #D9F5E8; border-radius: 999px; padding: 5px 12px; font-size: 12.5px; }
 .low-bal { display: flex; align-items: center; gap: 10px; background: #FFF6E6; border: 1px solid #F6D9A6; color: #7A4B00; border-radius: 16px; padding: 12px 14px; margin-bottom: 12px; text-decoration: none; }
 .free-tag { background: rgba(14,163,113,.12); color: var(--brand-dark); border-radius: 999px; padding: 4px 10px; font-weight: 600; font-size: 12px; }
+
+/* several devices in one request */
+.unit-card { background: #fff; border: 1.5px solid var(--line); border-radius: 16px; padding: 12px 12px 4px; margin-top: 10px; }
+.unit-h { margin-bottom: 2px; }
+.unit-h b { font-size: 15px; }
+.unit-x { border: 0; background: #FDECEC; color: #C0392B; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.add-dev { width: 100%; margin-top: 10px; padding: 12px; border-radius: 14px; border: 1.5px dashed var(--brand); background: var(--brand-soft); color: var(--brand-dark); font: inherit; font-weight: 700; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.dev-list { display: grid; gap: 8px; margin-top: 8px; }
+.dev-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: #FAFBFC; }
+.dev-n { width: 26px; height: 26px; flex: none; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+.dev-card { padding: 12px 14px; }
+.dev-card .dev-list { margin-top: 0; }
