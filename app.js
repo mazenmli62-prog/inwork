@@ -739,9 +739,22 @@
   };
   const fText = (o) => (LANG === "en" && o.en ? o.en : o.ar);
   const fQ = (f) => (LANG === "en" && f.q_en ? f.q_en : f.q_ar);
+  // the customer's choices in a few words (e.g. "كريستال"), for list rows and headers
+  const ansShort = (r) => {
+    const ls = reqLines(r);
+    if (ls) return ls.length === 1 ? jtFactors(jobType(ls[0].j)).map((f) => fText(f.o[optIdx(f, ls[0].a)])).join(" • ") : "";
+    return jtFactors(jobType(r.job_type_id)).map((f) => fText(f.o[optIdx(f, r.answers)])).join(" • ");
+  };
+  const qtyDesc = (r) => [qtyText(r), ansShort(r)].filter(Boolean).join(" • ");
   const answersHtml = (r) => {
     const ls = reqLines(r);
-    if (ls) return `<div class="dev-list">${ls.map((l, i) => { const lj = jobType(l.j); return `<div class="dev-row"><span class="dev-n">${num(i + 1)}</span><div class="grow"><b>${esc(jtName(lj))}</b><div class="muted xsmall">${jtFactors(lj).map((f) => esc(fText(f.o[optIdx(f, l.a)]))).join(" • ")}</div></div></div>`; }).join("")}</div>`;
+    if (ls) {
+      // the technician sees what each device is worth out of the job value; the customer sees one total only
+      const isTech = S.profile && S.profile.role === "technician", total = Number(r.final_price || r.offered_price) || 0, sum = ls.reduce((a, l) => a + (Number(l.p) || 0), 0);
+      let left = total;
+      const shares = isTech && sum > 0 && total > 0 ? ls.map((l, i) => { const v = i === ls.length - 1 ? left : Math.round((Number(l.p) / sum) * total / 10) * 10; left -= v; return v; }) : null;
+      return `<div class="dev-list">${ls.map((l, i) => { const lj = jobType(l.j); return `<div class="dev-row"><span class="dev-n">${num(i + 1)}</span><div class="grow"><b>${esc(jtName(lj))}</b><div class="muted xsmall">${jtFactors(lj).map((f) => esc(fText(f.o[optIdx(f, l.a)]))).join(" • ")}</div></div>${shares ? `<b class="dev-p">${money(shares[i])}</b>` : ""}</div>`; }).join("")}</div>`;
+    }
     const j = jobType(r.job_type_id), fs = jtFactors(j);
     if (!fs.length) return "";
     return `<div class="ans-list">${fs.map((f) => `<span class="ans"><span class="muted">${esc(fQ(f))}:</span> ${esc(fText(f.o[optIdx(f, r.answers)]))}</span>`).join("")}</div>`;
@@ -750,8 +763,8 @@
   // estimated working time for a job: first unit + each extra unit
   const estMinutes = (r) => {
     const ls = reqLines(r);
-    if (ls) { const seen = new Set(); let m = 0; for (const l of ls) { const j = jobType(l.j); if (!j || !j.est_min) return null; m += seen.has(l.j) ? Number(j.est_unit_min || j.est_min) : Number(j.est_min); seen.add(l.j); } return m; }
-    const j = jobType(r.job_type_id); if (!j || !j.est_min) return null; const q = unitOf(j) === "job" ? 1 : Math.max(1, Number(r.quantity) || 1); return Number(j.est_min) + Number(j.est_unit_min || 0) * (q - 1); };
+    if (ls) { const seen = new Set(); let m = 0; for (const l of ls) { const j = jobType(l.j); if (!j || !j.est_min) return null; m += (seen.has(l.j) ? Number(j.est_unit_min || j.est_min) : Number(j.est_min)) * factorMult(j, l.a); seen.add(l.j); } return Math.round(m); }
+    const j = jobType(r.job_type_id); if (!j || !j.est_min) return null; const q = unitOf(j) === "job" ? 1 : Math.max(1, Number(r.quantity) || 1); return Math.round((Number(j.est_min) + Number(j.est_unit_min || 0) * (q - 1)) * factorMult(j, r.answers)); };
   const fmtDur = (min) => {
     if (min < 60) { const m = Math.max(15, Math.round(min / 5) * 5); return LANG === "ar" ? `${num(m)} ${minW(m)}` : `${m} min`; }
     if (min >= 420) return t("dur_day");
@@ -767,9 +780,9 @@
     const perks = [];
     if (Number(b.base_fee) > 0) perks.push(["house", t("perk_visit", { n: money(b.base_fee) })]);
     if (reqLines(r)) perks.push(["list", t("perk_devices", { c: devCount(reqLines(r).length) })]);
-    else if (j && unitOf(j) !== "job" && Number(b.qty) > 0) perks.push(["list", t("perk_units", { q: num(Number(b.qty)), u: uLabel(j), p: money(b.unit_price) })]);
+    else if (j && unitOf(j) !== "job" && Number(b.qty) > 1) perks.push(["list", t("perk_units", { q: num(Number(b.qty)), u: uLabel(j) })]);
     if (b.urgent) perks.push(["bolt", t("perk_urgent", { n: num(urgPct()) })]);
-    if (Number(b.mult) > 1) perks.push(["chart", t("perk_complex", { n: num(Math.round((Number(b.mult) - 1) * 100)) })]);
+    if (!reqLines(r)) { const spec = jtFactors(j).map((f) => f.o[optIdx(f, r.answers)]).filter((o) => Number(o.m) > 1).map(fText); if (spec.length) perks.push(["chart", t("perk_spec", { s: spec.join("، ") })]); }
     const fb = finishBonus(price, fee);
     if (fb > 0 && !["review", "done", "cancelled"].includes(r.status)) perks.unshift(["gift", t("perk_finish", { n: money(fb) })]);
     if (Number(r.finish_bonus) > 0) perks.unshift(["gift", t("perk_finish_got", { n: money(r.finish_bonus) })]);
@@ -1833,7 +1846,7 @@
       $("#sv").innerHTML = mk > price ? `${ic("check", "sm")} ${t("you_save", { n: money(mk - price) })}` : "";
 
     };
-    const stepAmt = () => (price >= 2000 ? 50 : 10);
+    const stepAmt = () => (price >= 1000 ? 50 : 10);
     $$("#jobs .chip").forEach((b) => (b.onclick = () => {
       jt = jobType(Number(b.dataset.j)); price = 0; answers = {};
       $$("#jobs .chip").forEach((x) => x.classList.toggle("on", x === b));
@@ -1891,7 +1904,7 @@
       if (!jt) throw new Error(t("e_job"));
       const extra = unsure ? ` (${t("qty_unsure_tag")})` : "";
       const brand = $("#brand") ? $("#brand").value.trim() : "";
-      const what = units ? units.map((u) => jtName(jobType(u.j))).join(LANG === "en" ? ", " : "، ") : jt ? jtName(jt) : "";
+      const what = units ? "" : jt ? jtName(jt) : "";
       const description = ((brand ? `${t("brand_tag")}: ${brand}. ` : "") + (typed || what) + (units ? "" : extra)).trim();
       if (!located) throw new Error(t("e_loc"));
       if (when !== "now" && !slot) { $("#slotBox").scrollIntoView({ block: "center", behavior: "smooth" }); throw new Error(t("e_slot")); }
@@ -2042,7 +2055,7 @@
                     <h3><a href="#/tech/${tp.id}" class="plain">${esc(tp.full_name || t("technician"))}</a> ${verifiedTag(tp)}</h3>
                     <div class="small nowrap">${stars(tp.rating_avg, tp.rating_count)} • ${nJobs(tp.jobs_count)}</div>
                     ${tp.years_exp ? `<div class="muted small">${tc("years_exp", "years", tp.years_exp)}</div>` : ""}
-                    <div class="muted small">${ic("clock", "sm")} ${t("arrives_in", { n: num(o.eta_minutes), u: minW(o.eta_minutes) })}</div>
+                    <div class="muted small">${r.when_text === "now" ? `${ic("clock", "sm")} ${t("arrives_in", { n: num(o.eta_minutes), u: minW(o.eta_minutes) })}` : `${ic("calendar", "sm")} ${t("comes_at", { w: whenText(r) })}`}</div>
                   </div>
                   <div style="text-align:end"><div class="price-lg">${money(o.price)}</div>
                     ${below > 0 ? `<div class="save small">${t("below_yours", { n: money(below) })}</div>` : above > 0 ? `<div class="above small">${t("above_yours", { n: money(above) })}</div>` : `<div class="save small">${t("same_yours")}</div>`}
@@ -2700,7 +2713,7 @@
                   <button class="feed-row ${x.mine ? "mine" : ""}" data-id="${x.id}">
                     ${svcIcon(x.service, "li-ic")}
                     <div class="grow"><b>${esc(jobName(x))}</b>
-                      <div class="muted xsmall">${x.km != null ? `${num(x.km.toFixed(1))} ${t("km")} • ` : ""}${whenText(x)}${qtyText(x) ? " • " + qtyText(x) : ""}</div>
+                      <div class="muted xsmall">${x.km != null ? `${num(x.km.toFixed(1))} ${t("km")} • ` : ""}${whenText(x)}${qtyDesc(x) ? " • " + qtyDesc(x) : ""}</div>
                       <div class="xsmall feed-meta">${mins ? `${ic("clock", "xs")} ${fmtDur(mins)}` : ""}${x.mine ? ` <span class="feed-tag">${t("rebook_tag")}</span>` : repeatCache.get(x.customer_id) ? ` <span class="feed-tag">${t("feed_repeat")}</span>` : ""}</div></div>
                     <div class="feed-net"><div class="xsmall muted">${t("your_net")}</div><b>${money(net)}</b>${ph ? `<div class="xsmall ok-txt">${t("per_hour", { p: money(ph) })}</div>` : ""}
                       <div class="xsmall muted" data-deadline="${searchDeadline(x)}" data-total="${SEARCH_SEC * 1000}"><span class="cd-time"></span></div></div>
@@ -2721,7 +2734,7 @@
             const isRepeat = repeatCache.get(r.customer_id);
             const pctNow = FREE() ? 0 : isRepeat ? Number(S.settings.repeat_commission_pct ?? S.settings.commission_pct) : Number(S.settings.commission_pct);
             const max = r.market_price ? Number(r.market_price) : Number(r.offered_price) + 100;
-            const stepN = Number(r.offered_price) >= 2000 ? 50 : 10;
+            const stepN = Number(r.offered_price) >= 1000 ? 50 : 10;
             const quick = [1, 2, 3].map((n) => Number(r.offered_price) + n * stepN).filter((v) => v <= max);
             const fee = (Number(r.offered_price) * pctNow) / 100;
             stage.innerHTML = `
@@ -2731,7 +2744,7 @@
                 <div class="inc-head">
                   ${ring(searchDeadline(r), SEARCH_SEC * 1000, "", "sm")}
                   <div class="grow"><div class="small" style="color:#AEB7C6">${t("new_request")}</div><b style="font-size:18px">${esc(jobName(r))}</b>
-                    <div class="small" style="color:#AEB7C6">${r.km != null ? `${ic("pin", "sm")} ${num(r.km.toFixed(1))} ${t("km")} • ` : ""}${whenText(r)}${qtyText(r) ? " • " + qtyText(r) : ""}</div></div>
+                    <div class="small" style="color:#AEB7C6">${r.km != null ? `${ic("pin", "sm")} ${num(r.km.toFixed(1))} ${t("km")} • ` : ""}${whenText(r)}${qtyDesc(r) ? " • " + qtyDesc(r) : ""}</div></div>
                   ${svcIcon(r.service, "li-ic")}
                 </div>
                 <div class="inc-body">
@@ -2743,8 +2756,8 @@
                   ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
                   <div class="mini-map" id="rmap"></div>
                   ${techEarn(r, Number(r.offered_price), pctNow)}
-                  <label style="margin-top:4px">${t("eta")}</label>
-                  <div class="seg" id="eta">${[15, 30, 45, 60].map((m) => `<button data-m="${m}" class="${m === eta ? "on" : ""}">${num(m)} ${minW(m)}</button>`).join("")}</div>
+                  ${r.when_text === "now" ? `<label style="margin-top:4px">${t("eta")}</label>
+                  <div class="seg" id="eta">${[15, 30, 45, 60].map((m) => `<button data-m="${m}" class="${m === eta ? "on" : ""}">${num(m)} ${minW(m)}</button>`).join("")}</div>` : `<div class="when-note">${ic("calendar", "sm")} ${t("when_note", { w: whenText(r) })}</div>`}
                   <button class="btn take" data-p="${r.offered_price}">${t("accept_for", { n: money(r.offered_price) })}</button>
                   ${quick.length ? `<div class="muted small center" style="margin-top:12px">${t("or_offer")}</div>
                     <div class="quick">${quick.map((v) => `<button class="q" data-p="${v}">${money(v)}<small>${t("net_short", { n: money(Math.round(v * (1 - pctNow / 100))) })}</small></button>`).join("")}</div>` : ""}
@@ -2867,7 +2880,7 @@
         render(`
           <div class="row" style="margin-bottom:12px">
             ${backBtn("#/myjobs")}${svcIcon(r.service, "li-ic")}
-            <div class="grow"><h3>${esc(jobName(r))}</h3><div class="muted small">${timeAgo(r.created_at)}${qtyText(r) ? " • " + qtyText(r) : ""}</div></div>
+            <div class="grow"><h3>${esc(jobName(r))}</h3><div class="muted small">${timeAgo(r.created_at)}${qtyDesc(r) ? " • " + qtyDesc(r) : ""}</div></div>
             ${badge(r.status)}
           </div>
           ${r.status !== "done" && r.status !== "cancelled" ? `

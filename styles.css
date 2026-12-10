@@ -1056,3 +1056,5 @@ html[dir="ltr"] .track.t2 .bar { right: auto; left: 25%; }
   .desk p { margin: 0; color: #AEB9C9; font-size: 15px; line-height: 1.7; }
   html[lang="en"] .desk .ar, html:not([lang="en"]) .desk .en { display: none; }
 }
+.dev-p { flex: none; font-size: 14px; color: var(--ink); }
+.when-note { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; padding: 10px 12px; border-radius: 12px; background: #F1F3F6; color: var(--ink-2); font-size: 14px; font-weight: 600; }
