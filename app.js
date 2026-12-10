@@ -728,11 +728,13 @@
   const jtFactors = (j) => (j && Array.isArray(j.factors) ? j.factors.filter((f) => f && f.k && Array.isArray(f.o)) : []);
   const optIdx = (f, answers) => { const i = Number((answers || {})[f.k]); return Number.isInteger(i) && i >= 0 && i < f.o.length ? i : 0; };
   const factorMult = (j, answers) => Math.min(3, Math.max(0.5, jtFactors(j).reduce((m, f) => m * Number(f.o[optIdx(f, answers)].m || 1), 1)));
-  const isUrgent = (j, when) => j && j.kind === "repair" && when === "now";
+  // the same price whatever day the customer picks; an urgency surcharge applies only if one is set in the settings
+  const urgPct = () => Number(S.settings.urgent_pct ?? 0);
+  const isUrgent = (j, when) => !!j && j.kind === "repair" && when === "now" && urgPct() > 0;
   // Mirrors the server: (visit fee + unit price x quantity) x description factors (+ urgency for repairs), never below the minimum charge
   const fairMarket = (j, qty, answers, when) => {
     const q = unitOf(j) === "job" ? 1 : qty;
-    const base = (Number(j.base_fee || 0) + Number(j.market_price) * q) * factorMult(j, answers) * (isUrgent(j, when) ? 1 + Number(S.settings.urgent_pct || 10) / 100 : 1);
+    const base = (Number(j.base_fee || 0) + Number(j.market_price) * q) * factorMult(j, answers) * (isUrgent(j, when) ? 1 + urgPct() / 100 : 1);
     return { market: Math.round(Math.max(base, Number(j.min_charge) || 0) / 10) * 10, minApplied: base < (Number(j.min_charge) || 0) };
   };
   const fText = (o) => (LANG === "en" && o.en ? o.en : o.ar);
@@ -766,7 +768,7 @@
     if (Number(b.base_fee) > 0) perks.push(["house", t("perk_visit", { n: money(b.base_fee) })]);
     if (reqLines(r)) perks.push(["list", t("perk_devices", { c: devCount(reqLines(r).length) })]);
     else if (j && unitOf(j) !== "job" && Number(b.qty) > 0) perks.push(["list", t("perk_units", { q: num(Number(b.qty)), u: uLabel(j), p: money(b.unit_price) })]);
-    if (b.urgent) perks.push(["bolt", t("perk_urgent", { n: num(Number(S.settings.urgent_pct || 10)) })]);
+    if (b.urgent) perks.push(["bolt", t("perk_urgent", { n: num(urgPct()) })]);
     if (Number(b.mult) > 1) perks.push(["chart", t("perk_complex", { n: num(Math.round((Number(b.mult) - 1) * 100)) })]);
     const fb = finishBonus(price, fee);
     if (fb > 0 && !["review", "done", "cancelled"].includes(r.status)) perks.unshift(["gift", t("perk_finish", { n: money(fb) })]);
@@ -1771,7 +1773,7 @@
     const market = () => {
       if (!units) return fairMarket(jt, qty, answers, when).market;
       const sum = units.reduce((s, l) => s + lineMarket(l), 0);
-      return Math.round(sum * (isUrgent(jt, when) ? 1 + Number(S.settings.urgent_pct || 10) / 100 : 1) / 10) * 10;
+      return Math.round(sum * (isUrgent(jt, when) ? 1 + urgPct() / 100 : 1) / 10) * 10;
     };
     const drawInspect = () => {
       const j = units ? reqJob({ lines: units, job_type_id: units[0].j }) : jt;
@@ -1804,7 +1806,7 @@
       lines.push(`<div class="row between"><span>${t("basis_unit")}</span><b>${money(jt.market_price)}${u !== "job" ? " / " + uLabel(jt) : ""}</b></div>`);
       if (u !== "job") lines.push(`<div class="row between"><span>${t("basis_qty")}</span><b>${num(qty)} ${uLabel(jt)}</b></div>`);
       jtFactors(jt).forEach((f) => { const o = f.o[optIdx(f, answers)], m = Number(o.m); if (m !== 1) lines.push(`<div class="row between"><span>${esc(fText(o))}</span><b dir="ltr">${m > 1 ? "+" : "−"}${num(Math.round(Math.abs(m - 1) * 100))}%</b></div>`); });
-      if (isUrgent(jt, when)) lines.push(`<div class="row between"><span>${t("basis_urgent")}</span><b dir="ltr">+${num(Number(S.settings.urgent_pct || 10))}%</b></div>`);
+      if (isUrgent(jt, when)) lines.push(`<div class="row between"><span>${t("basis_urgent")}</span><b dir="ltr">+${num(urgPct())}%</b></div>`);
       if (fm.minApplied) lines.push(`<div class="row between"><span>${t("basis_min")}</span><b>${money(jt.min_charge)}</b></div>`);
       lines.push(`<div class="row between basis-total"><span>${t("market_avg")}</span><b>${money(fm.market)}</b></div>`);
       lines.push(`<div class="muted xsmall" style="margin-top:6px">${t("fair_note")}</div>`);
