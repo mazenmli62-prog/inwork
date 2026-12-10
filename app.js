@@ -742,6 +742,7 @@
     return half ? `${base} ونصف` : base;
   };
   const perHour = (net, min) => (min ? Math.round((net / (min / 60)) / 10) * 10 : null);
+  const finishBonus = (price, fee) => Math.min(Math.round((Number(price) || 0) * Number(S.settings.finish_bonus_pct || 0) / 100), fee);
   const techEarn = (r, price, pct) => {
     const b = r.price_basis || {}, j = jobType(r.job_type_id), fee = Math.round(price * pct / 100), net = Math.round(price - fee);
     const perks = [];
@@ -749,6 +750,9 @@
     if (j && unitOf(j) !== "job" && Number(b.qty) > 0) perks.push(["list", t("perk_units", { q: num(Number(b.qty)), u: uLabel(j), p: money(b.unit_price) })]);
     if (b.urgent) perks.push(["bolt", t("perk_urgent", { n: num(Number(S.settings.urgent_pct || 10)) })]);
     if (Number(b.mult) > 1) perks.push(["chart", t("perk_complex", { n: num(Math.round((Number(b.mult) - 1) * 100)) })]);
+    const fb = finishBonus(price, fee);
+    if (fb > 0 && !["review", "done", "cancelled"].includes(r.status)) perks.unshift(["gift", t("perk_finish", { n: money(fb) })]);
+    if (Number(r.finish_bonus) > 0) perks.unshift(["gift", t("perk_finish_got", { n: money(r.finish_bonus) })]);
     perks.push(["cash", t("perk_parts")]);
     if (r.km != null && r.km < 3) perks.push(["pin", t("perk_near")]);
     return `<div class="earn-box">
@@ -758,6 +762,9 @@
       <div class="perks">${perks.map(([i, x]) => `<span>${ic(i, "xs")} ${x}</span>`).join("")}</div>
     </div>`;
   };
+  // the largest job value the wallet can cover in commission
+  const balCovers = (bal) => Math.max(0, Math.floor((Number(bal) || 0) / (Number(S.settings.commission_pct || 10) / 100) / 10) * 10);
+  const LOW_BAL_JOB = 300; // warn when the wallet cannot cover a typical small job
   const appPrice = (market) => Math.round(market * (1 - S.settings.discount_pct / 100) / 10) * 10;
   const floorPrice = (ap) => Math.ceil(ap * S.settings.min_offer_pct / 100);
   const searchDeadline = (r) => new Date(r.search_started_at || r.created_at).getTime() + SEARCH_SEC * 1000;
@@ -774,7 +781,7 @@
 
   // ---------------- contacts (numbers stay private until the job is live) ----------------
   async function getContact(reqId, status) {
-    if (!["on_the_way", "arrived", "working", "review"].includes(status)) return null;
+    if (!["assigned", "on_the_way", "arrived", "working", "review"].includes(status)) return null;
     const { data } = await sb.rpc("get_contact", { p_request: reqId });
     return data || null;
   }
@@ -1007,12 +1014,11 @@
       : `<div class="chk ro"><span class="box">${num(i + 1)}</span><span>${esc(x)}</span></div>`).join("")}</div>`;
   }
   const guaranteeChip = () => `<a href="#/help" class="g-chip">${ic("shieldok", "xs")} ${t("guarantee")}</a>`;
-  // customers and pros see three clear steps: on the way → working → approved
-  const STEP_OF = { assigned: 0, on_the_way: 0, arrived: 0, working: 1, review: 1, done: 2 };
+  // two steps from acceptance to the end of the work: on the way → work done
+  const STEP_OF = { assigned: 0, on_the_way: 0, arrived: 0, working: 0, review: 1, done: 1 };
   const trackStepper = (status) => {
     const idx = STEP_OF[status] ?? -1;
-    const n = 2;
-    return `<div class="track t3"><div class="bar" style="width:${(Math.max(0, idx) / n) * 66.67}%"></div>
+    return `<div class="track t2"><div class="bar" style="width:${idx >= 1 ? 50 : 0}%"></div>
       ${t("flow").map((s, i) => `<div class="st ${i <= idx ? "on" : ""}"><div class="dot">${i <= idx ? ic("check") : ""}</div>${s}</div>`).join("")}
     </div>`;
   };
@@ -1187,19 +1193,22 @@
       const go = () => run($("#go"), async () => {
         phone = normPhone($("#ph").value);
         if (!/^01\d{9}$/.test(phone)) throw new Error(t("e_phone"));
-        const { data: exists, error } = await sb.rpc("phone_exists", { p_phone: phone });
+        const { data: kind, error } = await sb.rpc("phone_account_type", { p_phone: phone });
         if (error) throw error;
-        exists ? stepLogin() : stepRegister();
+        kind ? stepLogin(kind) : stepRegister();
       });
       $("#go").onclick = go;
       $("#ph").onkeydown = (e) => { if (e.key === "Enter") go(); };
     };
 
-    const stepLogin = () => {
+    const stepLogin = (kind) => {
+      // every number belongs to one account type; say so before signing in to the other one
+      const other = (kind === "technician" || kind === "customer") && kind !== role;
       render(`
         ${hero(t("welcome_back"), `<span style="direction:ltr;display:inline-block">${esc(phone)}</span>`)}
         <div class="card auth-card">
           <button class="back" id="back">${ic("back", "sm rtl-flip")} ${t("change_phone")}</button>
+          ${kind === "technician" || kind === "customer" ? `<div class="acc-kind ${other ? "warn" : ""}">${ic(kind === "technician" ? "tools" : "house", "sm")}<div class="grow"><b>${t(kind === "technician" ? "acc_is_t" : "acc_is_c")}</b>${other ? `<div class="xsmall">${t("acc_other_hint")}</div>` : ""}</div></div>` : ""}
           <label>${t("password")}</label>
           <input id="pw" type="password" autocomplete="current-password" />
           <button class="btn dark" id="go">${t("login")}</button>
@@ -2432,20 +2441,22 @@
       <h1>${t("tech_onb")}</h1>
       <div class="muted" style="margin-bottom:12px">${t("tech_onb_sub")}</div>
       <div class="card">
-        <label style="margin-top:0">${t("your_trade")}</label>
+        <label style="margin-top:0">${t("your_trade")}</label><div class="muted xsmall" style="margin:-4px 0 6px">${t("one_trade_note")}</div>
         ${GROUPS.map(([g, list]) => `<div class="grp-h">${t(g)}</div><div class="tiles" id="svcs-${g}">${list.map((k) => `<div class="tile pick ${chosen.has(k) ? "on" : ""}" data-s="${k}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></div>`).join("")}</div>`).join("")}
         <label>${t("work_area")}</label><input id="area" placeholder="${t("area_ph")}" value="${esc(p.area)}" />
         <label>${t("years")}</label><input id="yrs" type="number" inputmode="numeric" min="0" max="60" value="${p.years_exp ?? ""}" />
-        <label>${t("id_front")}</label><input id="idf" type="file" accept="image/*" />
-        <label>${t("id_back")}</label><input id="idb" type="file" accept="image/*" />
+        <label>${t("id_photos")}</label>
+        ${photoTile("idf", t("id_front"))}
+        ${photoTile("idb", t("id_back"))}
         <div class="card flat row" style="margin-top:12px">${ic("shield")}<div class="muted small">${t("id_note")}</div></div>
         <button class="btn" id="go">${t("submit_review")}</button>
       </div>`);
+    // one trade per pro
     $$(".tile.pick").forEach((b) => (b.onclick = () => {
-      const k = b.dataset.s;
-      chosen.has(k) ? chosen.delete(k) : chosen.add(k);
-      b.classList.toggle("on", chosen.has(k));
+      chosen.clear(); chosen.add(b.dataset.s);
+      $$(".tile.pick").forEach((x) => x.classList.toggle("on", x === b));
     }));
+    bindPhotoTile("idf"); bindPhotoTile("idb");
     $("#go").onclick = (e) => run(e.currentTarget, async () => {
       if (!chosen.size) throw new Error(t("e_trade"));
       if (!$("#area").value.trim()) throw new Error(t("e_area"));
@@ -2461,6 +2472,14 @@
     });
   }
 
+  // a photo picker that looks like the rest of the app and shows the chosen picture
+  const photoTile = (id, label) => `<label class="up-tile" for="${id}"><span class="up-prev" id="${id}-prev">${ic("camera")}</span>
+      <span class="grow"><b>${label}</b><span class="muted xsmall up-state" id="${id}-st">${t("up_pick")}</span></span>${ic("chev", "sm rtl-flip")}</label>
+    <input id="${id}" type="file" accept="image/*" class="hidden" />`;
+  const bindPhotoTile = (id) => { const inp = $("#" + id); if (!inp) return; inp.onchange = () => { const f = inp.files[0];
+    $("#" + id + "-prev").innerHTML = f ? `<img src="${URL.createObjectURL(f)}" alt=""/>` : ic("camera");
+    $("#" + id + "-st").textContent = f ? t("up_done") : t("up_pick"); inp.closest && $("#" + id + "-prev").parentElement.classList.toggle("done", !!f); }; };
+  const resetPhotoTile = (id) => { const inp = $("#" + id); if (!inp) return; inp.value = ""; $("#" + id + "-prev").innerHTML = ic("camera"); $("#" + id + "-st").textContent = t("up_pick"); $("#" + id + "-prev").parentElement.classList.remove("done"); };
   function viewTechPending() {
     const p = S.profile;
     const blocked = p.status === "blocked";
@@ -2469,7 +2488,9 @@
         ${blocked ? ic("alert", "lg") : `<div class="radar"><span></span><span></span><span></span><div class="core">${ic("shield")}</div></div>`}
         <h3>${t(blocked ? "blocked" : "in_review")}</h3>
         <div class="muted">${t(blocked ? "blocked_sub" : "in_review_sub")}</div>
+        ${blocked ? "" : `<div class="review-eta">${ic("clock", "sm")} ${t("review_eta")}</div>`}
       </div>
+      <a class="btn wa-btn" target="_blank" rel="noopener" href="https://wa.me/${CFG.SUPPORT_WHATSAPP}?text=${encodeURIComponent(t(blocked ? "support_msg_blocked" : "support_msg_review", { n: p.full_name || "", p: p.phone || "" }))}">${ic("wa", "sm")} ${t("contact_support_wa")}</a>
       <button class="btn ghost" id="out">${ic("logout", "sm")} ${t("logout")}</button>`);
     $("#out").onclick = () => signOutHere();
     every(15000, async () => {
@@ -2504,6 +2525,7 @@
         ${online ? `<div class="km-pick"><span class="small">${t("work_km_q")}</span><div class="seg" id="workKm">${[5, 10, 15].map((k) => `<button data-k="${k}" class="${k === Number(p.work_km || RADIUS_KM) ? "on" : ""}">${num(k)} ${t("km")}</button>`).join("")}</div>
           <div class="muted xsmall">${t("work_km_note")}</div></div>` : ""}
       </div>
+      ${balCovers(p.wallet_balance) < LOW_BAL_JOB ? `<a class="low-bal" href="#/wallet">${ic("wallet", "sm")}<div class="grow"><b>${t("low_bal_t")}</b><div class="xsmall">${t("low_bal_sub", { n: money(balCovers(p.wallet_balance)) })}</div></div>${ic("chev", "sm rtl-flip")}</a>` : ""}
       ${online && pushSupported() && !pushOn() ? `<button class="notif-nudge" id="nudge">${ic("bell", "sm")} ${t("notif_enable")} <span class="muted xsmall">${t("notif_sub")}</span></button>` : ""}
       <div id="stage"></div>`);
     if ($("#nudge")) $("#nudge").onclick = (e) => run(e.currentTarget, async () => { if (await enablePush(false)) $("#nudge").remove(); });
@@ -2734,7 +2756,7 @@
         <div class="card"><div class="num">${money(sum(done, net))}</div><div class="muted small">${t("all_time")} • ${t("net_earn")}</div></div>
         <div class="card"><div class="num">${done.length ? money(sum(done, net) / done.length) : "—"}</div><div class="muted small">${t("avg_job")}</div></div>
         <div class="card"><div class="num">★ ${num(Number(S.profile.rating_avg || 0).toFixed(1))}</div><div class="muted small">${t("rating")} (${num(S.profile.rating_count || 0)})</div></div>
-        <div class="card"><div class="num">${started ? num(Math.round((done.length / started) * 100)) + "%" : "—"}</div><div class="muted small">${t("completion")}</div></div>
+        <div class="card"><div class="num">${started && done.length ? num(Math.round((done.length / started) * 100)) + "%" : "—"}</div><div class="muted small">${t("completion")}</div></div>
         <div class="card"><div class="num">${money(sum(done, (r) => Number(r.final_price || 0)))}</div><div class="muted small">${t("gross")}</div></div>
         <div class="card"><div class="num">${money(sum(done, (r) => Number(r.commission || 0)))}</div><div class="muted small">${t("fees")}</div></div>
       </div>
@@ -2800,8 +2822,8 @@
             </div>` : ""}
           </div>
           ${next === "review" && matList(r).length && !r.parts_mode
-            ? `<div class="parts-done wait">${ic("clock", "sm")}<div class="grow"><b>${t("parts_waiting")}</b><div class="xsmall">${t("finish_after_parts")}</div></div></div><button class="btn ok" disabled>${t("next_review")}</button>`
-            : next ? `<button class="btn ${next === "review" ? "ok" : ""}" id="next">${t("next_" + next)}</button>` : ""}
+            ? `<div class="parts-done wait">${ic("clock", "sm")}<div class="grow"><b>${t("parts_waiting")}</b><div class="xsmall">${t("finish_after_parts")}</div></div></div><button class="btn ok" disabled>${finishBonus(r.final_price, Number(r.commission) || 0) > 0 ? t("next_review_bonus", { n: money(finishBonus(r.final_price, Number(r.commission) || 0)) }) : t("next_review")}</button>`
+            : next ? `<button class="btn ${next === "review" ? "ok" : ""}" id="next">${next === "review" && finishBonus(r.final_price, Number(r.commission) || 0) > 0 ? t("next_review_bonus", { n: money(finishBonus(r.final_price, Number(r.commission) || 0)) }) : t("next_" + next)}</button>` : ""}
           ${r.status === "review" && r.review_hold ? `<div class="card hold-card">
               <div class="row"><div class="li-ic hold-ic">${ic("flag")}</div><div class="grow"><h3>${t("hold_tech_t")}</h3><div class="muted small">${t("hold_tech_sub")}</div></div></div>
               <a class="btn light small" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("hold_read")}</a>
@@ -2824,6 +2846,7 @@
           if (next === "on_the_way") startBroadcast(r.id);
           const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: next });
           if (e2) throw e2;
+          if (next === "review") { const fb = finishBonus(r.final_price, Number(r.commission) || 0); if (fb > 0) toast(t("bonus_added", { n: money(fb) })); }
           if (next === "on_the_way") { location.hash = "#/nav/" + r.id; return; }
           await draw();
         });
@@ -2892,7 +2915,7 @@
             <a class="btn light small" style="width:auto;margin:0" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}&travelmode=driving">${ic("link", "xs")} ${t("nav_google")}</a>
           </div>
           <div class="nav-hint muted xsmall" id="nhint">${ic("bolt", "xs")} ${t("nav_screen")}</div>
-          ${r.status === "on_the_way" || r.status === "assigned" ? `<button class="btn ok" id="arr">${ic("pin", "sm")} ${t(r.status === "assigned" ? "next_on_the_way" : "next_arrived")}</button>` : ""}
+          ${["assigned", "on_the_way", "arrived"].includes(r.status) ? `<button class="btn ok" id="arr">${ic("pin", "sm")} ${t("next_working")}</button>` : ""}
         </div>
       </div>`, true);
     try { if ("wakeLock" in navigator) S.wake = await navigator.wakeLock.request("screen"); } catch (e) { /* not supported */ }
@@ -2969,11 +2992,9 @@
       }, (e) => toast(t("e_gps"), true), { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
     }
     if ($("#arr")) $("#arr").onclick = (e) => run(e.currentTarget, async () => {
-      const nx = r.status === "assigned" ? "on_the_way" : "arrived";
-      const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: nx });
+      const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: "working" });
       if (e2) throw e2;
-      if (nx === "arrived") { stopBroadcast(); location.hash = "#/job/" + r.id; }
-      else { r.status = "on_the_way"; $("#arr").innerHTML = `${ic("pin", "sm")} ${t("next_arrived")}`; }
+      stopBroadcast(); location.hash = "#/job/" + r.id;
     });
   }
 
@@ -2984,6 +3005,7 @@
         <div style="color:#AEB7C6">${t("balance")}</div>
         <div class="price" id="bal" style="color:#fff;font-size:34px">${money(p.wallet_balance)}</div>
         <div class="small" style="color:#AEB7C6">${t("commission_line", { n: num(S.settings.commission_pct) })}</div>
+        <div class="bal-cover">${ic("check", "xs")} ${t("bal_covers", { n: money(balCovers(p.wallet_balance)) })}</div>
       </div>
       <div class="card">
         <h3>${t("topup")}</h3>
@@ -2991,7 +3013,7 @@
         <label>${t("amount")}</label><input id="amt" type="number" inputmode="numeric" />
         <label>${t("method")}</label>
         <div class="seg" id="mth">${["Vodafone Cash", "InstaPay", "Fawry"].map((m, i) => `<button data-m="${m}" class="${i === 0 ? "on" : ""}">${m}</button>`).join("")}</div>
-        <label>${t("receipt")}</label><input id="shot" type="file" accept="image/*" />
+        <label>${t("receipt")}</label>${photoTile("shot", t("receipt_pick"))}
         <button class="btn" id="send">${t("send_topup")}</button>
       </div>
       <h2>${t("transactions")}</h2><div id="tx"><div class="loading"><div class="spinner"></div></div></div>`);
@@ -3012,6 +3034,7 @@
         </div>`).join("")}</div>` : `<div class="empty">${ic("wallet")}<div>${t("no_tx")}</div></div>`;
     };
     await draw();
+    bindPhotoTile("shot");
     $("#send").onclick = (e) => run(e.currentTarget, async () => {
       const amount = Number($("#amt").value);
       if (!(amount > 0)) throw new Error(t("e_amount"));
@@ -3019,7 +3042,7 @@
       const path = await upload("private", $("#shot").files[0], "topup");
       const { error } = await sb.from("wallet_tx").insert({ technician_id: p.id, type: "topup", amount, method, screenshot_path: path, status: "pending" });
       if (error) throw error;
-      $("#amt").value = ""; $("#shot").value = "";
+      $("#amt").value = ""; resetPhotoTile("shot");
       toast(t("topup_sent"));
       await draw();
     });

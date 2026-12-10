@@ -987,3 +987,23 @@ html[dir="ltr"] .track.t3 .bar { right: auto; left: 16.67%; }
 .gmaps-shops { margin: 8px 0 6px; }
 .role-seg { margin: 0 0 14px; }
 .role-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.acc-kind { display: flex; gap: 10px; align-items: flex-start; background: #F4F6FA; border-radius: 14px; padding: 10px 12px; margin: 6px 0 4px; }
+.acc-kind.warn { background: #FFF6E6; }
+/* two-step tracker */
+.track.t2::before { right: 25%; left: 25%; }
+.track.t2 .bar { right: 25%; }
+.track.t2 .st { width: 50%; font-size: 12.5px; }
+html[dir="ltr"] .track.t2 .bar { right: auto; left: 25%; }
+/* photo picker */
+.up-tile { display: flex; align-items: center; gap: 12px; border: 1.5px dashed #CBD2DE; border-radius: 16px; padding: 10px 12px; margin: 8px 0; cursor: pointer; background: #FAFBFD; }
+.up-tile.done { border-style: solid; border-color: var(--ok); background: #F3FBF7; }
+.up-prev { width: 52px; height: 52px; border-radius: 12px; background: #EEF1F6; display: grid; place-items: center; overflow: hidden; flex: none; color: #5B6577; }
+.up-prev img { width: 100%; height: 100%; object-fit: cover; }
+.up-tile b { display: block; font-size: 14px; }
+.up-state { display: block; margin-top: 2px; }
+/* pending review */
+.review-eta { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; background: #F4F6FA; border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+.wa-btn { background: #1FAF5A; color: #fff; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+/* wallet coverage + low balance */
+.bal-cover { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; background: rgba(255,255,255,.08); color: #D9F5E8; border-radius: 999px; padding: 5px 12px; font-size: 12.5px; }
+.low-bal { display: flex; align-items: center; gap: 10px; background: #FFF6E6; border: 1px solid #F6D9A6; color: #7A4B00; border-radius: 16px; padding: 12px 14px; margin-bottom: 12px; text-decoration: none; }
