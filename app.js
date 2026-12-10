@@ -1195,6 +1195,18 @@
         if (!/^01\d{9}$/.test(phone)) throw new Error(t("e_phone"));
         const { data: kind, error } = await sb.rpc("phone_account_type", { p_phone: phone });
         if (error) throw error;
+        // a number registered as one type cannot be used as the other: stop and say so
+        if ((kind === "technician" || kind === "customer") && kind !== role) {
+          const isT = kind === "technician";
+          openModal(`<div class="center">${ic("alert", "lg")}</div><h3 class="center">${t(isT ? "wrong_type_t" : "wrong_type_c")}</h3>
+            <div class="muted center">${t(isT ? "wrong_type_t_sub" : "wrong_type_c_sub")}</div>
+            <button class="btn dark" id="m-sw">${t(isT ? "login_as_t" : "login_as_c")}</button>
+            <button class="btn link" id="m-no">${t("use_other_number")}</button>`, (m) => {
+            $("#m-sw", m).onclick = () => { closeModal(); setRole(kind); stepLogin(kind); };
+            $("#m-no", m).onclick = () => { closeModal(); $("#ph").focus(); $("#ph").select && $("#ph").select(); };
+          });
+          return;
+        }
         kind ? stepLogin(kind) : stepRegister();
       });
       $("#go").onclick = go;
