@@ -3322,8 +3322,8 @@
   async function adminStats() {
     render(`<h1>${t("stats")}</h1><div id="k"><div class="loading"><div class="spinner"></div></div></div>`);
     const { data: reqs } = await sb.from("requests").select("status,final_price,commission,created_at").limit(5000);
-    const { count: techs } = await sb.from("profiles").select("id", { count: "exact", head: true }).eq("role", "technician").eq("status", "approved");
-    const { count: custs } = await sb.from("profiles").select("id", { count: "exact", head: true }).eq("role", "customer");
+    const { count: techs } = await sb.from("profiles").select("id", { count: "exact", head: true }).eq("role", "technician").eq("status", "approved").is("deleted_at", null);
+    const { count: custs } = await sb.from("profiles").select("id", { count: "exact", head: true }).eq("role", "customer").is("deleted_at", null);
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const month = new Date(today.getFullYear(), today.getMonth(), 1);
     const sum = (arr, f) => arr.reduce((s, r) => s + Number(r[f] || 0), 0);
