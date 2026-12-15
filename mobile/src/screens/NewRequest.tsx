@@ -162,8 +162,9 @@ export default function NewRequest() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View>
         <MapPick ref={mapRef} start={CAIRO} height={260 + insets.top} onMove={(p) => setCenter(p)} onUserMove={() => { setLocated(true); setFromSaved(null); setStreetEdited(false); }} />
-        <Pressable onPress={() => router.back()} style={[st.round, { top: insets.top + 10, right: 14 }]} hitSlop={6}>
-          <Icon name="arrow-right" size={22} color={C.ink} />
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={[st.backPill, { top: insets.top + 10, right: 14 }]} hitSlop={6} accessibilityRole="button" accessibilityLabel={t("back_home")}>
+          <Icon name="arrow-right" size={20} color={C.ink} />
+          <Text style={st.backText}>{t("home_short")}</Text>
         </Pressable>
         <Pressable onPress={() => locate(false)} style={[st.round, { bottom: 34, left: 14 }]} hitSlop={6} accessibilityLabel={t("my_location")}>
           <Icon name="crosshairs-gps" size={22} color={C.ink} />
@@ -350,7 +351,9 @@ export default function NewRequest() {
 }
 
 const st = StyleSheet.create({
-  round: { position: "absolute", width: 44, height: 44, borderRadius: 22, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
+  backPill: { position: "absolute", zIndex: 20, elevation: 8, flexDirection: row, alignItems: "center", gap: 6, height: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: "#fff", shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  backText: { fontSize: 15, fontWeight: "800", color: C.ink },
+  round: { position: "absolute", zIndex: 20, width: 44, height: 44, borderRadius: 22, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 8 },
   sheet: { flex: 1, marginTop: -22, backgroundColor: C.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
   head: { flexDirection: row, alignItems: "center", gap: 10 },
   title: { ...rtl, flex: 1, fontSize: 21, fontWeight: "800", color: C.text },
