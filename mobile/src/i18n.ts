@@ -1,56 +1,62 @@
-// Formal Modern Standard Arabic, matching the web app.
-export const T = {
-  hero_c: "فني موثوق\nبسعر أقل من السوق",
-  hero_c_sub: "صف العطل، وسيرسل لك الفنيون القريبون عروضهم خلال دقائق.",
-  hero_t: "انضم إلى inwork\nواحصل على عمل يوميًا",
-  hero_t_sub: "استقبل طلبات العملاء القريبين منك، وحدّد سعرك بنفسك.",
-  your_phone: "رقم هاتفك",
-  once_only: "التسجيل مرة واحدة فقط، وبعدها يفتح التطبيق مباشرة.",
-  continue: "متابعة",
-  verified: "فنيون موثّقون",
-  guarantee: "ضمان 30 يومًا",
-  role_c: "أحتاج إلى فني",
-  role_t: "أنا فني",
-  welcome_back: "مرحبًا بعودتك",
-  change_phone: "تغيير الرقم",
-  acc_is_t: "هذا الرقم مسجّل كحساب فني",
-  acc_is_c: "هذا الرقم مسجّل كحساب عميل",
-  acc_other_hint: "كل رقم يرتبط بنوع حساب واحد. لفتح حساب من النوع الآخر استخدم رقمًا مختلفًا.",
-  password: "كلمة المرور",
-  login: "دخول",
-  first_time: "أول مرة معنا؟",
-  one_step: "خطوة واحدة وتبدأ",
-  acc_type: "نوع الحساب",
-  your_name: "الاسم",
-  make_pw: "أنشئ كلمة مرور (6 أحرف على الأقل)",
-  ref_code_ph: "كود الدعوة (اختياري)",
-  lets_go: "ابدأ",
-  terms_agree: "بالتسجيل، أنت توافق على",
-  terms_link: "الشروط وسياسة الخصوصية",
-  e_phone: "أدخل رقم هاتف مصري صحيح",
-  e_name: "أدخل اسمك",
-  e_pw: "يجب ألا تقل كلمة المرور عن 6 أحرف أو أرقام",
-  e_activate: "يحتاج حسابك إلى تفعيل. تواصل مع الدعم",
+import AR from "./ar.json";
+
+// Formal Modern Standard Arabic, shared with the web app (ar.json is exported from the web i18n.js).
+const EXTRA: Record<string, string> = {
   e_login: "كلمة المرور غير صحيحة",
   e_net: "تعذّر الاتصال. تحقّق من الإنترنت وحاول مرة أخرى",
-  wrong_type_t: "هذا الرقم مسجّل كحساب فني",
-  wrong_type_c: "هذا الرقم مسجّل كحساب عميل",
-  wrong_type_t_sub: "لا يمكن استخدام هذا الرقم لحساب عميل. للدخول إلى حساب الفني اختر «أنا فني»، ولفتح حساب عميل استخدم رقمًا آخر.",
-  wrong_type_c_sub: "لا يمكن استخدام هذا الرقم لحساب فني. للدخول إلى حساب العميل اختر «أحتاج إلى فني»، ولفتح حساب فني استخدم رقمًا آخر.",
-  login_as_t: "الدخول إلى حساب الفني",
-  login_as_c: "الدخول إلى حساب العميل",
-  use_other_number: "استخدام رقم آخر",
-  hello: "مرحبًا،",
-  logout: "تسجيل الخروج",
   acc_c: "حساب عميل",
   acc_t: "حساب فني",
   preview_title: "نسخة تجريبية من التطبيق",
-  preview_body: "تم تسجيل الدخول بنجاح إلى قاعدة البيانات نفسها التي يعمل عليها الموقع. بقية الشاشات قيد البناء.",
+  preview_body: "تم تسجيل الدخول بنجاح إلى قاعدة البيانات نفسها التي يعمل عليها الموقع. شاشات الفني قيد البناء.",
+  hello_c: "مرحبًا،",
+  verified_full: "فنيون موثّقون",
+  req_sent: "تم إرسال طلبك",
+  req_sent_sub: "نرسل طلبك الآن إلى الفنيين القريبين، وستصلك عروضهم خلال دقائق.",
+  offers_soon: "شاشة العروض المباشرة قيد البناء، وستظهر هنا في التحديث القادم.",
+  back_home: "العودة إلى الرئيسية",
+  loc_denied: "اسمح للتطبيق بالوصول إلى موقعك، أو حرّك الخريطة يدويًا",
+  my_location: "موقعي",
+  choose_job_first: "اختر نوع الخدمة لعرض السعر",
+  photos_max: "حتى 3 صور",
+  price_after_choice: "السعر",
+  remove: "حذف",
 };
+const DICT: Record<string, string> = { ...(AR as Record<string, string>), ...EXTRA };
+
+const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+export const num = (n: number | string) => {
+  const v = Math.round(Number(n || 0));
+  const s = Math.abs(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "٬");
+  return (v < 0 ? "-" : "") + s.replace(/\d/g, (d) => AR_DIGITS[Number(d)]);
+};
+export const numD = (n: number) => String(n).replace(/\d/g, (d) => AR_DIGITS[Number(d)]);
+
+export function t(key: string, params?: Record<string, string | number>): string {
+  let s = DICT[key] ?? key;
+  if (params) for (const [k, v] of Object.entries(params)) s = s.split(`{${k}}`).join(String(v));
+  return s;
+}
+export const money = (n: number) => `${num(n)} ${t("currency")}`;
+
+const AR_CNT: Record<string, string[]> = {
+  devices: ["جهاز واحد", "جهازان", "{n} أجهزة", "{n} جهازًا"],
+  offers: ["عرض واحد", "عرضان", "{n} عروض", "{n} عرضًا"],
+  reqs: ["طلب واحد", "طلبان", "{n} طلبات", "{n} طلبًا"],
+};
+export const cnt = (key: string, n: number) => {
+  n = Math.round(Number(n) || 0);
+  const f = AR_CNT[key];
+  const w = n === 1 ? f[0] : n === 2 ? f[1] : n >= 3 && n <= 10 ? f[2] : f[3];
+  return w.replace("{n}", num(n));
+};
+export const nServices = (n: number) => (n === 1 ? "خدمة واحدة" : n === 2 ? "خدمتان" : n <= 10 ? `${num(n)} خدمات` : `${num(n)} خدمة`);
+
+// legacy export used by the sign-in screen
+export const T = new Proxy({} as Record<string, string>, { get: (_o, k: string) => t(k) });
 
 export function friendlyError(e: any): string {
   const m = String(e?.message || e || "");
-  if (/Invalid login credentials/i.test(m)) return T.e_login;
-  if (/network|fetch|Failed to fetch/i.test(m)) return T.e_net;
-  return m || T.e_net;
+  if (/Invalid login credentials/i.test(m)) return t("e_login");
+  if (/network|fetch|Failed to fetch/i.test(m)) return t("e_net");
+  return m || t("e_net");
 }

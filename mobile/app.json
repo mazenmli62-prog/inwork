@@ -25,7 +25,20 @@
     },
     "plugins": [
       "expo-router",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "يستخدم inwork موقعك لتحديد عنوان الزيارة وعرض أقرب الفنيين إليك."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "يستخدم inwork صورك لإرفاق صور المشكلة بالطلب.",
+          "cameraPermission": "يستخدم inwork الكاميرا لتصوير المشكلة وإرفاقها بالطلب."
+        }
+      ]
     ],
     "owner": "in-work",
     "scheme": "inwork",

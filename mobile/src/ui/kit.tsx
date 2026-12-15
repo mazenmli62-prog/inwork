@@ -78,3 +78,32 @@ export const s = StyleSheet.create({
   segTextOn: { color: C.ink },
   err: { ...rtl, color: C.danger, backgroundColor: C.dangerSoft, borderRadius: R.sm, padding: 12, marginTop: 14, fontSize: 14, lineHeight: 20 },
 });
+
+export function Chip({ label, on, onPress }: { label: string; on?: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={[ks.chip, on && ks.chipOn]} accessibilityState={{ selected: !!on }}>
+      <Text style={[ks.chipText, on && ks.chipTextOn]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function Stepper({ value, onChange, min = 1, max = 1000 }: { value: number; onChange: (v: number) => void; min?: number; max?: number }) {
+  return (
+    <View style={ks.stepper}>
+      <Pressable style={ks.stepBtn} onPress={() => onChange(Math.min(max, value + 1))}><Text style={ks.stepSign}>+</Text></Pressable>
+      <Text style={ks.stepVal}>{String(value).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)])}</Text>
+      <Pressable style={ks.stepBtn} onPress={() => onChange(Math.max(min, value - 1))}><Text style={ks.stepSign}>−</Text></Pressable>
+    </View>
+  );
+}
+
+export const ks = StyleSheet.create({
+  chip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, borderWidth: 1.5, borderColor: C.line, backgroundColor: "#fff" },
+  chipOn: { borderColor: C.brand, backgroundColor: C.brandSoft },
+  chipText: { fontSize: 14, fontWeight: "600", color: C.text, writingDirection: "rtl" },
+  chipTextOn: { color: C.brandDark },
+  stepper: { flexDirection: row, alignItems: "center", alignSelf: "flex-end", backgroundColor: C.bg, borderRadius: R.md, padding: 4 },
+  stepBtn: { width: 44, height: 44, borderRadius: R.sm, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
+  stepSign: { fontSize: 22, fontWeight: "700", color: C.ink },
+  stepVal: { minWidth: 64, textAlign: "center", fontSize: 20, fontWeight: "800", color: C.ink },
+});

@@ -152,7 +152,7 @@ export default function AuthScreen() {
 
           {step === "phone" && (
             <View style={st.trust}>
-              <Text style={st.trustText}>✓ {T.verified}</Text>
+              <Text style={st.trustText}>✓ {T.verified_full}</Text>
               <View style={st.dot} />
               <Text style={st.trustText}>✓ {T.guarantee}</Text>
             </View>
