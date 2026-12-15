@@ -30,7 +30,7 @@
     "owner": "in-work",
     "scheme": "inwork",
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "sdkVersion"
     },
     "experiments": {
       "typedRoutes": true

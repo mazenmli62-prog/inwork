@@ -46,7 +46,7 @@ jobs:
           cat /tmp/update.json
           node -e '
             const u=JSON.parse(require("fs").readFileSync("/tmp/update.json","utf8"));
-            const g=u[0].group; const pid=u[0].projectId||"";
+            const g=u[0].group; const pid=JSON.parse(require("fs").readFileSync("app.json","utf8")).expo.extra.eas.projectId;
             const link="https://expo.dev/accounts/in-work/projects/inwork/updates/"+g;
             require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, "### Open in Expo Go\n\n"+link+"\n\nexp://u.expo.dev/"+pid+"/group/"+g+"\n");
             console.log("UPDATE_LINK", link); console.log("EXPO_GO", "exp://u.expo.dev/"+pid+"/group/"+g);'
