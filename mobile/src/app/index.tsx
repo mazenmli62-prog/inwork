@@ -1,7 +1,7 @@
 import { store } from "../data";
 import CustomerHome from "../screens/CustomerHome";
-import HomeScreen from "../screens/HomeScreen";
+import TechHome from "../screens/TechHome";
 
 export default function Index() {
-  return store.profile?.role === "technician" ? <HomeScreen /> : <CustomerHome />;
+  return store.profile?.role === "technician" ? <TechHome /> : <CustomerHome />;
 }

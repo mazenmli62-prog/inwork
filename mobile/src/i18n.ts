@@ -21,6 +21,14 @@ const EXTRA: Record<string, string> = {
   photos_max: "حتى 3 صور",
   price_after_choice: "السعر",
   remove: "حذف",
+  confirm: "تأكيد",
+  assigned_title: "تم الاتفاق مع الفني",
+  assigned_sub: "سيتواصل معك الفني. شاشة التتبع المباشر والمحادثة قيد البناء وستظهر في التحديث القادم.",
+  job_title: "عمل جديد",
+  job_soon: "شاشة تنفيذ العمل (التتبع والمحادثة والقطع) قيد البناء وستظهر في التحديث القادم.",
+  finish_onb_web: "أكمل تسجيلك كفني ورفع صور البطاقة من الموقع inwork.vercel.app، ثم ارجع إلى التطبيق.",
+  loc_needed: "نحتاج إلى موقعك لإظهار الطلبات القريبة منك",
+  offer_ended_short: "انتهت مدته",
 };
 const DICT: Record<string, string> = { ...(AR as Record<string, string>), ...EXTRA };
 
@@ -30,7 +38,7 @@ export const num = (n: number | string) => {
   const s = Math.abs(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "٬");
   return (v < 0 ? "-" : "") + s.replace(/\d/g, (d) => AR_DIGITS[Number(d)]);
 };
-export const numD = (n: number) => String(n).replace(/\d/g, (d) => AR_DIGITS[Number(d)]);
+export const numD = (n: number | string) => String(n).replace(/\d/g, (d) => AR_DIGITS[Number(d)]);
 
 export function t(key: string, params?: Record<string, string | number>): string {
   let s = DICT[key] ?? key;
@@ -40,6 +48,10 @@ export function t(key: string, params?: Record<string, string | number>): string
 export const money = (n: number) => `${num(n)} ${t("currency")}`;
 
 const AR_CNT: Record<string, string[]> = {
+  years: ["سنة واحدة", "سنتان", "{n} سنوات", "{n} سنة"],
+  techs: ["فني واحد متاح", "فنيان متاحان", "{n} فنيين متاحين", "{n} فنيًا متاحًا"],
+  done: ["طلب واحد مكتمل", "طلبان مكتملان", "{n} طلبات مكتملة", "{n} طلبًا مكتملًا"],
+  cancels: ["ألغى مرة واحدة بعد الاتفاق", "ألغى مرتين بعد الاتفاق", "ألغى {n} مرات بعد الاتفاق", "ألغى {n} مرة بعد الاتفاق"],
   devices: ["جهاز واحد", "جهازان", "{n} أجهزة", "{n} جهازًا"],
   offers: ["عرض واحد", "عرضان", "{n} عروض", "{n} عرضًا"],
   reqs: ["طلب واحد", "طلبان", "{n} طلبات", "{n} طلبًا"],
@@ -50,6 +62,8 @@ export const cnt = (key: string, n: number) => {
   const w = n === 1 ? f[0] : n === 2 ? f[1] : n >= 3 && n <= 10 ? f[2] : f[3];
   return w.replace("{n}", num(n));
 };
+export const minW = (n: number) => (n >= 3 && n <= 10 ? "دقائق" : "دقيقة");
+export const nJobs = (n: number) => { n = Number(n) || 0; return n === 0 ? "لا أعمال بعد" : n === 1 ? "عمل واحد" : n === 2 ? "عملان" : n <= 10 ? `${num(n)} أعمال` : `${num(n)} عملًا`; };
 export const nServices = (n: number) => (n === 1 ? "خدمة واحدة" : n === 2 ? "خدمتان" : n <= 10 ? `${num(n)} خدمات` : `${num(n)} خدمة`);
 
 // legacy export used by the sign-in screen

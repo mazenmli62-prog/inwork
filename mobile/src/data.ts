@@ -111,3 +111,72 @@ export function searchIssues(q: string) {
   return { jobs, svcs };
 }
 export { money, num };
+
+// ---------- requests, offers, technicians ----------
+export const SEARCH_SEC = 600;   // customer search window
+export const OFFER_SEC = 180;    // each offer stays open 3 minutes
+export const RADIUS_KM = 5;
+export const LIVE = ["assigned", "on_the_way", "arrived"];
+export const FREE = () => !!store.settings.free_launch;
+export const searchDeadline = (r: any) => new Date(r.search_started_at || r.created_at).getTime() + SEARCH_SEC * 1000;
+export const offerDeadline = (o: any) => new Date(o.updated_at || o.created_at).getTime() + OFFER_SEC * 1000;
+export const whenText = (r: any) => t("when_" + r.when_text) + (r.time_slot && r.time_slot !== "any" && r.when_text !== "now" ? " • " + t("slot_" + r.time_slot) : "");
+export function distanceKm(a1?: number | null, o1?: number | null, a2?: number | null, o2?: number | null) {
+  if ([a1, o1, a2, o2].some((v) => v == null)) return null;
+  const R = 6371, toR = (x: number) => (x * Math.PI) / 180;
+  const dA = toR(a2! - a1!), dO = toR(o2! - o1!);
+  const h = Math.sin(dA / 2) ** 2 + Math.cos(toR(a1!)) * Math.cos(toR(a2!)) * Math.sin(dO / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+export async function profilesMap(ids: string[]) {
+  ids = [...new Set(ids.filter(Boolean))];
+  if (!ids.length) return {} as Record<string, any>;
+  const { data } = await sb.from("profiles").select("id,role,status,full_name,rating_avg,rating_count,jobs_count,lat,lng,avatar_url,years_exp,area,services,created_at").in("id", ids);
+  const map: Record<string, any> = {};
+  (data || []).forEach((p: any) => (map[p.id] = p));
+  return map;
+}
+export const ansShort = (r: any) => {
+  const ls = reqLines(r);
+  if (ls) return ls.length === 1 ? jtFactors(jobType(ls[0].j)).map((f) => f.o[optIdx(f, ls[0].a)].ar).join(" • ") : "";
+  return jtFactors(jobType(r.job_type_id)).map((f) => f.o[optIdx(f, r.answers)].ar).join(" • ");
+};
+export const qtyText = (r: any) => {
+  const ls = reqLines(r); if (ls) return cnt("devices", ls.length);
+  const j = jobType(r.job_type_id); return unitOf(j) === "job" ? "" : `${num(Number(r.quantity))} ${uLabel(j)}`;
+};
+export const qtyDesc = (r: any) => [qtyText(r), ansShort(r)].filter(Boolean).join(" • ");
+// estimated working time: first unit + each extra unit
+export const estMinutes = (r: any): number | null => {
+  const ls = reqLines(r);
+  if (ls) { const seen = new Set<number>(); let m = 0; for (const l of ls) { const j: any = jobType(l.j); if (!j || !j.est_min) return null; m += (seen.has(l.j) ? Number(j.est_unit_min || j.est_min) : Number(j.est_min)) * factorMult(j, l.a); seen.add(l.j); } return Math.round(m); }
+  const j: any = jobType(r.job_type_id); if (!j || !j.est_min) return null;
+  const q = unitOf(j) === "job" ? 1 : Math.max(1, Number(r.quantity) || 1);
+  return Math.round((Number(j.est_min) + Number(j.est_unit_min || 0) * (q - 1)) * factorMult(j, r.answers));
+};
+export const fmtDur = (min: number) => {
+  if (min < 60) { const m = Math.max(15, Math.round(min / 5) * 5); return `${num(m)} ${m >= 3 && m <= 10 ? "دقائق" : "دقيقة"}`; }
+  if (min >= 420) return t("dur_day");
+  const h = Math.round(min / 30) / 2, whole = Math.floor(h), half = h % 1 !== 0;
+  const base = whole === 1 ? "ساعة" : whole === 2 ? "ساعتان" : `${num(whole)} ساعات`;
+  return half ? `${base} ونصف` : base;
+};
+export const perHour = (net: number, min: number | null) => (min ? Math.round((net / (min / 60)) / 10) * 10 : null);
+export const commissionPct = (repeat: boolean) => (FREE() ? 0 : repeat ? Number(store.settings.repeat_commission_pct ?? store.settings.commission_pct) : Number(store.settings.commission_pct || 0));
+export const maxOffer = (r: any) => (r.market_price ? Math.round(Number(r.market_price) * Number(store.settings.max_offer_pct ?? 100) / 1000) * 10 : Number(r.offered_price) + 100);
+export const finishBonus = (price: number, fee: number) => Math.min(Math.round((Number(price) || 0) * Number(store.settings.finish_bonus_pct || 0) / 100), fee);
+// what makes a job worth taking (technician side only; never shown to customers)
+export function perks(r: any, price: number, pct: number) {
+  const b = r.price_basis || {}, j = jobType(r.job_type_id), fee = Math.round(price * pct / 100);
+  const out: string[] = [];
+  const fb = finishBonus(price, fee);
+  if (fb > 0) out.push(t("perk_finish", { n: money(fb) }));
+  if (Number(b.base_fee) > 0) out.push(t("perk_visit", { n: money(b.base_fee) }));
+  const ls = reqLines(r);
+  if (ls) out.push(t("perk_devices", { c: cnt("devices", ls.length) }));
+  else if (j && unitOf(j) !== "job" && Number(b.qty) > 1) out.push(t("perk_units", { q: num(Number(b.qty)), u: uLabel(j) }));
+  if (!ls) { const spec = jtFactors(j).map((f) => f.o[optIdx(f, r.answers)]).filter((o) => Number(o.m) > 1).map((o) => o.ar); if (spec.length) out.push(t("perk_spec", { s: spec.join("، ") })); }
+  out.push(t("perk_parts"));
+  if (r.km != null && r.km < 3) out.push(t("perk_near"));
+  return out;
+}
