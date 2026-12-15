@@ -44,7 +44,7 @@ svg.i.lg { width: 28px; height: 28px; }
 }
 .brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; font-size: 23px; font-weight: 700; letter-spacing: -.3px; direction: ltr; }
 .brand b { font-weight: 700; color: #19C98A; }
-.logo-mark { width: 30px; height: 30px; border-radius: 9px; background: url(icon.svg) center/cover; box-shadow: 0 0 0 1px rgba(255,255,255,.12); }
+.logo-mark { width: 30px; height: 30px; border-radius: 9px; background: url(icon.svg?v=52) center/cover; box-shadow: 0 0 0 1px rgba(255,255,255,.12); }
 .top-pill { display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,.1); color: #fff; padding: 6px 12px; border-radius: 999px; font-size: 14px; font-weight: 600; }
 
 main { padding: 16px 16px calc(var(--nav-h) + 24px); min-height: calc(100vh - var(--top-h)); }
@@ -545,7 +545,7 @@ html[dir="rtl"] .send-btn svg { transform: scaleX(-1); }
 #splash { position: fixed; inset: 0; z-index: 5000; background: radial-gradient(120% 80% at 50% 30%, #13304A 0%, #0B1526 60%); display: grid; place-items: center; transition: opacity .5s ease, visibility .5s; }
 #splash.out { opacity: 0; visibility: hidden; }
 .sp-inner { text-align: center; }
-.sp-logo { width: 92px; height: 92px; border-radius: 28px; margin: 0 auto 18px; background: url(icon.svg) center/cover; animation: spIn .8s cubic-bezier(.2,.9,.3,1.2) both; box-shadow: 0 20px 60px rgba(25,201,138,.25); }
+.sp-logo { width: 92px; height: 92px; border-radius: 28px; margin: 0 auto 18px; background: url(icon.svg?v=52) center/cover; animation: spIn .8s cubic-bezier(.2,.9,.3,1.2) both; box-shadow: 0 20px 60px rgba(25,201,138,.25); }
 .sp-word { direction: ltr; color: #fff; font-size: 38px; font-weight: 700; letter-spacing: -1px; font-family: "Inter", sans-serif; animation: spUp .7s .25s ease both; }
 .sp-word i { color: #19C98A; font-style: normal; }
 .sp-tag { color: #8A97AB; font-size: 14px; margin-top: 6px; animation: spUp .7s .45s ease both; }
