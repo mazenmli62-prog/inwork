@@ -35,6 +35,18 @@
     "experiments": {
       "typedRoutes": true
     },
-    "extra": {}
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "3bfdc4fc-1dd9-4723-84c6-b7728875c94d"
+      }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/3bfdc4fc-1dd9-4723-84c6-b7728875c94d"
+    }
   }
 }
