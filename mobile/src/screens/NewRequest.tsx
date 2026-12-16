@@ -300,6 +300,7 @@ export default function NewRequest() {
               <View style={st.save}><Icon name="check-circle" size={15} color={C.brandDark} /><Text style={st.saveText}>{t("you_save", { n: money(market - price) })}</Text></View>
             )}
             <Text style={st.priceNote}>{t("price_one_note")}</Text>
+            {!measured && <Text style={st.priceNote}>{t("price_scope_note")}</Text>}
           </View>
         ) : (
           <View style={[st.price, { alignItems: "center" }]}><Text style={st.note}>{t("choose_job_first")}</Text></View>

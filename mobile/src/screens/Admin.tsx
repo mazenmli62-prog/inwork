@@ -37,6 +37,11 @@ export function AdminTechs() {
     if (error) { notice(friendlyError(error)); return; }
     const order: Record<string, number> = { pending: 0, approved: 1, blocked: 2 };
     const rows = (data || []).sort((a: any, b: any) => order[a.status] - order[b.status]);
+    // how often each technician raised the scope at the inspection
+    const { data: js } = await sb.from("requests").select("technician_id,qty_status,scope_mult").in("technician_id", rows.map((x: any) => x.id)).not("status", "in", "(open,cancelled)").limit(5000);
+    const sc: Record<string, { n: number; up: number }> = {};
+    (js || []).forEach((q: any) => { const o = (sc[q.technician_id] = sc[q.technician_id] || { n: 0, up: 0 }); o.n++; if (Number(q.scope_mult) > 1 && q.qty_status !== null) o.up++; });
+    rows.forEach((x: any) => { x.sc = sc[x.id] || { n: 0, up: 0 }; });
     setList(await Promise.all(rows.map(async (x: any) => ({ ...x, f: await signed(x.id_front_path), b: await signed(x.id_back_path) }))));
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -63,6 +68,12 @@ export function AdminTechs() {
             <Stars avg={x.rating_avg} count={x.rating_count} /><Text style={st.muted}>• {nJobs(x.jobs_count)}</Text>
             {x.rating_count >= 5 && Number(x.rating_avg) < 3 && <View style={[st.badge, { backgroundColor: C.dangerSoft }]}><Text style={[st.badgeT, { color: C.danger }]}>{t("low_rating")}</Text></View>}
           </View>
+          {x.sc?.up > 0 && (
+            <View style={[st.rowC, { marginTop: 6 }]}>
+              <Text style={st.muted}>{t("scope_ups", { a: num(x.sc.up), b: num(x.sc.n) })}</Text>
+              {x.sc.n >= 5 && x.sc.up / x.sc.n > 0.4 && <View style={[st.badge, { backgroundColor: C.warnSoft }]}><Text style={[st.badgeT, { color: C.warn }]}>{t("scope_ups_flag")}</Text></View>}
+            </View>
+          )}
           {(x.f || x.b) && (
             <View style={[st.rowC, { marginTop: 10 }]}>
               {[x.f, x.b].filter(Boolean).map((u: string) => <Pressable key={u} onPress={() => Linking.openURL(u)}><Image source={{ uri: u }} style={st.id} /></Pressable>)}

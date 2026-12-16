@@ -94,6 +94,8 @@ export function friendlyError(e: any): string {
   if ((x = m.match(/PRICE_ABOVE_MARKET:(\d+)/))) return t("e_high", { n: money(Number(x[1])) });
   if ((x = m.match(/QTY_RANGE:(\d+)/))) return t("qty_e_range", { n: num(Number(x[1])) });
   if (/QTY_PENDING/.test(m)) return t("qty_gate");
+  if (/SCOPE_REASON/.test(m)) return t("scope_e_reason");
+  if (/SCOPE_LINES/.test(m)) return t("e_scope_lines");
   if (/TECH_BALANCE/.test(m)) return t("e_tech_bal");
   if (/PARTS_PENDING/.test(m)) return t("e_parts_pending");
   if (/CANNOT_CANCEL/.test(m)) return t("e_cannot_cancel");
