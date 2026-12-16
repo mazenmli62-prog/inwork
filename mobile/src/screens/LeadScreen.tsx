@@ -167,7 +167,7 @@ export default function LeadScreen() {
             )}
             <Text style={[st.muted, { textAlign: "center", marginTop: 14 }]}>{t("custom_or")}</Text>
             <View style={st.customRow}>
-              <Field value={custom} onChangeText={setCustom} keyboardType="number-pad" placeholder={t("custom_ph")} style={{ flex: 1, textAlign: "center", fontSize: 18, fontWeight: "800" }} maxLength={7} />
+              <Field value={custom} onChangeText={setCustom} keyboardType="number-pad" placeholder={t("custom_ph")} style={{ flex: 1, minWidth: 0, width: 0, textAlign: "center", fontSize: 18, fontWeight: "800" }} maxLength={7} />
               <View style={{ width: 120 }}><Button kind="dark" title={t("custom_send")} loading={busy === customN && customN > 0} onPress={sendCustom} /></View>
             </View>
             {customN > 0 && <Text style={[st.muted, { textAlign: "center", marginTop: 4 }]}>{t("net_short", { n: money(Math.round(customN * (1 - pct / 100))) })}</Text>}

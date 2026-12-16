@@ -200,7 +200,7 @@ window.I18N = {
     activated: "تم تفعيل حسابك", online: "متاح للعمل", offline: "غير متاح", online_sub: "تستقبل الطلبات في نطاق {n} كم",
     offline_sub: "فعّل الحالة لاستقبال الطلبات", go_online: "فعّل الحالة وابدأ استقبال الطلبات", no_loc: "فعّل «متاح للعمل» لتحديد موقعك.",
     waiting_requests: "بانتظار طلبات قريبة منك", waiting_requests_sub: "عندما يطلب عميل قريب، يظهر الطلب هنا مع عدّاد زمني.",
-    new_request: "طلب جديد بالقرب منك", customer_fare: "سعر العميل", accept_for: "قبول بسعر {n}", or_offer: "أو اقترح سعرك",
+    new_request: "طلب جديد في مدينتك", customer_fare: "سعر العميل", accept_for: "قبول بسعر {n}", or_offer: "أو اقترح سعرك",
     skip: "تخطي", more_requests: "{c} بالانتظار", eta: "أصل خلال", commission_note: "عمولة التطبيق نحو {n}",
     max_market: "أقصى سعر يمكنك عرضه {n}", e_balance: "رصيدك لا يكفي للعمولة ({n}). اشحن المحفظة أولًا.",
     offer_sent: "تم إرسال عرضك للعميل", waiting_customer: "بانتظار رد العميل", your_offer: "عرضك",
