@@ -12,6 +12,7 @@ import { Button, ErrorNote } from "../ui/kit";
 import { Icon, SvcIcon } from "../ui/svc";
 import { Avatar, Stars, TimeBar, TimeLeft, useNow } from "../ui/live";
 import { confirmBox } from "../ui/confirm";
+import CustomerJob from "./CustomerJob";
 
 export default function RequestScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -205,25 +206,7 @@ export default function RequestScreen() {
 
         {r.status === "open" && <Button kind="link" title={t("cancel_req")} loading={busy === "cancel"} onPress={cancel} />}
 
-        {!["open", "cancelled"].includes(r.status) && (
-          <View style={st.card}>
-            <View style={st.assignedHead}><Icon name="check-circle" size={22} color={C.brand} /><Text style={st.h2}>{r.status === "assigned" ? t("assigned_title") : t("st_" + r.status)}</Text></View>
-            {tech && (
-              <View style={[st.offerRow, { marginTop: 14 }]}>
-                <Avatar p={tech} size={56} />
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={st.name}>{tech.full_name}</Text>
-                  <View style={st.metaRow}><Stars avg={tech.rating_avg} count={tech.rating_count} /><Text style={st.muted}>• {nJobs(tech.jobs_count)}</Text></View>
-                </View>
-                <View style={{ alignItems: "flex-start" }}>
-                  <Text style={st.muted}>{t("you_pay")}</Text>
-                  <Text style={st.offerPrice}>{money(r.final_price || r.offered_price)}</Text>
-                </View>
-              </View>
-            )}
-            {r.status !== "done" && <View style={st.soon}><Icon name="clock-outline" size={18} color={C.warn} /><Text style={st.soonText}>{t("assigned_sub")}</Text></View>}
-          </View>
-        )}
+        {!["open", "cancelled"].includes(r.status) && <CustomerJob r={r} tech={tech} reload={load} />}
 
         {r.status === "cancelled" && (
           <View style={[st.card, { alignItems: "center" }]}>
