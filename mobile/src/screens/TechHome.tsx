@@ -4,7 +4,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sb } from "../supabase";
 import {
-  OFFER_SEC, RADIUS_KM, SEARCH_SEC, commissionPct, distanceKm, estMinutes, fmtDur, jobName, jobType, offerDeadline, perHour, qtyDesc,
+  OFFER_SEC, SEARCH_SEC, sameArea, commissionPct, distanceKm, estMinutes, fmtDur, jobName, jobType, offerDeadline, perHour, qtyDesc,
   searchDeadline, store, whenText,
 } from "../data";
 import { cnt, friendlyError, money, num, t } from "../i18n";
@@ -33,7 +33,6 @@ function TechFeed() {
   const insets = useSafeAreaInsets();
   const now = useNow();
   const [online, setOnline] = useState<boolean | null>(null);
-  const [km, setKm] = useState<number>(Number(p.work_km || RADIUS_KM));
   const [leads, setLeads] = useState<any[]>([]);
   const [mine, setMine] = useState<any[]>([]);
   const [active, setActive] = useState<any>(null);
@@ -53,14 +52,14 @@ function TechFeed() {
       q.order("created_at", { ascending: true }).limit(50),
       sb.from("offers").select("*").eq("technician_id", p.id).eq("status", "pending"),
       sb.from("requests").select("*").eq("technician_id", p.id).in("status", ACTIVE).order("created_at", { ascending: false }).limit(1),
-      sb.from("profiles").select("lat,lng,work_km,status").eq("id", p.id).single(),
+      sb.from("profiles").select("lat,lng,city,status").eq("id", p.id).single(),
     ]);
     if (me) Object.assign(p, me);
     setActive(act && act[0] ? act[0] : null);
     setMine((offers || []).filter((o: any) => offerDeadline(o) > Date.now()));
     const list = (reqs || []).map((r: any) => ({ ...r, km: distanceKm(p.lat, p.lng, r.lat, r.lng), mine: r.preferred_tech === p.id }))
       .filter((r: any) => r.mine || !r.preferred_tech || Date.now() - new Date(r.search_started_at || r.created_at).getTime() > 120000)
-      .filter((r: any) => (r.mine || r.km == null || r.km <= Math.max(Number(r.search_km || RADIUS_KM), Number(p.work_km || RADIUS_KM))) && searchDeadline(r) > Date.now());
+      .filter((r: any) => (r.mine || sameArea(r, p)) && searchDeadline(r) > Date.now());
     known.current = new Set(list.map((r: any) => r.id));
     // repeat customers pay a lower commission, so the net figure must know
     const custs = [...new Set(list.map((r: any) => r.customer_id))].filter((c) => !(c in repeat));
@@ -96,11 +95,6 @@ function TechFeed() {
     catch (e: any) { setErr(e?.message === "loc_denied" ? t("loc_needed") : friendlyError(e)); }
     finally { setBusy(null); }
   };
-  const setWorkKm = async (k: number) => {
-    setKm(k);
-    const { error } = await sb.from("profiles").update({ work_km: k }).eq("id", p.id);
-    if (!error) { p.work_km = k; load(); }
-  };
   const withdraw = async (o: any) => {
     setBusy("w-" + o.id);
     try { const { error } = await sb.from("offers").delete().eq("id", o.id); if (error) throw error; await load(); }
@@ -125,17 +119,11 @@ function TechFeed() {
         <View style={st.onCard}>
           <View style={{ flex: 1 }}>
             <Text style={st.onTitle}>{online ? t("online") : t("offline")}</Text>
-            <Text style={st.onSub}>{online ? t("online_sub", { n: num(km) }) : t("offline_sub")}</Text>
+            <Text style={st.onSub}>{online ? (p.city ? t("online_city", { c: p.city }) : t("online_city_any")) : t("offline_sub")}</Text>
           </View>
           {busy === "online" ? <ActivityIndicator color={C.brandBright} /> :
             <Switch value={!!online} onValueChange={toggle} trackColor={{ true: C.brand, false: "#3A4A63" }} thumbColor="#fff" />}
         </View>
-        {online && (
-          <View style={{ marginTop: 12 }}>
-            <Text style={st.kmQ}>{t("work_km_q")}</Text>
-            <Segmented value={String(km)} onChange={(v) => setWorkKm(Number(v))} options={[5, 10, 15].map((k) => ({ value: String(k), label: `${num(k)} ${t("km")}` }))} />
-          </View>
-        )}
       </View>
 
       <View style={{ padding: 16 }}>

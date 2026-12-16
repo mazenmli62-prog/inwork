@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sb } from "../supabase";
 import {
-  OFFER_SEC, RADIUS_KM, SEARCH_SEC, jobName, jobType, jtFactors, offerDeadline, optIdx, profilesMap, reqLines, searchDeadline, whenText,
+  OFFER_SEC, SEARCH_SEC, jobName, jobType, jtFactors, offerDeadline, optIdx, profilesMap, reqLines, searchDeadline, whenText,
 } from "../data";
 import { cnt, friendlyError, minW, money, nJobs, num, numD, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
@@ -26,7 +26,6 @@ export default function RequestScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const widened = useRef(0);
 
   const load = useCallback(async () => {
     const { data: req } = await sb.from("requests").select("*").eq("id", id).single();
@@ -38,14 +37,6 @@ export default function RequestScreen() {
       setOffers(list);
       const ids = [...list.map((o: any) => o.technician_id)];
       if (ids.length) setTechs(await profilesMap(ids));
-      // widen the search automatically when nobody answers
-      const elapsed = Date.now() - new Date(req.search_started_at || req.created_at).getTime();
-      const km = Number(req.search_km || RADIUS_KM);
-      const live = list.filter((o: any) => offerDeadline(o) > Date.now());
-      if (!live.length && searchDeadline(req) > Date.now() && Date.now() - widened.current > 60000 && ((elapsed > 180000 && km < 10) || (elapsed > 360000 && km < 15))) {
-        widened.current = Date.now();
-        await sb.rpc("widen_search", { p_request: id }).then(() => {}, () => {});
-      }
       sb.rpc("nearby_techs", { p_request: id }).then(({ data }) => setNear(Array.isArray(data) ? data.length : null), () => {});
     } else if (req.technician_id) {
       setTechs(await profilesMap([req.technician_id]));
@@ -76,7 +67,6 @@ export default function RequestScreen() {
   const deadline = searchDeadline(r);
   const timeUp = deadline <= now;
   const live = offers.filter((o) => offerDeadline(o) > now);
-  const km = Number(r.search_km || RADIUS_KM);
   const tech = r.technician_id ? techs[r.technician_id] : null;
 
   const accept = (o: any) => act("acc-" + o.id, async () => {
@@ -181,10 +171,10 @@ export default function RequestScreen() {
             <View style={st.nearBox}>
               <Icon name="account-hard-hat" size={18} color={C.brandDark} />
               <Text style={st.nearText}>
-                {near == null ? t("near_looking") : near === 1 ? t("near_one") : near > 1 ? t("near_n", { c: cnt("techs", near) }) : km >= 15 ? t("near_none_max") : t("near_none")}
+                {near == null ? t("near_looking") : near === 1 ? t("near_one") : near > 1 ? t("near_n", { c: cnt("techs", near) }) : t("near_none")}
               </Text>
             </View>
-            <Text style={st.mutedC}>{t(km > RADIUS_KM ? "near_widened" : "near_radius", { n: num(km) })}</Text>
+            <Text style={st.mutedC}>{r.city ? t("near_city", { c: r.city }) : t("near_city_any")}</Text>
             <View style={st.priceLine}><Text style={st.muted}>{t("service_price")}</Text><Text style={st.priceBrand}>{money(r.offered_price)}</Text></View>
             <Text style={[st.mutedC, { fontSize: 12 }]}>{t("search_rule")}</Text>
           </View>

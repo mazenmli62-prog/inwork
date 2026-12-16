@@ -126,7 +126,7 @@
   const slotOpen = (k, w) => w !== "today" || new Date().getHours() < SLOT_END[k] - 1;
   const todayOver = () => new Date().getHours() >= 20;
   const whenText = (r) => t("when_" + r.when_text) + (r.time_slot && r.time_slot !== "any" && r.when_text !== "now" ? " • " + t("slot_" + r.time_slot) : "");
-  const RADIUS_KM = 5;
+  const sameArea = (r, p) => (r.city && p.city ? r.city === p.city : (() => { const k = distanceKm(p.lat, p.lng, r.lat, r.lng); return k == null || k <= 25; })());
   const SEARCH_SEC = 600;          // customer search window
   const OFFER_SEC = 180;           // each offer stays open 3 minutes
   const REVIEW_SEC = 48 * 3600;    // fallback auto-approval window after "work finished"
@@ -2032,12 +2032,7 @@
           const deadline = searchDeadline(r);
           const timeUp = deadline <= Date.now();
           const elapsed = Date.now() - new Date(r.search_started_at || r.created_at).getTime();
-          const km = Number(r.search_km || RADIUS_KM);
           if (r.preferred_tech && !r.others_notified && !live.length && elapsed > 120000) sb.rpc("open_to_all", { p_request: id }).then(() => {}, () => {});
-          if (!live.length && !timeUp && ((elapsed > 180000 && km < 10) || (elapsed > 360000 && km < 15))) {
-            const { data: nk } = await sb.rpc("widen_search", { p_request: id });
-            if (nk && Number(nk) > km) { r.search_km = nk; S.nearCache = null; toast(t("widened_toast", { n: num(nk) })); }
-          }
           const room = r.market_price ? Number(r.market_price) - Number(r.offered_price) : 100;
           let body = head;
 
@@ -2078,7 +2073,7 @@
                 <h3><span class="pulse-dot"></span> ${t("searching")}</h3>
                 <div class="muted small">${t("searching_sub")}</div>
                 <div class="divider"></div>
-                <div class="near-wrap"><div id="nearMap" class="near-map"></div><div class="near-txt" id="nearTxt">${t("near_looking")}</div><div class="near-km">${ic("radar", "xs")} ${t(Number(r.search_km || RADIUS_KM) > RADIUS_KM ? "near_widened" : "near_radius", { n: num(Number(r.search_km || RADIUS_KM)) })}</div></div>
+                <div class="near-wrap"><div id="nearMap" class="near-map"></div><div class="near-txt" id="nearTxt">${t("near_looking")}</div><div class="near-km">${ic("radar", "xs")} ${r.city ? t("near_city", { c: esc(r.city) }) : t("near_city_any")}</div></div>
                 <div class="row between"><span class="muted">${t("service_price")}</span><span class="price brand">${money(r.offered_price)}</span></div>
                 <div class="muted xsmall" style="margin-top:10px">${t("search_rule")}</div>
               </div>`;
@@ -2098,7 +2093,7 @@
           render(body);
           if ($("#nearMap")) {
             // show the customer that real technicians are around while we search
-            const nm = makeMap($("#nearMap"), [r.lat, r.lng], Number(r.search_km || 5) > 10 ? 11 : Number(r.search_km || 5) > 5 ? 12 : 13, { dragging: false, scrollWheelZoom: false, touchZoom: false, doubleClickZoom: false, zoomControl: false });
+            const nm = makeMap($("#nearMap"), [r.lat, r.lng], 11, { dragging: false, scrollWheelZoom: false, touchZoom: false, doubleClickZoom: false, zoomControl: false });
             L.marker([r.lat, r.lng], { icon: pinIcon("home", "#0B1526") }).addTo(nm);
             const nc = S.nearCache && S.nearCache.id === r.id && Date.now() - S.nearCache.at < 30000 ? S.nearCache.list : null;
             (nc ? Promise.resolve(nc) : sb.rpc("nearby_techs", { p_request: r.id }).then(({ data }) => { S.nearCache = { id: r.id, at: Date.now(), list: data || [] }; return data || []; }))
@@ -2107,7 +2102,7 @@
                 list.forEach((p) => L.marker([p.lat, p.lng], { icon: pinIcon("tools", "#0EA371") }).addTo(nm));
                 if (list.length) nm.fitBounds(L.latLngBounds([[r.lat, r.lng], ...list.map((p) => [p.lat, p.lng])]), { padding: [24, 24], maxZoom: 15 });
                 const tx = $("#nearTxt");
-                if (tx) tx.textContent = list.length ? (list.length === 1 ? t("near_one") : tc("near_n", "techs", list.length)) : Number(r.search_km || RADIUS_KM) >= 15 ? t("near_none_max") : t("near_none");
+                if (tx) tx.textContent = list.length ? (list.length === 1 ? t("near_one") : tc("near_n", "techs", list.length)) : t("near_none");
               }).catch(() => {});
           }
         } else if (r.status !== "cancelled") {
@@ -2609,25 +2604,13 @@
       <div class="card">
         <label class="switch" style="margin:0">
           <span class="toggle"><input type="checkbox" id="on" ${online ? "checked" : ""}/><i></i></span>
-          <div class="grow"><b>${t(online ? "online" : "offline")}</b><div class="muted small">${online ? t("online_sub", { n: num(p.work_km || RADIUS_KM) }) : t("offline_sub")}</div></div>
+          <div class="grow"><b>${t(online ? "online" : "offline")}</b><div class="muted small">${online ? (p.city ? t("online_city", { c: esc(p.city) }) : t("online_city_any")) : t("offline_sub")}</div></div>
         </label>
-        ${online ? `<div class="km-pick"><span class="small">${t("work_km_q")}</span><div class="seg" id="workKm">${[5, 10, 15].map((k) => `<button data-k="${k}" class="${k === Number(p.work_km || RADIUS_KM) ? "on" : ""}">${num(k)} ${t("km")}</button>`).join("")}</div>
-          <div class="muted xsmall">${t("work_km_note")}</div></div>` : ""}
       </div>
       ${!FREE() && balCovers(p.wallet_balance) < LOW_BAL_JOB ? `<a class="low-bal" href="#/wallet">${ic("wallet", "sm")}<div class="grow"><b>${t("low_bal_t")}</b><div class="xsmall">${t("low_bal_sub", { n: money(balCovers(p.wallet_balance)) })}</div></div>${ic("chev", "sm rtl-flip")}</a>` : ""}
       ${online && pushSupported() && !pushOn() ? `<button class="notif-nudge" id="nudge">${ic("bell", "sm")} ${t("notif_enable")} <span class="muted xsmall">${t("notif_sub")}</span></button>` : ""}
       <div id="stage"></div>`);
     if ($("#nudge")) $("#nudge").onclick = (e) => run(e.currentTarget, async () => { if (await enablePush(false)) $("#nudge").remove(); });
-    $$("#workKm button").forEach((b) => (b.onclick = () => run(b, async () => {
-      const k = Number(b.dataset.k);
-      const { error } = await sb.from("profiles").update({ work_km: k }).eq("id", p.id);
-      if (error) throw error;
-      p.work_km = k;
-      $$("#workKm button").forEach((x) => x.classList.toggle("on", x === b));
-      $(".switch .muted.small").textContent = t("online_sub", { n: num(k) });
-      toast(t("work_km_ok", { n: num(k) }));
-      reload();
-    })));
     $("#on").onchange = async (e) => {
       const v = e.target.checked;
       localStorage.setItem("online", v ? "1" : "0");
@@ -2659,7 +2642,7 @@
             return q.order("created_at", { ascending: true }).limit(50);
           })(),
           sb.from("offers").select("*").eq("technician_id", p.id).eq("status", "pending"),
-          sb.from("profiles").select("wallet_balance,lat,lng,work_km").eq("id", p.id).single(),
+          sb.from("profiles").select("wallet_balance,lat,lng,city").eq("id", p.id).single(),
         ]);
         if (me) { Object.assign(S.profile, me); setNav(); }
         const myLive = (mine || []).filter((o) => offerDeadline(o) > Date.now());
@@ -2672,7 +2655,8 @@
         const list = (reqs || []).map((r) => ({ ...r, km: distanceKm(S.profile.lat, S.profile.lng, r.lat, r.lng), mine: r.preferred_tech === p.id }))
           // a "book again" request is reserved for its technician for the first 2 minutes
           .filter((r) => r.mine || !r.preferred_tech || minutesAgo(r.search_started_at || r.created_at) > 2)
-          .filter((r) => (r.mine || r.km == null || r.km <= Math.max(Number(r.search_km || RADIUS_KM), Number(S.profile.work_km || RADIUS_KM))) && searchDeadline(r) > Date.now())
+          // a technician gets every request in his city (25 km around him when either side is outside the listed cities)
+          .filter((r) => (r.mine || sameArea(r, S.profile)) && searchDeadline(r) > Date.now())
           .sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0));
         const ids = new Set(list.map((r) => r.id));
         if (known && [...ids].some((x) => !known.has(x))) { beep(); toast(t("new_request")); }
@@ -2736,7 +2720,7 @@
             const isRepeat = repeatCache.get(r.customer_id);
             const pctNow = FREE() ? 0 : isRepeat ? Number(S.settings.repeat_commission_pct ?? S.settings.commission_pct) : Number(S.settings.commission_pct);
             // technicians may ask a little above the market price; what people agree on teaches the app the real price
-            const base = Number(r.app_price || r.market_price || 0); const max = base ? Math.round(base * Number(S.settings.max_offer_pct ?? 100) / 1000) * 10 : Number(r.offered_price) + 100;
+            const base = Number(r.app_price || r.market_price || 0); const max = base ? Math.round((base + Number(S.settings.max_offer_add ?? 1000)) / 10) * 10 : Number(r.offered_price) + 1000;
             const stepN = Number(r.offered_price) >= 1000 ? 50 : 10;
             const quick = [1, 2, 3].map((n) => Number(r.offered_price) + n * stepN).filter((v) => v <= max);
             const fee = (Number(r.offered_price) * pctNow) / 100;
@@ -3271,6 +3255,7 @@
       <div class="card">
         <label style="margin-top:0">${t("commission_pct")}</label><input id="pct" type="number" value="${st.commission_pct}" />
         <label>${t("discount_pct")}</label><input id="disc" type="number" value="${st.discount_pct}" />
+        <label>${t("max_offer_add")}</label><input id="maxadd" type="number" value="${st.max_offer_add ?? 1000}" />
         <label>${t("min_pct")}</label><input id="minp" type="number" value="${st.min_offer_pct}" />
         <label>${t("repeat_pct")}</label><input id="reppct" type="number" value="${st.repeat_commission_pct ?? 5}" />
         <label>${t("referral_reward")}</label><input id="refr" type="number" value="${st.referral_reward ?? 50}" />
@@ -3304,7 +3289,7 @@
     })));
     $("#save").onclick = (e) => run(e.currentTarget, async () => {
       const { error } = await sb.from("settings").update({
-        commission_pct: Number($("#pct").value), discount_pct: Number($("#disc").value), min_offer_pct: Number($("#minp").value), referral_reward: Number($("#refr").value), repeat_commission_pct: Number($("#reppct").value),
+        commission_pct: Number($("#pct").value), discount_pct: Number($("#disc").value), max_offer_add: Number($("#maxadd").value), min_offer_pct: Number($("#minp").value), referral_reward: Number($("#refr").value), repeat_commission_pct: Number($("#reppct").value),
       }).eq("id", 1);
       if (error) throw error;
       for (const inp of $$(".mp")) {

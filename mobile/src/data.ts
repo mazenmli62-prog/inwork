@@ -118,6 +118,8 @@ export { money, num };
 export const SEARCH_SEC = 600;   // customer search window
 export const OFFER_SEC = 180;    // each offer stays open 3 minutes
 export const RADIUS_KM = 5;
+// a technician gets every request in his city (25 km around him when either side is outside the listed cities)
+export const sameArea = (r: any, p: any) => { if (r.city && p.city) return r.city === p.city; const k = distanceKm(p.lat, p.lng, r.lat, r.lng); return k == null || k <= 25; };
 export const LIVE = ["assigned", "on_the_way", "arrived"];
 export const FREE = () => !!store.settings.free_launch;
 export const searchDeadline = (r: any) => new Date(r.search_started_at || r.created_at).getTime() + SEARCH_SEC * 1000;
@@ -165,7 +167,7 @@ export const fmtDur = (min: number) => {
 };
 export const perHour = (net: number, min: number | null) => (min ? Math.round((net / (min / 60)) / 10) * 10 : null);
 export const commissionPct = (repeat: boolean) => (FREE() ? 0 : repeat ? Number(store.settings.repeat_commission_pct ?? store.settings.commission_pct) : Number(store.settings.commission_pct || 0));
-export const maxOffer = (r: any) => { const b = Number(r.app_price || r.market_price || 0); return b ? Math.round(b * Number(store.settings.max_offer_pct ?? 100) / 1000) * 10 : Number(r.offered_price) + 100; };
+export const maxOffer = (r: any) => { const b = Number(r.app_price || r.market_price || 0); return b ? Math.round((b + Number(store.settings.max_offer_add ?? 1000)) / 10) * 10 : Number(r.offered_price) + 1000; };
 export const finishBonus = (price: number, fee: number) => Math.min(Math.round((Number(price) || 0) * Number(store.settings.finish_bonus_pct || 0) / 100), fee);
 // what makes a job worth taking (technician side only; never shown to customers)
 export function perks(r: any, price: number, pct: number) {
