@@ -3,7 +3,7 @@ import { Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sb } from "../supabase";
-import { FREE, LIVE, finishBonus, jobName, jobType, jtFactors, optIdx, profilesMap, qtyDesc, reqLines, store, whenText } from "../data";
+import { FREE, LIVE, estMinutes, finishBonus, jobName, jobType, jtFactors, optIdx, profilesMap, qtyDesc, reqLines, store, whenText } from "../data";
 import { friendlyError, minW, money, num, numD, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
 import { CHAT_OPEN, LL, NEXT_STEP, Route, checklistOf, dKm, fetchRoute, fmtDist, getContact, matList, reviewEnd, reviewSec } from "../job";
@@ -144,6 +144,12 @@ export default function JobScreen() {
           )}
         </View>
 
+        {r.status === "working" && r.working_at && now > new Date(r.working_at).getTime() + ((estMinutes(r) ? Math.round(estMinutes(r)! * 1.25) : 105) + 15) * 60000 && (
+          <View style={st.overdue}>
+            <Icon name="timer-alert-outline" size={20} color={C.warn} />
+            <View style={{ flex: 1 }}><Text style={st.bold}>{t("overdue_t")}</Text><Text style={st.muted}>{t("overdue_sub")}</Text></View>
+          </View>
+        )}
         {next && (partsGate ? (
           <>
             <View style={st.wait}><Icon name="clock-outline" size={18} color={C.warn} /><View style={{ flex: 1 }}><Text style={st.bold}>{t("parts_waiting")}</Text><Text style={st.muted}>{t("finish_after_parts")}</Text></View></View>
@@ -201,6 +207,7 @@ export default function JobScreen() {
 }
 
 const st = StyleSheet.create({
+  overdue: { flexDirection: row, alignItems: "center", gap: 10, backgroundColor: C.warnSoft, borderRadius: R.md, padding: 12, marginBottom: 10 },
   top: { backgroundColor: C.ink, paddingHorizontal: 16, paddingBottom: 16, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
   topRow: { flexDirection: row, alignItems: "center", gap: 12 },
   back: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,.1)", alignItems: "center", justifyContent: "center" },

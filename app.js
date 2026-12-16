@@ -2897,6 +2897,7 @@
               <a class="btn light small grow chat-btn" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("chat")} <span class="dot-n hidden" id="chatN"></span></a>
             </div>` : ""}
           </div>
+          ${r.status === "working" && r.working_at && Date.now() > new Date(r.working_at).getTime() + ((estMinutes(r) ? Math.round(estMinutes(r) * 1.25) : 105) + 15) * 60000 ? `<div class="parts-done wait">${ic("clock", "sm")}<div class="grow"><b>${t("overdue_t")}</b><div class="xsmall">${t("overdue_sub")}</div></div></div>` : ""}
           ${next === "review" && matList(r).length && !r.parts_mode
             ? `<div class="parts-done wait">${ic("clock", "sm")}<div class="grow"><b>${t("parts_waiting")}</b><div class="xsmall">${t("finish_after_parts")}</div></div></div><button class="btn ok" disabled>${finishBonus(r.final_price, Number(r.commission) || 0) > 0 ? t("next_review_bonus", { n: money(finishBonus(r.final_price, Number(r.commission) || 0)) }) : t("next_review")}</button>`
             : next ? `<button class="btn ${next === "review" ? "ok" : ""}" id="next">${next === "review" && finishBonus(r.final_price, Number(r.commission) || 0) > 0 ? t("next_review_bonus", { n: money(finishBonus(r.final_price, Number(r.commission) || 0)) }) : t("next_" + next)}</button>` : ""}
