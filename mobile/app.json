@@ -38,6 +38,14 @@
           "photosPermission": "يستخدم inwork صورك لإرفاق صور المشكلة بالطلب.",
           "cameraPermission": "يستخدم inwork الكاميرا لتصوير المشكلة وإرفاقها بالطلب."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#0EA371",
+          "defaultChannel": "default"
+        }
       ]
     ],
     "owner": "in-work",

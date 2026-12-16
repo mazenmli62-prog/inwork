@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { signOut } from "../push";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as ImageManipulator from "expo-image-manipulator";
 import { sb } from "../supabase";
@@ -90,7 +91,7 @@ export default function TechOnboarding({ onDone }: { onDone: () => void }) {
           <ErrorNote text={err} />
           <Button kind="brand" title={t("submit_review")} loading={busy} onPress={submit} />
         </View>
-        <Button kind="link" title={t("logout")} onPress={() => sb.auth.signOut()} />
+        <Button kind="link" title={t("logout")} onPress={() => signOut()} />
       </View>
     </ScrollView>
   );

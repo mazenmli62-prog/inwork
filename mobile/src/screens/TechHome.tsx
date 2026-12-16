@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { signOut } from "../push";
 import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -100,7 +101,7 @@ function TechFeed() {
     try { const { error } = await sb.from("offers").delete().eq("id", o.id); if (error) throw error; await load(); }
     catch (e) { setErr(friendlyError(e)); } finally { setBusy(null); }
   };
-  const logout = async () => { if (await confirmBox(t("logout"), p.full_name || "", t("logout"), "رجوع", true)) { await goOffline().catch(() => {}); sb.auth.signOut(); } };
+  const logout = async () => { if (await confirmBox(t("logout"), p.full_name || "", t("logout"), "رجوع", true)) { await goOffline().catch(() => {}); signOut(); } };
 
   const netOf = (r: any) => Math.round(Number(r.offered_price) * (1 - commissionPct(!!repeat[r.customer_id]) / 100));
   const waiting = mine.find((o) => leads.find((r) => r.id === o.request_id));
@@ -226,7 +227,7 @@ function TechPending() {
       </View>
       {needsOnb && <Button kind="brand" title="inwork.vercel.app" onPress={() => Linking.openURL("https://inwork.vercel.app/?pro=1")} />}
       <Button kind="outline" title={t("contact_support_wa")} onPress={() => Linking.openURL(`https://wa.me/${SUPPORT_WA}?text=${encodeURIComponent(msg)}`)} />
-      <Button kind="link" title={t("logout")} onPress={() => sb.auth.signOut()} />
+      <Button kind="link" title={t("logout")} onPress={() => signOut()} />
     </ScrollView>
   );
 }

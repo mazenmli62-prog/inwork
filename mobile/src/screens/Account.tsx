@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { signOut } from "../push";
 import { Image, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { sb } from "../supabase";
@@ -64,7 +65,7 @@ export default function Account() {
   const logout = async () => {
     if (!(await confirmBox(t("logout_q"), t("logout_sub"), t("logout_ok"), "رجوع", true))) return;
     if (isT) await goOffline().catch(() => {});
-    await sb.auth.signOut();
+    await signOut();
   };
   const deleteAccount = () => run("del", async () => {
     if (word.replace(/\s/g, "") !== t("delete_word")) { setErr(t("delete_mismatch")); return; }
@@ -73,7 +74,7 @@ export default function Account() {
     setDelOpen(false);
     if (isT) await goOffline().catch(() => {});
     notice(t("delete_done"));
-    await sb.auth.signOut();
+    await signOut();
   });
   const inviteText = t("invite_msg", { c: p.referral_code || "", n: money(reward), u: `${SITE}?ref=${p.referral_code || ""}` });
 

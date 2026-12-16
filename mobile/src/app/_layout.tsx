@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { registerPush, routeOf, signOut } from "../push";
 import { ActivityIndicator, View } from "react-native";
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
+import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { Session } from "@supabase/supabase-js";
@@ -18,6 +20,16 @@ export default function RootLayout() {
   const [err, setErr] = useState<string | null>(null);
   const load = () => { setErr(null); loadAll().then(() => setReady(true)).catch((e) => setErr(friendlyError(e))); };
   useEffect(() => { if (session) { setReady(false); load(); } }, [session?.user?.id]);
+  // notifications: register this phone once signed in, and open the right screen when one is tapped
+  const router = useRouter();
+  const lastTap = Notifications.useLastNotificationResponse();
+  useEffect(() => { if (ready && session) registerPush(); }, [ready, session?.user?.id]);
+  useEffect(() => {
+    if (!ready || !lastTap) return;
+    const to = routeOf((lastTap.notification.request.content.data as any)?.url);
+    if (to && to !== "/") router.push(to as any);
+    Notifications.clearLastNotificationResponseAsync().catch(() => {});
+  }, [ready, lastTap]);
   useEffect(() => {
     sb.auth.getSession().then(({ data }) => setSession(data.session));
     const { data } = sb.auth.onAuthStateChange((_e, s) => {
@@ -37,7 +49,7 @@ export default function RootLayout() {
         <View style={{ flex: 1, justifyContent: "center", padding: 24, backgroundColor: C.bg }}>
           <Text style={{ textAlign: "center", color: C.text, fontSize: 16, writingDirection: "rtl" }}>{err}</Text>
           <Button title="إعادة المحاولة" onPress={load} />
-          <Button kind="link" title="تسجيل الخروج" onPress={() => sb.auth.signOut()} />
+          <Button kind="link" title="تسجيل الخروج" onPress={() => signOut()} />
         </View>
       ) : !ready ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: C.bg }}><ActivityIndicator color={C.brand} /></View>

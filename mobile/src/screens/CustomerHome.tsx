@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { signOut } from "../push";
 import { Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -31,7 +32,7 @@ export default function CustomerHome() {
   const openSvc = (k: string) => router.push({ pathname: "/new/[service]", params: { service: k } });
   const openJob = (j: JobType) => router.push({ pathname: "/new/[service]", params: { service: j.service, job: String(j.id) } });
   const account = () => {
-    const out = () => sb.auth.signOut();
+    const out = () => signOut();
     if (Platform.OS === "web") { out(); return; }
     Alert.alert(store.profile?.full_name || "", store.profile?.phone || "", [
       { text: t("cancel"), style: "cancel" },
