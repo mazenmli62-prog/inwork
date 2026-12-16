@@ -48,6 +48,7 @@ export function t(key: string, params?: Record<string, string | number>): string
 export const money = (n: number) => `${num(n)} ${t("currency")}`;
 
 const AR_CNT: Record<string, string[]> = {
+  days: ["يوم واحد", "يومان", "{n} أيام", "{n} يومًا"],
   years: ["سنة واحدة", "سنتان", "{n} سنوات", "{n} سنة"],
   techs: ["فني واحد متاح", "فنيان متاحان", "{n} فنيين متاحين", "{n} فنيًا متاحًا"],
   done: ["طلب واحد مكتمل", "طلبان مكتملان", "{n} طلبات مكتملة", "{n} طلبًا مكتملًا"],
@@ -61,6 +62,19 @@ export const cnt = (key: string, n: number) => {
   const f = AR_CNT[key];
   const w = n === 1 ? f[0] : n === 2 ? f[1] : n >= 3 && n <= 10 ? f[2] : f[3];
   return w.replace("{n}", num(n));
+};
+const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+export const fmtDate = (d: Date | string) => { const x = new Date(d); return `${num(x.getDate())} ${MONTHS[x.getMonth()]} ${num(x.getFullYear())}`; };
+export const monthYear = (d: Date | string) => { const x = new Date(d); return `${MONTHS[x.getMonth()]} ${num(x.getFullYear())}`; };
+export const timeAgo = (iso: string) => {
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (m < 1) return "الآن";
+  if (m < 60) return `منذ ${num(m)} ${m >= 3 && m <= 10 ? "دقائق" : "دقيقة"}`;
+  const h = Math.round(m / 60);
+  if (h < 24) return h === 1 ? "منذ ساعة" : h === 2 ? "منذ ساعتين" : `منذ ${num(h)} ${h <= 10 ? "ساعات" : "ساعة"}`;
+  const d = Math.round(h / 24);
+  if (d < 30) return d === 1 ? "منذ يوم" : d === 2 ? "منذ يومين" : `منذ ${num(d)} ${d <= 10 ? "أيام" : "يومًا"}`;
+  return fmtDate(iso);
 };
 export const minW = (n: number) => (n >= 3 && n <= 10 ? "دقائق" : "دقيقة");
 export const nJobs = (n: number) => { n = Number(n) || 0; return n === 0 ? "لا أعمال بعد" : n === 1 ? "عمل واحد" : n === 2 ? "عملان" : n <= 10 ? `${num(n)} أعمال` : `${num(n)} عملًا`; };

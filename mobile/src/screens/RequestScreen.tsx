@@ -138,7 +138,7 @@ export default function RequestScreen() {
                 <View key={o.id} style={[st.offer, i === 0 && live.length > 1 && st.best]}>
                   {i === 0 && live.length > 1 && <View style={st.bestTag}><Text style={st.bestText}>{t("best")}</Text></View>}
                   <View style={st.offerRow}>
-                    <Avatar p={tp} />
+                    <Pressable onPress={() => router.push({ pathname: "/tech/[id]", params: { id: o.technician_id } })}><Avatar p={tp} /></Pressable>
                     <View style={{ flex: 1, gap: 3 }}>
                       <View style={st.nameRow}>
                         <Text style={st.name} numberOfLines={1}>{tp.full_name || t("technician")}</Text>

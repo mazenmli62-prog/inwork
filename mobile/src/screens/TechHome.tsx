@@ -15,12 +15,15 @@ import { TimeBar, TimeLeft, useNow } from "../ui/live";
 import { confirmBox } from "../ui/confirm";
 import { goOffline, goOnline, isOnline, skipped, startSharing } from "../techState";
 import { SUPPORT_WA } from "../config";
+import TechOnboarding from "./TechOnboarding";
 
 const ACTIVE = ["assigned", "on_the_way", "arrived", "working", "review"];
 
 export default function TechHome() {
   const p = store.profile!;
-  if (!p.services?.length || !p.id_front_path || p.status !== "approved") return <TechPending />;
+  const [, bump] = useState(0);
+  if (!p.services?.length || !p.id_front_path) return <TechOnboarding onDone={() => bump((n) => n + 1)} />;
+  if (p.status !== "approved") return <TechPending />;
   return <TechFeed />;
 }
 

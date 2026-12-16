@@ -99,7 +99,7 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
 
       <View style={st.card}>
         <View style={st.techRow}>
-          <Avatar p={tech} size={56} />
+          <Pressable onPress={() => tech?.id && router.push({ pathname: "/tech/[id]", params: { id: tech.id } })}><Avatar p={tech} size={56} /></Pressable>
           <View style={{ flex: 1, gap: 4 }}>
             <View style={st.nameRow}><Text style={st.name} numberOfLines={1}>{tech?.full_name || t("technician")}</Text>{tech?.status === "approved" && <Icon name="check-decagram" size={16} color={C.brand} />}</View>
             <View style={st.metaRow}><Stars avg={tech?.rating_avg} count={tech?.rating_count} /><Text style={st.muted}>• {nJobs(tech?.jobs_count)}</Text></View>
