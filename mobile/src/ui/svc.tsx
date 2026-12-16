@@ -13,6 +13,7 @@ export const HUE: Record<string, { h: string; hs: string; icon: keyof typeof Mat
   gypsum: { h: "#64748B", hs: "#F1F3F6", icon: "home-roof" },
   plastering: { h: "#92703F", hs: "#F6F0E6", icon: "wall" },
   insulation: { h: "#0F766E", hs: "#E4F4F2", icon: "umbrella" },
+  demolition: { h: "#BE185D", hs: "#FCE8F1", icon: "dolly" },
 };
 
 export function SvcIcon({ k, size = 44 }: { k: string; size?: number }) {

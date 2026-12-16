@@ -28,6 +28,7 @@
   // ---------------- icons ----------------
   const P = {
     home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
+    box: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
     copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
@@ -94,10 +95,10 @@
   // ---------------- constants ----------------
   const SERVICES = {
     plumbing: "drop", electrical: "bolt", ac: "snow", appliances: "washer", carpentry: "saw", aluminum: "window",
-    painting: "roller", tiling: "grid", gypsum: "ceiling", plastering: "trowel", insulation: "umbrella",
+    painting: "roller", tiling: "grid", gypsum: "ceiling", plastering: "trowel", insulation: "umbrella", demolition: "box",
   };
   const CORE = ["plumbing", "electrical", "ac", "appliances", "carpentry", "aluminum"];
-  const HOME_FIX = ["painting", "tiling", "gypsum", "plastering", "insulation"];
+  const HOME_FIX = ["painting", "tiling", "gypsum", "plastering", "insulation", "demolition"];
   const GROUPS = [["grp_repairs", CORE], ["grp_home_fix", HOME_FIX]];
   // The most requested jobs, shown as one-tap shortcuts on the customer home
   const POPULAR = ["تسليك حوض أو بالوعة", "صيانة وتنظيف تكييف", "كشف عطل أو ماس كهربائي", "تغيير حنفية أو خلاط", "شحن فريون التكييف", "كشف وإصلاح تسريب مياه", "تغيير كالون", "تغيير مفتاح أو بريزة"];
@@ -114,6 +115,7 @@
     gypsum: "جبس جبسن سقف معلق",
     plastering: "محاره لياسه حائط شرخ",
     insulation: "عزل سطح تسريب رشح نش مياه سقف",
+    demolition: "تعتيل تعتيله شيل نقل تنزيل تطليع تشوين شكاير عمال عامل يوميه رفع اسمنت رمل طوب",
   };
   const STATUS_CLS = { open: "amber", assigned: "blue", on_the_way: "blue", arrived: "blue", working: "blue", review: "violet", done: "ok", cancelled: "red" };
   const JOB_FLOW = ["assigned", "on_the_way", "arrived", "working", "review", "done"];

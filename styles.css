@@ -332,7 +332,7 @@ a.plain { color: inherit; }
 .svc-tiling { background: #7C5CDB; }
 .svc-gypsum { background: #94A3B8; }
 .svc-insulation { background: #0E7490; }
-.svc-demolition { background: #EA580C; }
+.svc-demolition { background: #BE185D; }
 
 /* home sheet */
 .home-sheet { max-height: 62vh; overflow-y: auto; }
@@ -849,6 +849,7 @@ h2, h3 { font-weight: 600; }
 .hue-gypsum      { --h: #64748B; --hs: #F1F3F6; }
 .hue-plastering  { --h: #92703F; --hs: #F6F0E6; }
 .hue-insulation  { --h: #0F766E; --hs: #E4F4F2; }
+.hue-demolition  { --h: #BE185D; --hs: #FCE8F1; }
 .fx-card[class*="hue-"] .fx-ic, .pop-ic[class*="hue-"] { background: var(--hs); color: var(--h); }
 .fx-card[class*="hue-"]:hover { border-color: var(--h); }
 .pop-row { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 6px; margin: 0 -2px; scroll-snap-type: x mandatory; scrollbar-width: none; }
