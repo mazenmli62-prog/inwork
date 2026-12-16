@@ -9,7 +9,7 @@ import {
 } from "../data";
 import { cnt, friendlyError, minW, money, num, numD, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
-import { Button, ErrorNote, Segmented } from "../ui/kit";
+import { Button, ErrorNote, Field, Segmented } from "../ui/kit";
 import { Icon, SvcIcon } from "../ui/svc";
 import { TimeBar, TimeLeft } from "../ui/live";
 import LeadMap from "../ui/LeadMap";
@@ -27,6 +27,7 @@ export default function LeadScreen() {
   const [eta, setEta] = useState("30");
   const [busy, setBusy] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [custom, setCustom] = useState("");
 
   useEffect(() => {
     (async () => {
@@ -52,6 +53,13 @@ export default function LeadScreen() {
   const max = maxOffer(r);
   const stepN = price >= 1000 ? 50 : 10;
   const quick = [1, 2, 3].map((n) => price + n * stepN).filter((v) => v <= max);
+  // the technician may also type any price between the floor and the cap
+  const minOffer = Math.ceil(Number(r.app_price || price) * Number(store.settings.min_offer_pct ?? 90) / 100);
+  const customN = Number(custom.replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c))).replace(/[^\d]/g, ""));
+  const sendCustom = () => {
+    if (!customN || customN < minOffer || customN > max) { setErr(t("custom_range", { a: money(minOffer), b: money(max) })); return; }
+    send(customN);
+  };
   const lines = reqLines(r);
   const closed = r.status !== "open" || searchDeadline(r) <= Date.now();
 
@@ -157,7 +165,13 @@ export default function LeadScreen() {
                 </View>
               </>
             )}
-            <Text style={[st.muted, { textAlign: "center", marginTop: 10 }]}>{FREE() ? "" : t("commission_note", { n: money(fee) }) + " • "}{t("max_market", { n: money(max) })}</Text>
+            <Text style={[st.muted, { textAlign: "center", marginTop: 14 }]}>{t("custom_or")}</Text>
+            <View style={st.customRow}>
+              <Field value={custom} onChangeText={setCustom} keyboardType="number-pad" placeholder={t("custom_ph")} style={{ flex: 1, textAlign: "center", fontSize: 18, fontWeight: "800" }} maxLength={7} />
+              <View style={{ width: 120 }}><Button kind="dark" title={t("custom_send")} loading={busy === customN && customN > 0} onPress={sendCustom} /></View>
+            </View>
+            {customN > 0 && <Text style={[st.muted, { textAlign: "center", marginTop: 4 }]}>{t("net_short", { n: money(Math.round(customN * (1 - pct / 100))) })}</Text>}
+            <Text style={[st.muted, { textAlign: "center", marginTop: 10 }]}>{FREE() ? "" : t("commission_note", { n: money(fee) }) + " • "}{t("custom_range", { a: money(minOffer), b: money(max) })}</Text>
             <ErrorNote text={err} />
             <Button kind="outline" title={t("skip")} onPress={() => { skipped.add(r.id); router.back(); }} />
           </View>
@@ -168,6 +182,7 @@ export default function LeadScreen() {
 }
 
 const st = StyleSheet.create({
+  customRow: { flexDirection: row, alignItems: "center", gap: 8, marginTop: 8 },
   top: { backgroundColor: C.ink, paddingHorizontal: 16, paddingBottom: 16, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
   topRow: { flexDirection: row, alignItems: "center", gap: 12 },
   back: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,.1)", alignItems: "center", justifyContent: "center" },

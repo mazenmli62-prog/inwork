@@ -2828,7 +2828,7 @@
             const isRepeat = repeatCache.get(r.customer_id);
             const pctNow = FREE() ? 0 : isRepeat ? Number(S.settings.repeat_commission_pct ?? S.settings.commission_pct) : Number(S.settings.commission_pct);
             // technicians may ask a little above the market price; what people agree on teaches the app the real price
-            const base = Number(r.app_price || r.market_price || 0); const max = base ? offerCap(base) : Number(r.offered_price) + 1000;
+            const base = Number(r.app_price || r.market_price || 0); const max = base ? offerCap(base) : Number(r.offered_price) + 1000; const minOffer = Math.ceil(Number(r.app_price || r.offered_price) * Number(S.settings.min_offer_pct ?? 90) / 100);
             const stepN = Number(r.offered_price) >= 1000 ? 50 : 10;
             const quick = [1, 2, 3].map((n) => Number(r.offered_price) + n * stepN).filter((v) => v <= max);
             const fee = (Number(r.offered_price) * pctNow) / 100;
@@ -2856,7 +2856,10 @@
                   <button class="btn take" data-p="${r.offered_price}">${t("accept_for", { n: money(r.offered_price) })}</button>
                   ${quick.length ? `<div class="muted small center" style="margin-top:12px">${t("or_offer")}</div>
                     <div class="quick">${quick.map((v) => `<button class="q" data-p="${v}">${money(v)}<small>${t("net_short", { n: money(Math.round(v * (1 - pctNow / 100))) })}</small></button>`).join("")}</div>` : ""}
-                  <div class="muted small center" style="margin-top:10px">${FREE() ? "" : t("commission_note", { n: money(fee) }) + " • "}${t("max_market", { n: money(max) })}</div>
+                  <div class="muted small center" style="margin-top:12px">${t("custom_or")}</div>
+                  <div class="row" style="gap:8px;margin-top:6px"><input id="customP" type="number" inputmode="numeric" placeholder="${t("custom_ph")}" class="grow" style="text-align:center;font-size:18px;font-weight:800" /><button class="btn dark small" id="customSend" style="width:auto;padding:0 18px">${t("custom_send")}</button></div>
+                  <div class="muted xsmall center" id="customNet" style="margin-top:4px"></div>
+                  <div class="muted small center" style="margin-top:10px">${FREE() ? "" : t("commission_note", { n: money(fee) }) + " • "}${t("custom_range", { a: money(minOffer), b: money(max) })}</div>
                   <button class="btn ghost skip">${ic("skip", "sm ltr-flip")} ${t("skip")}</button>
                 </div>
               </div>
@@ -2880,6 +2883,12 @@
               await reload();
             });
             $(".take").onclick = () => send(Number(r.offered_price));
+            $("#customP").oninput = () => { const v = Number($("#customP").value); $("#customNet").textContent = v > 0 ? t("net_short", { n: money(Math.round(v * (1 - pctNow / 100))) }) : ""; };
+            $("#customSend").onclick = () => {
+              const v = Number($("#customP").value);
+              if (!(v >= minOffer && v <= max)) { toast(t("custom_range", { a: money(minOffer), b: money(max) }), true); return; }
+              send(v);
+            };
             $$(".q").forEach((b) => (b.onclick = () => send(Number(b.dataset.p))));
             $(".skip").onclick = () => { skipped.add(r.id); saveSkipped(); sel = null; reload(); };
             if ($(".back-feed")) $(".back-feed").onclick = () => { sel = null; reload(); };
