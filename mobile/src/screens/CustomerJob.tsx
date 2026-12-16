@@ -11,6 +11,7 @@ import { Icon } from "../ui/svc";
 import { Avatar, Stars, TimeBar, useNow } from "../ui/live";
 import { confirmBox, notice } from "../ui/confirm";
 import { ContactRow, MaterialsCard, ReportSheet, TrackStepper } from "../ui/jobbits";
+import { CustomerQtyCard } from "../ui/qty";
 import TrackMap, { TrackMapHandle } from "../ui/TrackMap";
 
 const fmtDate = (d: Date) => numD(`${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`);
@@ -116,6 +117,8 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
           <ContactRow phone={phone} label={t("call_tech")} locked={t("phone_locked")} chatTo={() => router.push({ pathname: "/chat/[id]", params: { id: r.id } })} />
         )}
       </View>
+
+      <CustomerQtyCard r={r} onDone={reload} />
 
       {(r.status === "working" || r.status === "review") && (
         <View style={[st.card, r.status === "review" && { borderColor: C.brand, borderWidth: 1.5 }]}>

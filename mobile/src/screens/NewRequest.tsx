@@ -7,7 +7,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
 import { sb } from "../supabase";
 import {
-  JobType, Line, SLOTS, WHENS, fairMarket, shownMarket, isCount, isMultiJob, jobType, jtFactors, optIdx, qLabel, slotOpen,
+  JobType, Line, SLOTS, WHENS, factorMult, fairMarket, uLabel, shownMarket, isCount, isMultiJob, jobType, jtFactors, optIdx, qLabel, slotOpen,
   store, svcName, todayOver, unitOf, unitsMarket,
 } from "../data";
 import { friendlyError, money, numD, t } from "../i18n";
@@ -98,6 +98,10 @@ export default function NewRequest() {
 
   const price = jt ? (units ? unitsMarket(units, when) : fairMarket(jt, qty, answers, when)) : 0;
   const market = shownMarket(price);
+  // unknown quantity: the price is per unit, measured at the inspection; declining then costs only the inspection fee
+  const measured = !!(jt && !units && unitOf(jt) !== "job" && unsure);
+  const unitRate = jt ? Math.round(Number(jt.market_price) * factorMult(jt, answers)) : 0;
+  const inspFee = Math.min(Number(store.settings.inspection_fee ?? 150), price);
   const openSlots = SLOTS.filter((k) => slotOpen(k, when));
   useEffect(() => { if (slot && !openSlots.includes(slot as any)) setSlot(openSlots[0] || null); }, [when]);
 
@@ -138,7 +142,7 @@ export default function NewRequest() {
         quantity: units ? units.length : qty, answers: units ? units[0].a : answers,
         lines: units ? units.map((u) => ({ j: u.j, a: u.a })) : null,
         lat: center.lat, lng: center.lng, address, when_text: when, time_slot: when === "now" ? null : slot,
-        offered_price: price, use_credit: false,
+        offered_price: price, use_credit: false, qty_unsure: measured,
       };
       const { data, error } = await sb.from("requests").insert(rowData).select().single();
       if (error) throw error;
@@ -206,7 +210,12 @@ export default function NewRequest() {
               <Icon name="help-circle-outline" size={16} color={unsure ? C.brandDark : C.muted} />
               <Text style={[st.unsureText, unsure && { color: C.brandDark }]}>{t(u === "m2" ? "qty_unsure_area" : u === "m" ? "qty_unsure_len" : "qty_unsure")}</Text>
             </Pressable>
-            <Text style={st.note}>{unsure ? t("qty_unsure_note") : t("qty_note_plain")}</Text>
+            {measured ? (
+              <View style={st.measure}>
+                <Icon name="ruler-square" size={18} color={C.brandDark} />
+                <Text style={st.measureText}>{t("qty_unsure_rule", { p: money(unitRate), u: uLabel(jt), f: money(inspFee) })}</Text>
+              </View>
+            ) : <Text style={st.note}>{t("qty_note_plain")}</Text>}
           </View>
         )}
 
@@ -282,7 +291,7 @@ export default function NewRequest() {
               <Text style={st.priceMk}>{t("market_avg")}</Text>
               <Text style={st.strike}>{money(market)}</Text>
             </View>
-            <Text style={st.priceLbl}>{t("service_price")}</Text>
+            <Text style={st.priceLbl}>{t(measured ? "price_from_lbl" : "service_price")}</Text>
             <Text style={st.priceBig}>{money(price)}</Text>
             {market > price && (
               <View style={st.save}><Icon name="check-circle" size={15} color={C.brandDark} /><Text style={st.saveText}>{t("you_save", { n: money(market - price) })}</Text></View>
@@ -338,7 +347,7 @@ export default function NewRequest() {
       <View style={[st.cta, { paddingBottom: insets.bottom + 12 }]}>
         {jt && (
           <View style={st.ctaPrice}>
-            <Text style={st.ctaPriceLbl}>{t("service_price")}</Text>
+            <Text style={st.ctaPriceLbl}>{t(measured ? "price_from_lbl" : "service_price")}</Text>
             <Text style={st.ctaPriceVal}>{money(price)}</Text>
           </View>
         )}
@@ -351,6 +360,8 @@ export default function NewRequest() {
 }
 
 const st = StyleSheet.create({
+  measure: { flexDirection: row, alignItems: "flex-start", gap: 8, backgroundColor: C.brandSoft, borderRadius: R.md, padding: 12, marginTop: 12 },
+  measureText: { ...rtl, flex: 1, fontSize: 13, lineHeight: 20, color: C.text },
   backPill: { position: "absolute", zIndex: 20, elevation: 8, flexDirection: row, alignItems: "center", gap: 6, height: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: "#fff", shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
   backText: { fontSize: 15, fontWeight: "800", color: C.ink },
   round: { position: "absolute", zIndex: 20, width: 44, height: 44, borderRadius: 22, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 8 },

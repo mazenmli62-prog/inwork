@@ -86,6 +86,21 @@ export const T = new Proxy({} as Record<string, string>, { get: (_o, k: string) 
 export function friendlyError(e: any): string {
   const m = String(e?.message || e || "");
   if (/Invalid login credentials/i.test(m)) return t("e_login");
+  let x: RegExpMatchArray | null;
+  if (/already registered|already exists/i.test(m)) return t("e_exists");
+  if (/offers_one_pending|duplicate key.*offer/i.test(m)) return t("e_dup_offer");
+  if (/OFFER_EXPIRED/.test(m)) return t("e_expired");
+  if ((x = m.match(/PRICE_TOO_LOW:(\d+)/))) return t("e_low", { n: money(Number(x[1])) });
+  if ((x = m.match(/PRICE_ABOVE_MARKET:(\d+)/))) return t("e_high", { n: money(Number(x[1])) });
+  if ((x = m.match(/QTY_RANGE:(\d+)/))) return t("qty_e_range", { n: num(Number(x[1])) });
+  if (/QTY_PENDING/.test(m)) return t("qty_gate");
+  if (/TECH_BALANCE/.test(m)) return t("e_tech_bal");
+  if (/PARTS_PENDING/.test(m)) return t("e_parts_pending");
+  if (/CANNOT_CANCEL/.test(m)) return t("e_cannot_cancel");
+  if (/ACTIVE_JOB/.test(m)) return t("e_active_job");
+  if (/NOT_ALLOWED|BAD_STATUS|row-level security/i.test(m)) return t("e_not_allowed");
+  if (/REQUEST_CLOSED|OFFER_UNAVAILABLE|OFFER_NOT_FOUND/.test(m)) return t("e_closed");
+  if (/JOB_/.test(m)) return t("e_job");
   if (/network|fetch|Failed to fetch/i.test(m)) return t("e_net");
   return m || t("e_net");
 }

@@ -260,6 +260,8 @@
     if ((x = m.match(/PRICE_ABOVE_MARKET:(\d+)/))) return t("e_high", { n: money(x[1]) });
     if (/TECH_BALANCE/.test(m)) return t("e_tech_bal");
     if (/PARTS_PENDING/.test(m)) return t("e_parts_pending");
+    if ((x = m.match(/QTY_RANGE:(\d+)/))) return t("qty_e_range", { n: num(x[1]) });
+    if (/QTY_PENDING/.test(m)) return t("qty_gate");
     if (/CANNOT_CANCEL/.test(m)) return t("e_cannot_cancel");
     if (/ACTIVE_JOB/.test(m)) return t("e_active_job");
     if (/NOT_ALLOWED|BAD_STATUS|row-level security/i.test(m)) return t("e_not_allowed");
@@ -882,6 +884,55 @@
       ${choice}
     </div>`;
   }
+  // ---------------- unknown quantity: measured at the inspection, approved by the customer ----------------
+  const QTY_OPEN = ["assigned", "on_the_way", "arrived"];
+  const qtyGate = (r) => !!r.qty_unsure && r.qty_status !== "approved";
+  const qtyHead = (title, sub) => `<div class="row"><div class="li-ic" style="background:#E7F7EF;color:#0A7C55">${ic("list")}</div><div class="grow"><h3>${title}</h3>${sub ? `<div class="muted small">${sub}</div>` : ""}</div></div>`;
+  function qtyCard(r, role) {
+    if (!r.qty_unsure) return "";
+    const u = uLabel(jobType(r.job_type_id));
+    if (r.qty_status === "rejected") return `<div class="card">${qtyHead(t("qty_rejected_t"), t(role === "tech" ? "qty_rejected_tech" : "qty_rejected_cust", { f: money(r.final_price) }))}</div>`;
+    if (role === "tech") {
+      if (r.qty_status === "approved") return `<div class="card">${qtyHead(t("qty_approved_t"), t("qty_line", { q: num(Number(r.quantity)), u, p: money(r.final_price) }))}</div>`;
+      if (!QTY_OPEN.includes(r.status)) return "";
+      const form = `<div class="row" style="margin-top:10px"><input id="qtyIn" type="number" inputmode="decimal" min="1" value="${r.qty_proposed ? Number(r.qty_proposed) : ""}" placeholder="0" style="text-align:center;font-size:20px;font-weight:800" class="grow" /><b>${esc(u)}</b></div>
+        <label class="unsure-btn" style="margin-top:10px;cursor:pointer">${ic("camera", "xs")} <span id="qtyPh">${t("qty_photo")}</span><input type="file" accept="image/*" id="qtyFile" hidden /></label>
+        <button class="btn ok" id="qtySend">${t("qty_send")}</button>`;
+      if (r.qty_status === "pending") return `<div class="card parts-done wait" style="display:block">${qtyHead(t("qty_wait_t"), t("qty_line", { q: num(Number(r.qty_proposed)), u, p: money(r.qty_price) }))}
+        <details style="margin-top:8px"><summary class="small">${t("qty_edit")}</summary>${form}</details></div>`;
+      return `<div class="card">${qtyHead(t("qty_set_t"), t("qty_set_sub"))}${form}</div>`;
+    }
+    if (r.qty_status !== "pending" || !QTY_OPEN.includes(r.status)) return "";
+    return `<div class="card review-card hot">${qtyHead(t("qty_ask_t"), t("qty_ask_sub"))}
+      <div class="row" style="gap:10px;margin-top:12px">
+        <div class="grow center" style="background:#F6F8FB;border-radius:12px;padding:12px"><div class="price-lg">${num(Number(r.qty_proposed))} ${esc(u)}</div><div class="muted xsmall">${t("qty_measured")}</div></div>
+        <div class="grow center" style="background:#F6F8FB;border-radius:12px;padding:12px"><div class="price-lg brand">${money(r.qty_price)}</div><div class="muted xsmall">${t("qty_new_price")}</div></div></div>
+      ${r.qty_photo ? `<a href="${esc(r.qty_photo)}" target="_blank" rel="noopener"><img src="${esc(r.qty_photo)}" style="width:100%;max-height:200px;object-fit:cover;border-radius:12px;margin-top:10px" /></a>` : ""}
+      <div class="muted small" style="margin-top:8px">${t("qty_was", { p: money(r.final_price) })}</div>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn ok grow" id="qtyYes">${t("qty_accept")}</button><button class="btn light grow" id="qtyNo">${t("qty_reject")}</button></div>
+      <div class="muted xsmall center" style="margin-top:6px">${t("qty_reject_note", { f: money(r.inspection_fee || 0) })}</div></div>`;
+  }
+  function bindQty(r) {
+    let file = null;
+    if ($("#qtyFile")) $("#qtyFile").onchange = (e) => { file = e.target.files[0] || null; $("#qtyPh").textContent = file ? t("up_done") : t("qty_photo"); };
+    if ($("#qtySend")) $("#qtySend").onclick = (e) => run(e.currentTarget, async () => {
+      const q = Number($("#qtyIn").value);
+      if (!(q > 0)) throw new Error(t("qty_e"));
+      const photo = file ? publicUrl(await upload("photos", file, "qty")) : null;
+      const { error } = await sb.rpc("propose_quantity", { p_request: r.id, p_qty: q, p_photo: photo });
+      if (error) throw error;
+      router();
+    });
+    const answer = (yes) => (e) => run(e.currentTarget, async () => {
+      if (!yes && !(await confirmBox(t("qty_reject_q"), t("qty_reject_sub", { f: money(r.inspection_fee || 0) }), t("qty_reject")))) return;
+      const { error } = await sb.rpc("answer_quantity", { p_request: r.id, p_accept: yes });
+      if (error) throw error;
+      router();
+    });
+    if ($("#qtyYes")) $("#qtyYes").onclick = answer(true);
+    if ($("#qtyNo")) $("#qtyNo").onclick = answer(false);
+  }
+
   function bindMaterials(r) {
     const pick = (mode) => (e) => run(e.currentTarget, async () => {
       const { error } = await sb.rpc("choose_parts", { p_request: r.id, p_mode: mode });
@@ -1727,7 +1778,7 @@
         <div class="slot-box" id="slotBox"><div class="muted xsmall" style="margin:8px 2px 0">${t("slot_q")}</div><div class="chips slots" id="slots"></div></div>
         <div class="card price-card" id="priceCard" style="margin-top:14px;display:none">
           <div class="row between"><span class="muted">${t("market_avg")}</span><span class="strike" id="mk"></span></div>
-          <div class="center" style="margin-top:8px"><div class="muted small">${t("service_price")}</div></div>
+          <div class="center" style="margin-top:8px"><div class="muted small" id="priceLbl">${t("service_price")}</div></div>
           <div class="price-one" id="pv"></div>
           <div class="center" style="margin-top:6px"><span class="save" id="sv"></span></div>
           <div class="muted small center" style="margin-top:6px">${t("price_one_note")}</div>
@@ -1844,6 +1895,10 @@
       if (!jt) return;
       const ap = market(), mk = shownMarket(ap);
       price = ap;
+      // unknown quantity: per-unit rule and the inspection fee, shown before booking
+      const measured = !!(unsure && !units && unitOf(jt) !== "job");
+      $("#qtyNote").innerHTML = measured ? `<div class="parts-done" style="margin-top:8px">${ic("list", "sm")}<div class="grow small">${t("qty_unsure_rule", { p: money(Math.round(Number(jt.market_price) * factorMult(jt, answers))), u: esc(uLabel(jt)), f: money(Math.min(Number(S.settings.inspection_fee ?? 150), ap)) })}</div></div>` : t("qty_note_plain");
+      $("#priceLbl").textContent = t(measured ? "price_from_lbl" : "service_price");
       $("#priceCard").style.display = "";
       $("#mk").textContent = money(mk);
       $("#pv").innerHTML = money(price);
@@ -1883,7 +1938,7 @@
     $("#unsure").onclick = () => {
       unsure = !unsure; $("#unsure").classList.toggle("on", unsure);
       if (unsure) setQty(1);
-      $("#qtyNote").textContent = unsure ? t("qty_unsure_note") : t("qty_note_plain");
+      showPrice();
     };
     $("#qm").onclick = () => setQty(qty - 1);
     $("#qp").onclick = () => setQty(qty + 1);
@@ -1926,6 +1981,7 @@
           customer_id: S.profile.id, service, job_type_id: units ? units[0].j : jt.id, description, photos, quantity: units ? units.length : qty, answers: units ? units[0].a : answers,
           lines: units ? units.map((u) => ({ j: u.j, a: u.a })) : null,
           lat: c.lat, lng: c.lng, address, when_text: when, time_slot: when === "now" ? null : slot, offered_price: price, use_credit: useCredit && Number(S.profile.credit) > 0,
+          qty_unsure: !!(unsure && !units && jt && unitOf(jt) !== "job"),
         };
         if (prefTech) row.preferred_tech = prefTech;
         const { data, error } = await sb.from("requests").insert(row).select().single();
@@ -2138,6 +2194,7 @@
                 <a class="btn light small grow chat-btn" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("chat")} <span class="dot-n hidden" id="chatN"></span></a>
               </div>` : ""}
             </div>`;
+          body += qtyCard(r, "customer");
           if (r.status === "review" || r.status === "working") {
             const items = checklist(jt);
             body += `<div class="card review-card ${r.status === "review" ? "hot" : ""}">
@@ -2175,7 +2232,7 @@
           render(body);
           if (live) disposeTrack = mountTracking(r, tp);
           if (CHAT_OPEN.includes(r.status)) chatBadge(r.id);
-          bindMaterials(r);
+          bindMaterials(r); bindQty(r);
         } else {
           render(head + `<div class="card empty">${ic("close")}<div>${t("cancelled_msg")}</div><a class="btn" href="#/new/${r.service}">${t("order_again")}</a></div>`);
         }
@@ -2898,7 +2955,8 @@
             </div>` : ""}
           </div>
           ${r.status === "working" && r.working_at && Date.now() > new Date(r.working_at).getTime() + ((estMinutes(r) ? Math.round(estMinutes(r) * 1.25) : 105) + 15) * 60000 ? `<div class="parts-done wait">${ic("clock", "sm")}<div class="grow"><b>${t("overdue_t")}</b><div class="xsmall">${t("overdue_sub")}</div></div></div>` : ""}
-          ${next === "review" && matList(r).length && !r.parts_mode
+          ${qtyCard(r, "tech")}
+          ${next === "working" && qtyGate(r) && r.qty_status !== "rejected" ? `<button class="btn" disabled>${t("qty_gate_btn")}</button>` : next === "review" && matList(r).length && !r.parts_mode
             ? `<div class="parts-done wait">${ic("clock", "sm")}<div class="grow"><b>${t("parts_waiting")}</b><div class="xsmall">${t("finish_after_parts")}</div></div></div><button class="btn ok" disabled>${finishBonus(r.final_price, Number(r.commission) || 0) > 0 ? t("next_review_bonus", { n: money(finishBonus(r.final_price, Number(r.commission) || 0)) }) : t("next_review")}</button>`
             : next ? `<button class="btn ${next === "review" ? "ok" : ""}" id="next">${next === "review" && finishBonus(r.final_price, Number(r.commission) || 0) > 0 ? t("next_review_bonus", { n: money(finishBonus(r.final_price, Number(r.commission) || 0)) }) : t("next_" + next)}</button>` : ""}
           ${r.status === "review" && r.review_hold ? `<div class="card hold-card">
@@ -2915,7 +2973,7 @@
           ${checklist(jt).length && r.status !== "done" ? `<div class="card"><div class="row"><div class="li-ic" style="background:#F1F3F6;color:#0B1526">${ic("shieldok")}</div><div class="grow"><h3>${t("inspect_title")}</h3><div class="muted small">${t("inspect_preview_sub")}</div></div></div>${checklistBlock(jt, false)}</div>` : ""}
           ${r.status !== "cancelled" && (r.status !== "done" || matList(r).length) ? materialsCard(r, "tech") : ""}
 `);
-        bindMaterials(r);
+        bindMaterials(r); bindQty(r);
         if ($("#jmap")) disposeLive = mountTechMap(r, live);
         if (CHAT_OPEN.includes(r.status)) chatBadge(r.id);
         if ($("#next")) $("#next").onclick = (e) => run(e.currentTarget, async () => {
@@ -3258,6 +3316,7 @@
       <div class="card">
         <label style="margin-top:0">${t("commission_pct")}</label><input id="pct" type="number" value="${st.commission_pct}" />
         <label>${t("discount_pct")}</label><input id="disc" type="number" value="${st.discount_pct}" />
+        <label>${t("inspection_fee")}</label><input id="inspfee" type="number" value="${st.inspection_fee ?? 150}" />
         <label>${t("max_offer_up_pct")}</label><input id="maxpct" type="number" value="${st.max_offer_up_pct ?? 50}" />
         <label>${t("max_offer_min")}</label><input id="maxmin" type="number" value="${st.max_offer_min ?? 150}" />
         <label>${t("max_offer_add")}</label><input id="maxadd" type="number" value="${st.max_offer_add ?? 1000}" />
@@ -3294,7 +3353,7 @@
     })));
     $("#save").onclick = (e) => run(e.currentTarget, async () => {
       const { error } = await sb.from("settings").update({
-        commission_pct: Number($("#pct").value), discount_pct: Number($("#disc").value), max_offer_add: Number($("#maxadd").value), max_offer_up_pct: Number($("#maxpct").value), max_offer_min: Number($("#maxmin").value), min_offer_pct: Number($("#minp").value), referral_reward: Number($("#refr").value), repeat_commission_pct: Number($("#reppct").value),
+        commission_pct: Number($("#pct").value), discount_pct: Number($("#disc").value), max_offer_add: Number($("#maxadd").value), max_offer_up_pct: Number($("#maxpct").value), inspection_fee: Number($("#inspfee").value), max_offer_min: Number($("#maxmin").value), min_offer_pct: Number($("#minp").value), referral_reward: Number($("#refr").value), repeat_commission_pct: Number($("#reppct").value),
       }).eq("id", 1);
       if (error) throw error;
       for (const inp of $$(".mp")) {
