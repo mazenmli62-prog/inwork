@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from "react-native";
 import { C, R, rtl, row } from "../theme";
 
@@ -87,12 +87,22 @@ export function Chip({ label, on, onPress }: { label: string; on?: boolean; onPr
   );
 }
 
+// + / − buttons, and the number itself can be typed (e.g. an area of 100 m²)
 export function Stepper({ value, onChange, min = 1, max = 1000 }: { value: number; onChange: (v: number) => void; min?: number; max?: number }) {
+  const ar = (n: number | string) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
+  const [text, setText] = useState<string | null>(null);
+  const typed = (s: string) => {
+    const en = s.replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c))).replace(/[^\d]/g, "");
+    setText(ar(en));
+    const n = Number(en);
+    if (en && n >= min) onChange(Math.min(max, n));
+  };
   return (
     <View style={ks.stepper}>
-      <Pressable style={ks.stepBtn} onPress={() => onChange(Math.min(max, value + 1))}><Text style={ks.stepSign}>+</Text></Pressable>
-      <Text style={ks.stepVal}>{String(value).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)])}</Text>
-      <Pressable style={ks.stepBtn} onPress={() => onChange(Math.max(min, value - 1))}><Text style={ks.stepSign}>−</Text></Pressable>
+      <Pressable style={ks.stepBtn} onPress={() => { setText(null); onChange(Math.min(max, value + 1)); }}><Text style={ks.stepSign}>+</Text></Pressable>
+      <TextInput style={ks.stepVal} value={text ?? ar(value)} onChangeText={typed} onFocus={() => setText(ar(value))} onBlur={() => setText(null)}
+        keyboardType="number-pad" selectTextOnFocus maxLength={5} returnKeyType="done" />
+      <Pressable style={ks.stepBtn} onPress={() => { setText(null); onChange(Math.max(min, value - 1)); }}><Text style={ks.stepSign}>−</Text></Pressable>
     </View>
   );
 }
@@ -105,5 +115,5 @@ export const ks = StyleSheet.create({
   stepper: { flexDirection: row, alignItems: "center", alignSelf: "flex-end", backgroundColor: C.bg, borderRadius: R.md, padding: 4 },
   stepBtn: { width: 44, height: 44, borderRadius: R.sm, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
   stepSign: { fontSize: 22, fontWeight: "700", color: C.ink },
-  stepVal: { minWidth: 64, textAlign: "center", fontSize: 20, fontWeight: "800", color: C.ink },
+  stepVal: { width: 80, textAlign: "center", fontSize: 20, fontWeight: "800", color: C.ink, paddingVertical: 6, paddingHorizontal: 4 },
 });
