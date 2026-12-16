@@ -7,7 +7,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
 import { sb } from "../supabase";
 import {
-  JobType, Line, SLOTS, WHENS, appPrice, fairMarket, isCount, isMultiJob, jobType, jtFactors, optIdx, qLabel, slotOpen,
+  JobType, Line, SLOTS, WHENS, fairMarket, shownMarket, isCount, isMultiJob, jobType, jtFactors, optIdx, qLabel, slotOpen,
   store, svcName, todayOver, unitOf, unitsMarket,
 } from "../data";
 import { friendlyError, money, numD, t } from "../i18n";
@@ -96,8 +96,8 @@ export default function NewRequest() {
     return () => clearTimeout(tm);
   }, [center.lat, center.lng]);
 
-  const market = jt ? (units ? unitsMarket(units, when) : fairMarket(jt, qty, answers, when)) : 0;
-  const price = jt ? appPrice(market) : 0;
+  const price = jt ? (units ? unitsMarket(units, when) : fairMarket(jt, qty, answers, when)) : 0;
+  const market = shownMarket(price);
   const openSlots = SLOTS.filter((k) => slotOpen(k, when));
   useEffect(() => { if (slot && !openSlots.includes(slot as any)) setSlot(openSlots[0] || null); }, [when]);
 

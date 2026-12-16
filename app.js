@@ -800,7 +800,9 @@
   const FREE = () => !!S.settings.free_launch;
   const balCovers = (bal) => Math.max(0, Math.floor((Number(bal) || 0) / (Number(S.settings.commission_pct || 10) / 100) / 10) * 10);
   const LOW_BAL_JOB = 300; // warn when the wallet cannot cover a typical small job
-  const appPrice = (market) => Math.round(market * (1 - S.settings.discount_pct / 100) / 10) * 10;
+  // pricing: the catalogue holds the real market price, which is what the customer pays and the technician earns;
+  // the reference "market price" shown struck through is that price raised by the settings percentage
+  const shownMarket = (actual) => Math.round(actual * (1 + Number(S.settings.discount_pct || 0) / 100) / 10) * 10;
   const floorPrice = (ap) => Math.ceil(ap * S.settings.min_offer_pct / 100);
   const searchDeadline = (r) => new Date(r.search_started_at || r.created_at).getTime() + SEARCH_SEC * 1000;
   const offerDeadline = (o) => new Date(o.updated_at).getTime() + OFFER_SEC * 1000;
@@ -1494,7 +1496,7 @@
   const nServices = (n) => LANG === "en" ? t("n_services", { n: num(n) }) : n === 1 ? "خدمة واحدة" : n === 2 ? "خدمتان" : n <= 10 ? `${num(n)} خدمات` : `${num(n)} خدمة`;
   const nJobs = (n) => { n = Number(n) || 0; return LANG === "en" ? `${num(n)} ${t("jobs")}` : n === 0 ? "لا أعمال بعد" : n === 1 ? "عمل واحد" : n === 2 ? "عملان" : n <= 10 ? `${num(n)} أعمال` : `${num(n)} عملًا`; };
   const jobHref = (j) => `#/new/${j.service}/job/${j.id}`;
-  const jobPrice = (j) => t("from_price", { p: money(appPrice(fairMarket(j, 1, {}, "today").market)) });
+  const jobPrice = (j) => t("from_price", { p: money(fairMarket(j, 1, {}, "today").market) });
   // Everyday Egyptian words for each job, so a customer can describe the problem in their own words
   const JOB_HINTS = {
     "تركيب وتوصيل غسالة (مياه وصرف)": "تركيب توصيل وصل وصله غساله جديده خرطوم صرف دخول مياه تركيب الغساله",
@@ -1838,7 +1840,7 @@
     };
     const showPrice = () => {
       if (!jt) return;
-      const mk = market(), ap = appPrice(mk);
+      const ap = market(), mk = shownMarket(ap);
       price = ap;
       $("#priceCard").style.display = "";
       $("#mk").textContent = money(mk);
@@ -2734,7 +2736,7 @@
             const isRepeat = repeatCache.get(r.customer_id);
             const pctNow = FREE() ? 0 : isRepeat ? Number(S.settings.repeat_commission_pct ?? S.settings.commission_pct) : Number(S.settings.commission_pct);
             // technicians may ask a little above the market price; what people agree on teaches the app the real price
-            const max = r.market_price ? Math.round(Number(r.market_price) * Number(S.settings.max_offer_pct ?? 100) / 1000) * 10 : Number(r.offered_price) + 100;
+            const base = Number(r.app_price || r.market_price || 0); const max = base ? Math.round(base * Number(S.settings.max_offer_pct ?? 100) / 1000) * 10 : Number(r.offered_price) + 100;
             const stepN = Number(r.offered_price) >= 1000 ? 50 : 10;
             const quick = [1, 2, 3].map((n) => Number(r.offered_price) + n * stepN).filter((v) => v <= max);
             const fee = (Number(r.offered_price) * pctNow) / 100;
@@ -3280,7 +3282,7 @@
         <table>${S.jobTypes.filter((j) => j.service === k).map((j) => {
           const a = avg[j.id]; const m = a ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
           return `<tr>
-            <td>${esc(jtName(j))}${j.unit !== "job" ? ` <span class="unit-tag">/${t("u_" + j.unit)}</span>` : ""}<div class="muted small">${m ? t("real_avg", { n: money(m), c: num(a.length) }) : t("no_data")} • ${t("app_n", { n: money(appPrice(Number(j.market_price))) })}</div></td>
+            <td>${esc(jtName(j))}${j.unit !== "job" ? ` <span class="unit-tag">/${t("u_" + j.unit)}</span>` : ""}<div class="muted small">${m ? t("real_avg", { n: money(m), c: num(a.length) }) : t("no_data")} • ${t("app_n", { n: money(shownMarket(Number(j.market_price))) })}</div></td>
             <td style="width:100px"><input type="number" class="mp" data-id="${j.id}" value="${Number(j.market_price)}" style="padding:10px" /></td>
             <td style="width:52px"><label class="toggle" style="width:44px;height:26px;margin:0"><input type="checkbox" class="act" data-id="${j.id}" ${j.active ? "checked" : ""} /><i></i></label></td>
           </tr>`;

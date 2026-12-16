@@ -78,8 +78,10 @@ export const unitsMarket = (lines: Line[], when: string) => {
   const j = jobType(lines[0].j)!;
   return Math.round(lines.reduce((s, l) => s + lineMarket(l), 0) * (isUrgent(j, when) ? 1 + urgPct() / 100 : 1) / 10) * 10;
 };
-export const appPrice = (market: number) => Math.round(market * (1 - Number(store.settings.discount_pct || 0) / 100) / 10) * 10;
-export const jobPrice = (j: JobType) => t("from_price", { p: money(appPrice(fairMarket(j, 1, {}, "today"))) });
+// the catalogue holds the real market price (what the customer pays, what the technician earns);
+// the struck-through reference is that price raised by the settings percentage
+export const shownMarket = (actual: number) => Math.round(actual * (1 + Number(store.settings.discount_pct || 0) / 100) / 10) * 10;
+export const jobPrice = (j: JobType) => t("from_price", { p: money(fairMarket(j, 1, {}, "today")) });
 export const isMultiJob = (j: JobType) => jtFactors(j).some((f) => f.k === "HP");
 
 export const reqLines = (r: any): Line[] | null => (r && Array.isArray(r.lines) && r.lines.length ? r.lines : null);
@@ -163,7 +165,7 @@ export const fmtDur = (min: number) => {
 };
 export const perHour = (net: number, min: number | null) => (min ? Math.round((net / (min / 60)) / 10) * 10 : null);
 export const commissionPct = (repeat: boolean) => (FREE() ? 0 : repeat ? Number(store.settings.repeat_commission_pct ?? store.settings.commission_pct) : Number(store.settings.commission_pct || 0));
-export const maxOffer = (r: any) => (r.market_price ? Math.round(Number(r.market_price) * Number(store.settings.max_offer_pct ?? 100) / 1000) * 10 : Number(r.offered_price) + 100);
+export const maxOffer = (r: any) => { const b = Number(r.app_price || r.market_price || 0); return b ? Math.round(b * Number(store.settings.max_offer_pct ?? 100) / 1000) * 10 : Number(r.offered_price) + 100; };
 export const finishBonus = (price: number, fee: number) => Math.min(Math.round((Number(price) || 0) * Number(store.settings.finish_bonus_pct || 0) / 100), fee);
 // what makes a job worth taking (technician side only; never shown to customers)
 export function perks(r: any, price: number, pct: number) {
