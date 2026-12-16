@@ -167,7 +167,9 @@ export const fmtDur = (min: number) => {
 };
 export const perHour = (net: number, min: number | null) => (min ? Math.round((net / (min / 60)) / 10) * 10 : null);
 export const commissionPct = (repeat: boolean) => (FREE() ? 0 : repeat ? Number(store.settings.repeat_commission_pct ?? store.settings.commission_pct) : Number(store.settings.commission_pct || 0));
-export const maxOffer = (r: any) => { const b = Number(r.app_price || r.market_price || 0); return b ? Math.round((b + Number(store.settings.max_offer_add ?? 1000)) / 10) * 10 : Number(r.offered_price) + 1000; };
+export const maxOffer = (r: any) => { const b = Number(r.app_price || r.market_price || 0); if (!b) return Number(r.offered_price) + 1000;
+  // the real price + a percentage, kept between a minimum and a maximum amount
+  const s = store.settings; return Math.round((b + Math.min(Math.max(b * Number(s.max_offer_up_pct ?? 50) / 100, Number(s.max_offer_min ?? 150)), Number(s.max_offer_add ?? 1000))) / 10) * 10; };
 export const finishBonus = (price: number, fee: number) => Math.min(Math.round((Number(price) || 0) * Number(store.settings.finish_bonus_pct || 0) / 100), fee);
 // what makes a job worth taking (technician side only; never shown to customers)
 export function perks(r: any, price: number, pct: number) {

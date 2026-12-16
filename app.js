@@ -126,6 +126,8 @@
   const slotOpen = (k, w) => w !== "today" || new Date().getHours() < SLOT_END[k] - 1;
   const todayOver = () => new Date().getHours() >= 20;
   const whenText = (r) => t("when_" + r.when_text) + (r.time_slot && r.time_slot !== "any" && r.when_text !== "now" ? " • " + t("slot_" + r.time_slot) : "");
+  // the most a technician may ask: the real price + a percentage, kept between a minimum and a maximum amount
+  const offerCap = (base) => Math.round((base + Math.min(Math.max(base * Number(S.settings.max_offer_up_pct ?? 50) / 100, Number(S.settings.max_offer_min ?? 150)), Number(S.settings.max_offer_add ?? 1000))) / 10) * 10;
   const sameArea = (r, p) => (r.city && p.city ? r.city === p.city : (() => { const k = distanceKm(p.lat, p.lng, r.lat, r.lng); return k == null || k <= 25; })());
   const SEARCH_SEC = 600;          // customer search window
   const OFFER_SEC = 180;           // each offer stays open 3 minutes
@@ -2720,7 +2722,7 @@
             const isRepeat = repeatCache.get(r.customer_id);
             const pctNow = FREE() ? 0 : isRepeat ? Number(S.settings.repeat_commission_pct ?? S.settings.commission_pct) : Number(S.settings.commission_pct);
             // technicians may ask a little above the market price; what people agree on teaches the app the real price
-            const base = Number(r.app_price || r.market_price || 0); const max = base ? Math.round((base + Number(S.settings.max_offer_add ?? 1000)) / 10) * 10 : Number(r.offered_price) + 1000;
+            const base = Number(r.app_price || r.market_price || 0); const max = base ? offerCap(base) : Number(r.offered_price) + 1000;
             const stepN = Number(r.offered_price) >= 1000 ? 50 : 10;
             const quick = [1, 2, 3].map((n) => Number(r.offered_price) + n * stepN).filter((v) => v <= max);
             const fee = (Number(r.offered_price) * pctNow) / 100;
@@ -3255,6 +3257,8 @@
       <div class="card">
         <label style="margin-top:0">${t("commission_pct")}</label><input id="pct" type="number" value="${st.commission_pct}" />
         <label>${t("discount_pct")}</label><input id="disc" type="number" value="${st.discount_pct}" />
+        <label>${t("max_offer_up_pct")}</label><input id="maxpct" type="number" value="${st.max_offer_up_pct ?? 50}" />
+        <label>${t("max_offer_min")}</label><input id="maxmin" type="number" value="${st.max_offer_min ?? 150}" />
         <label>${t("max_offer_add")}</label><input id="maxadd" type="number" value="${st.max_offer_add ?? 1000}" />
         <label>${t("min_pct")}</label><input id="minp" type="number" value="${st.min_offer_pct}" />
         <label>${t("repeat_pct")}</label><input id="reppct" type="number" value="${st.repeat_commission_pct ?? 5}" />
@@ -3289,7 +3293,7 @@
     })));
     $("#save").onclick = (e) => run(e.currentTarget, async () => {
       const { error } = await sb.from("settings").update({
-        commission_pct: Number($("#pct").value), discount_pct: Number($("#disc").value), max_offer_add: Number($("#maxadd").value), min_offer_pct: Number($("#minp").value), referral_reward: Number($("#refr").value), repeat_commission_pct: Number($("#reppct").value),
+        commission_pct: Number($("#pct").value), discount_pct: Number($("#disc").value), max_offer_add: Number($("#maxadd").value), max_offer_up_pct: Number($("#maxpct").value), max_offer_min: Number($("#maxmin").value), min_offer_pct: Number($("#minp").value), referral_reward: Number($("#refr").value), repeat_commission_pct: Number($("#reppct").value),
       }).eq("id", 1);
       if (error) throw error;
       for (const inp of $$(".mp")) {
