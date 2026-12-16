@@ -15,8 +15,8 @@ window.I18N = {
     // statuses
     st_open: "جارٍ البحث عن فني", st_assigned: "تم الاتفاق", st_on_the_way: "في الطريق", st_arrived: "وصل الفني",
     st_working: "جارٍ العمل", st_review: "بانتظار الاستلام", st_done: "مكتمل", st_cancelled: "ملغى",
-    flow: ["الفني في الطريق", "تم العمل"],
-    next_on_the_way: "أنا في الطريق", next_arrived: "وصلت", next_working: "وصلت وبدأت العمل", next_review: "أنهيت العمل — اطلب الاستلام", next_done: "إغلاق الطلب",
+    flow: ["الفني في الطريق", "المعاينة", "تم العمل"],
+    next_on_the_way: "أنا في الطريق", next_arrived: "وصلت للمعاينة", next_working: "بدء العمل", next_review: "أنهيت العمل — اطلب الاستلام", next_done: "إغلاق الطلب",
     when_now: "الآن", when_today: "اليوم", when_tomorrow: "غدًا", slot_any: "أي وقت خلال اليوم", slot_morning: "صباحًا، من 9 حتى 12", slot_noon: "ظهرًا، من 12 حتى 4", slot_evening: "مساءً، من 4 حتى 9",
     // units
     u_job: "", u_m2: "م²", u_m: "متر", u_day: "يوم", u_trip: "نقلة",
@@ -254,8 +254,8 @@ window.I18N = {
     pay_after: "Pay after handover",
     st_open: "Finding a pro", st_assigned: "Confirmed", st_on_the_way: "On the way", st_arrived: "Pro arrived",
     st_working: "In progress", st_review: "Awaiting your approval", st_done: "Completed", st_cancelled: "Cancelled",
-    flow: ["On the way", "Work done"],
-    next_on_the_way: "I'm on my way", next_arrived: "I've arrived", next_working: "I've arrived and started", next_review: "Work finished — request approval", next_done: "Close job",
+    flow: ["On the way", "Inspection", "Work done"],
+    next_on_the_way: "I'm on my way", next_arrived: "Arrived for inspection", next_working: "Start work", next_review: "Work finished — request approval", next_done: "Close job",
     when_now: "Now", when_today: "Today", when_tomorrow: "Tomorrow", slot_any: "Any time during the day", slot_morning: "Morning, 9 to 12", slot_noon: "Afternoon, 12 to 4", slot_evening: "Evening, 4 to 9",
     u_job: "", u_m2: "m²", u_m: "m", u_day: "day", u_trip: "load",
     mat_title: "Parts needed", mat_add: "Add", mat_edit: "Edit", mat_add_row: "Add item", mat_save: "Save & send to customer",

@@ -119,7 +119,7 @@
   };
   const STATUS_CLS = { open: "amber", assigned: "blue", on_the_way: "blue", arrived: "blue", working: "blue", review: "violet", done: "ok", cancelled: "red" };
   const JOB_FLOW = ["assigned", "on_the_way", "arrived", "working", "review", "done"];
-  const NEXT_STEP = { assigned: "working", on_the_way: "working", arrived: "working", working: "review" };
+  const NEXT_STEP = { assigned: "arrived", on_the_way: "arrived", arrived: "working", working: "review" };
   const LIVE = ["assigned", "on_the_way", "arrived"];
   const CHAT_OPEN = ["assigned", "on_the_way", "arrived", "working", "review"];
   const WHENS = ["today", "now", "tomorrow"];
@@ -1148,10 +1148,10 @@
   }
   const guaranteeChip = () => `<a href="#/help" class="g-chip">${ic("shieldok", "xs")} ${t("guarantee")}</a>`;
   // two steps from acceptance to the end of the work: on the way → work done
-  const STEP_OF = { assigned: 0, on_the_way: 0, arrived: 0, working: 0, review: 1, done: 1 };
+  const STEP_OF = { assigned: 0, on_the_way: 0, arrived: 1, working: 1, review: 2, done: 2 };
   const trackStepper = (status) => {
     const idx = STEP_OF[status] ?? -1;
-    return `<div class="track t2"><div class="bar" style="width:${idx >= 1 ? 50 : 0}%"></div>
+    return `<div class="track t3"><div class="bar" style="width:${Math.max(0, idx) * 33.34}%"></div>
       ${t("flow").map((s, i) => `<div class="st ${i <= idx ? "on" : ""}"><div class="dot">${i <= idx ? ic("check") : ""}</div>${s}</div>`).join("")}
     </div>`;
   };

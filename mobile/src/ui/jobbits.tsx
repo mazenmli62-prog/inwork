@@ -16,7 +16,7 @@ export function TrackStepper({ status }: { status: string }) {
   const idx = STEP_OF[status] ?? -1;
   return (
     <View style={s.track}>
-      <View style={s.trackLine}><View style={[s.trackFill, { width: idx >= 1 ? "100%" : "0%" }]} /></View>
+      <View style={s.trackLine}><View style={[s.trackFill, { width: `${Math.max(0, idx) * 50}%` }]} /></View>
       {FLOW.map((label, i) => (
         <View key={i} style={s.trackStep}>
           <View style={[s.trackDot, i <= idx && s.trackDotOn]}>{i <= idx && <Icon name="check" size={14} color="#fff" />}</View>
@@ -240,9 +240,9 @@ export function Loading() { return <View style={{ flex: 1, alignItems: "center",
 
 export const s = StyleSheet.create({
   track: { flexDirection: row, justifyContent: "space-between", marginTop: 16, paddingHorizontal: 12 },
-  trackLine: { position: "absolute", top: 13, left: "25%", right: "25%", height: 3, backgroundColor: C.line, borderRadius: 2 },
+  trackLine: { position: "absolute", top: 13, left: "16.67%", right: "16.67%", height: 3, backgroundColor: C.line, borderRadius: 2 },
   trackFill: { height: 3, backgroundColor: C.brand, borderRadius: 2, alignSelf: "flex-end" },
-  trackStep: { alignItems: "center", gap: 6, width: "50%" },
+  trackStep: { alignItems: "center", gap: 6, width: "33.33%" },
   trackDot: { width: 28, height: 28, borderRadius: 14, backgroundColor: "#fff", borderWidth: 2, borderColor: C.line, alignItems: "center", justifyContent: "center" },
   trackDotOn: { backgroundColor: C.brand, borderColor: C.brand },
   trackText: { fontSize: 12.5, color: C.muted, textAlign: "center" },

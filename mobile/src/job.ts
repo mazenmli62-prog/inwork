@@ -3,10 +3,10 @@ import { jobType, reqLines, store } from "./data";
 import { num, numD, t } from "./i18n";
 
 // Same rules as the web app (app.js): steps, parts, inspection, contact.
-export const NEXT_STEP: Record<string, string> = { assigned: "working", on_the_way: "working", arrived: "working", working: "review" };
+export const NEXT_STEP: Record<string, string> = { assigned: "arrived", on_the_way: "arrived", arrived: "working", working: "review" };
 export const CHAT_OPEN = ["assigned", "on_the_way", "arrived", "working", "review"];
-export const FLOW = ["الفني في الطريق", "تم العمل"];
-export const STEP_OF: Record<string, number> = { assigned: 0, on_the_way: 0, arrived: 0, working: 0, review: 1, done: 1 };
+export const FLOW = ["الفني في الطريق", "المعاينة", "تم العمل"];
+export const STEP_OF: Record<string, number> = { assigned: 0, on_the_way: 0, arrived: 1, working: 1, review: 2, done: 2 };
 export const GUARANTEE_DAYS = 30;
 export const reviewSec = (r: any) => (Number(r.review_hours) || 48) * 3600;
 export const reviewEnd = (r: any) => (r.review_at ? new Date(r.review_at).getTime() + reviewSec(r) * 1000 : 0);
