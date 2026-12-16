@@ -7,7 +7,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
 import { sb } from "../supabase";
 import {
-  JobType, Line, SLOTS, WHENS, factorMult, fairMarket, uLabel, shownMarket, isCount, isMultiJob, jobType, jtFactors, optIdx, qLabel, slotOpen,
+  JobType, Line, SLOTS, WHENS, factorMult, suggestFromText, fairMarket, uLabel, shownMarket, isCount, isMultiJob, jobType, jtFactors, optIdx, qLabel, slotOpen,
   store, svcName, todayOver, unitOf, unitsMarket,
 } from "../data";
 import { friendlyError, money, numD, t } from "../i18n";
@@ -61,6 +61,9 @@ export default function NewRequest() {
     if (isMulti(j)) setUnits((prev) => (prev ? [{ ...prev[0], j: j.id }, ...prev.slice(1)] : [{ j: j.id, a: {} }]));
     else setUnits(null);
   };
+  // items suggested from the description (free, rule-based); the customer taps one to apply it
+  const sugg = useMemo(() => suggestFromText(desc, service).filter((x) => !(jt?.id === x.j.id && (units ? true : qty === x.qty))), [desc, service, jt?.id, qty, units]);
+  const applySugg = (x: { j: JobType; qty: number }) => { pick(x.j); if (!isMulti(x.j)) setQty(x.qty); };
   useEffect(() => { const pre = job ? jobs.find((j) => j.id === Number(job)) : undefined; if (pre) pick(pre); }, []);
 
   // location: ask once, then the customer fine-tunes by moving the map
@@ -312,6 +315,25 @@ export default function NewRequest() {
         <Text style={st.label}>{t("describe")}</Text>
         <Field value={desc} onChangeText={setDesc} multiline placeholder={t("ph_" + service) !== "ph_" + service ? t("ph_" + service) : t("describe_ph")}
           style={{ height: 96, paddingTop: 14, textAlignVertical: "top" }} />
+        {sugg.length > 0 && (
+          <View style={st.sugg}>
+            <View style={st.suggHead}><Icon name="lightbulb-on-outline" size={18} color={C.brandDark} /><Text style={st.suggT}>{t("sugg_t")}</Text></View>
+            {sugg.map((x) => {
+              const p = unitOf(x.j) === "job" || isMulti(x.j) ? fairMarket(x.j, 1, {}, when) : fairMarket(x.j, x.qty, {}, when);
+              return (
+                <Pressable key={x.j.id} style={st.suggRow} onPress={() => applySugg(x)}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={st.suggName}>{x.j.name_ar}</Text>
+                    {unitOf(x.j) !== "job" && !isMulti(x.j) && <Text style={st.suggSub}>{numD(x.qty)} {uLabel(x.j)}</Text>}
+                  </View>
+                  <Text style={st.suggPrice}>{money(p)}</Text>
+                  <Icon name="chevron-left" size={18} color={C.brandDark} />
+                </Pressable>
+              );
+            })}
+            <Text style={st.suggNote}>{t("sugg_note")}</Text>
+          </View>
+        )}
         <View style={[st.wrap, { marginTop: 10 }]}>
           {photos.map((p, i) => (
             <Pressable key={p} onPress={() => setPhotos((x) => x.filter((_, k) => k !== i))}>
@@ -360,6 +382,14 @@ export default function NewRequest() {
 }
 
 const st = StyleSheet.create({
+  sugg: { backgroundColor: C.brandSoft, borderRadius: R.md, padding: 12, marginTop: 10, gap: 8 },
+  suggHead: { flexDirection: row, alignItems: "center", gap: 6 },
+  suggT: { ...rtl, fontSize: 13.5, fontWeight: "800", color: C.brandDark },
+  suggRow: { flexDirection: row, alignItems: "center", gap: 10, backgroundColor: "#fff", borderRadius: R.sm, paddingVertical: 10, paddingHorizontal: 12 },
+  suggName: { ...rtl, fontSize: 14, fontWeight: "700", color: C.text },
+  suggSub: { ...rtl, fontSize: 12, color: C.muted, marginTop: 2 },
+  suggPrice: { fontSize: 14, fontWeight: "900", color: C.ink },
+  suggNote: { ...rtl, fontSize: 11.5, color: C.muted },
   measure: { flexDirection: row, alignItems: "flex-start", gap: 8, backgroundColor: C.brandSoft, borderRadius: R.md, padding: 12, marginTop: 12 },
   measureText: { ...rtl, flex: 1, fontSize: 13, lineHeight: 20, color: C.text },
   backPill: { position: "absolute", zIndex: 20, elevation: 8, flexDirection: row, alignItems: "center", gap: 6, height: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: "#fff", shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },

@@ -1614,6 +1614,35 @@
   const stem = (w) => w.replace(/^(وال|بال|فال|كال|لل|ال)/, "").replace(/^(بي|بت|هي|هت|بن)(?=..)/, "");
   const toks = (x) => normAr(x).split(" ").filter((w) => w.length > 1 && !STOP.has(w));
   const tokMatch = (a, b) => a === b || (a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a)));
+  // suggest an item and a quantity from what the customer typed (free, rule-based)
+  const SYN = {
+    ادراج: "درج", سحابات: "مجاري", سحابه: "مجاري", ابواب: "باب", ضلف: "ضلفه", رفوف: "رف", ارفف: "رف", مفاصل: "مفصلات", مفصله: "مفصلات",
+    كراسي: "كرسي", ترابيزات: "ترابيزه", طرابيزه: "ترابيزه", شبابيك: "شباك", حنفيات: "حنفيه", لمبات: "لمبه", اكر: "اكره", مقابض: "مقبض",
+    ترابيس: "ترباس", اوضه: "غرفه", اوض: "غرفه", غرف: "غرفه", حيطان: "حائط", حيطه: "حائط", تلفزيونات: "تلفزيون", شاشه: "تلفزيون", شاشات: "تلفزيون",
+    كوالين: "كالون", قفل: "كالون", اقفال: "كالون", دواليب: "دولاب", سراير: "سرير", مخلوع: "تصليح", مخلوعه: "تصليح", مكسور: "تصليح", مكسوره: "تصليح",
+    بايظ: "تصليح", بايظه: "تصليح", واقع: "تصليح", واقعه: "تصليح", متخلخل: "متخلخله", بيتهز: "متخلخله", بتتهز: "متخلخله", تعليق: "تركيب", اعلق: "تركيب", اركب: "تركيب",
+    عواميد: "عود", اعواد: "عود", نيشات: "نيش", مطابخ: "مطبخ",
+  };
+  const NUM_WORDS = { واحد: 1, واحده: 1, اتنين: 2, اثنين: 2, تلاته: 3, ثلاثه: 3, تلات: 3, ثلاث: 3, اربعه: 4, اربع: 4, خمسه: 5, خمس: 5, سته: 6, ست: 6, سبعه: 7, سبع: 7, تمانيه: 8, ثمانيه: 8, تسعه: 9, تسع: 9, عشره: 10, عشر: 10 };
+  const VERBS = ["تصليح", "تركيب", "تغيير", "ضبط", "فك", "اصلاح"];
+  const plainW = (w) => { const x = stem(w); return SYN[x] || x.replace(/(ات|ين|ون)$/, "") || x; };
+  function suggestFromText(text, service) {
+    const raw = normAr(text).replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c)));
+    const words = toks(raw).map(plainW).filter((w) => w.length > 1);
+    if (words.length < 2) return [];
+    const has = (list, w) => list.some((h) => tokMatch(w, h));
+    const scored = S.jobTypes.filter((j) => j.active && j.service === service && !j.is_inspection).map((j) => {
+      const name = toks(j.name_ar).map(plainW), unit = toks(`${j.unit_ar || ""} ${j.qty_ar || ""}`).map(plainW), d = toks(j.desc_ar || "").map(plainW);
+      const sc = words.reduce((a, w) => a + (VERBS.includes(w) ? (has(name, w) ? 1 : 0) : has(name, w) ? 3 : has(unit, w) ? 2 : has(d, w) ? 1 : 0), 0);
+      return [sc, j];
+    }).filter(([sc]) => sc >= 3).sort((a, b) => b[0] - a[0]);
+    if (!scored.length) return [];
+    const m = raw.match(/\d+(\.\d+)?/);
+    let n = m ? Number(m[0]) : 0;
+    if (!n) for (const w of raw.split(" ")) if (NUM_WORDS[stem(w)]) { n = NUM_WORDS[stem(w)]; break; }
+    const top = scored[0][0];
+    return scored.filter(([sc]) => sc >= top * 0.75).slice(0, 2).map(([, j]) => ({ j, qty: Math.max(1, unitOf(j) === "job" || !n ? 1 : Math.min(Number(j.qty_max) || 1000, isCount(j) ? Math.round(n) : Math.ceil(n))) }));
+  }
   function searchIssues(q) {
     const words = toks(q).map(stem).filter((w) => w.length > 1);
     if (!words.length) return { jobs: [], svcs: [] };
@@ -1790,6 +1819,7 @@
         ${service === "appliances" ? `<label>${t("brand_l")}</label><input id="brand" placeholder="${t("brand_ph")}" maxlength="80" />` : ""}
         <label>${t("describe")}</label>
         <textarea id="desc" placeholder="${t("ph_" + service) !== "ph_" + service ? t("ph_" + service) : t("describe_ph")}"></textarea>
+        <div id="sugg"></div>
         <div class="photos" id="prev"><label class="photo-add wide" for="phf" style="margin:0">${ic("camera")}<span>${t("add_photo")}</span></label></div>
         <input id="phf" type="file" accept="image/*" multiple class="hidden" />
         <label>${t("address")}</label>
@@ -1943,6 +1973,23 @@
       showPrice();
     };
     $("#qm").onclick = () => setQty(qty - 1);
+    // suggestions from the description: tap one to choose that item and quantity
+    let suggT = null;
+    const drawSugg = () => {
+      const list = suggestFromText($("#desc").value, service).filter((x) => !(jt && jt.id === x.j.id && (units || qty === x.qty)));
+      $("#sugg").innerHTML = list.length ? `<div class="parts-done" style="display:block;margin-top:8px"><b class="small">${ic("sparkle", "xs")} ${t("sugg_t")}</b>
+        ${list.map((x, i) => { const many = unitOf(x.j) !== "job" && !isMulti(x.j); const p = fairMarket(x.j, many ? x.qty : 1, {}, when).market;
+          return `<button type="button" class="row between sugg-row" data-i="${i}" style="width:100%;background:#fff;border:0;border-radius:10px;padding:10px 12px;margin-top:8px;cursor:pointer;text-align:start">
+            <span class="grow"><b>${esc(jtName(x.j))}</b>${many ? `<div class="muted xsmall">${num(x.qty)} ${esc(uLabel(x.j))}</div>` : ""}</span><b>${money(p)}</b></button>`; }).join("")}
+        <div class="muted xsmall" style="margin-top:6px">${t("sugg_note")}</div></div>` : "";
+      $$("#sugg .sugg-row").forEach((b) => (b.onclick = () => {
+        const x = list[Number(b.dataset.i)];
+        const chip = $(`#jobs .chip[data-j="${x.j.id}"]`); if (chip) chip.click();
+        if (unitOf(x.j) !== "job" && !isMulti(x.j)) setQty(x.qty);
+        drawSugg();
+      }));
+    };
+    $("#desc").addEventListener("input", () => { clearTimeout(suggT); suggT = setTimeout(drawSugg, 300); });
     $("#qp").onclick = () => setQty(qty + 1);
     $("#qty").onchange = () => setQty(Number($("#qty").value));
     const drawSlots = () => {

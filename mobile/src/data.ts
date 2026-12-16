@@ -115,6 +115,42 @@ export function searchIssues(q: string) {
 }
 export { money, num };
 
+// ---------- suggest an item and a quantity from what the customer typed (free, rule-based) ----------
+// broken plurals and everyday words, mapped to the singular used in item names
+const SYN: Record<string, string> = {
+  ادراج: "درج", سحابات: "مجاري", سحابه: "مجاري", ابواب: "باب", ضلف: "ضلفه", رفوف: "رف", ارفف: "رف", مفاصل: "مفصلات", مفصله: "مفصلات",
+  كراسي: "كرسي", ترابيزات: "ترابيزه", طرابيزه: "ترابيزه", شبابيك: "شباك", حنفيات: "حنفيه", لمبات: "لمبه", اكر: "اكره", مقابض: "مقبض",
+  ترابيس: "ترباس", اوضه: "غرفه", اوض: "غرفه", غرف: "غرفه", حيطان: "حائط", حيطه: "حائط", تلفزيونات: "تلفزيون", شاشه: "تلفزيون", شاشات: "تلفزيون",
+  كوالين: "كالون", قفل: "كالون", اقفال: "كالون", دواليب: "دولاب", سراير: "سرير", مخلوع: "تصليح", مخلوعه: "تصليح", مكسور: "تصليح", مكسوره: "تصليح",
+  بايظ: "تصليح", بايظه: "تصليح", واقع: "تصليح", واقعه: "تصليح", متخلخل: "متخلخله", بيتهز: "متخلخله", بتتهز: "متخلخله", تعليق: "تركيب", اعلق: "تركيب", اركب: "تركيب",
+  عواميد: "عود", اعواد: "عود", نيشات: "نيش", مطابخ: "مطبخ", مسطح: "م2", مربع: "م2",
+};
+const NUM_WORDS: Record<string, number> = { واحد: 1, واحده: 1, اتنين: 2, اثنين: 2, اتنان: 2, تلاته: 3, ثلاثه: 3, تلات: 3, ثلاث: 3, اربعه: 4, اربع: 4, خمسه: 5, خمس: 5, سته: 6, ست: 6, سبعه: 7, سبع: 7, تمانيه: 8, ثمانيه: 8, تمن: 8, تسعه: 9, تسع: 9, عشره: 10, عشر: 10 };
+const VERBS = ["تصليح", "تركيب", "تغيير", "ضبط", "فك", "اصلاح"];
+const plain = (w: string) => { const x = stem(w); return SYN[x] || x.replace(/(ات|ين|ون)$/, "") || x; };
+export function suggestFromText(text: string, service: string) {
+  const raw = normAr(text).replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c)));
+  const words = toks(raw).map(plain).filter((w) => w.length > 1);
+  if (words.length < 2 && !/\d/.test(raw)) return [] as { j: JobType; qty: number }[];
+  const has = (list: string[], w: string) => list.some((h) => tokMatch(w, h));
+  const scored = store.jobTypes.filter((j: any) => j.active && j.service === service && !j.is_inspection).map((j: any) => {
+    const name = toks(j.name_ar).map(plain), unit = toks(`${j.unit_ar || ""} ${j.qty_ar || ""}`).map(plain), d = toks(j.desc_ar || "").map(plain);
+    // action words (fix, install, replace) only tip the balance; the object named decides the item
+    const sc = words.reduce((a, w) => a + (VERBS.includes(w) ? (has(name, w) ? 1 : 0) : has(name, w) ? 3 : has(unit, w) ? 2 : has(d, w) ? 1 : 0), 0);
+    return [sc, j as JobType] as const;
+  }).filter(([sc]) => sc >= 3).sort((a, b) => b[0] - a[0]);
+  if (!scored.length) return [];
+  // the first number the customer wrote, in digits or in words
+  const m = raw.match(/\d+(\.\d+)?/);
+  let n = m ? Number(m[0]) : 0;
+  if (!n) for (const w of toks(raw)) if (NUM_WORDS[stem(w)]) { n = NUM_WORDS[stem(w)]; break; }
+  const top = scored[0][0];
+  return scored.filter(([sc]) => sc >= top * 0.75).slice(0, 2).map(([, j]) => {
+    const q = unitOf(j) === "job" || !n ? 1 : Math.min(Number(j.qty_max) || 1000, isCount(j) ? Math.round(n) : Math.ceil(n));
+    return { j, qty: Math.max(1, q) };
+  });
+}
+
 // ---------- requests, offers, technicians ----------
 export const SEARCH_SEC = 600;   // customer search window
 export const OFFER_SEC = 180;    // each offer stays open 3 minutes
