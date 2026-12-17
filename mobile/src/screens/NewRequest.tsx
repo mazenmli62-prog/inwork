@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { IncExc } from "../ui/agree";
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -301,6 +302,7 @@ export default function NewRequest() {
             )}
             <Text style={st.priceNote}>{t("price_one_note")}</Text>
             {!measured && <Text style={st.priceNote}>{t("price_scope_note")}</Text>}
+            {jt && !units && <IncExc j={jt} />}
           </View>
         ) : (
           <View style={[st.price, { alignItems: "center" }]}><Text style={st.note}>{t("choose_job_first")}</Text></View>

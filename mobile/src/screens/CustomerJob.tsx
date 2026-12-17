@@ -12,6 +12,7 @@ import { Avatar, Stars, TimeBar, useNow } from "../ui/live";
 import { confirmBox, notice } from "../ui/confirm";
 import { ContactRow, MaterialsCard, ReportSheet, TrackStepper } from "../ui/jobbits";
 import { CustomerQtyCard } from "../ui/qty";
+import { CustomerAgreement, InspectionClosed } from "../ui/agree";
 import TrackMap, { TrackMapHandle } from "../ui/TrackMap";
 
 const fmtDate = (d: Date) => numD(`${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`);
@@ -118,7 +119,9 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
         )}
       </View>
 
-      <CustomerQtyCard r={r} onDone={reload} />
+      <InspectionClosed r={r} role="customer" />
+      {!r.inspection_only && <CustomerQtyCard r={r} onDone={reload} />}
+      <CustomerAgreement r={r} onDone={reload} />
 
       {(r.status === "working" || r.status === "review") && (
         <View style={[st.card, r.status === "review" && { borderColor: C.brand, borderWidth: 1.5 }]}>
@@ -196,7 +199,9 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
 
       {["assigned", "on_the_way", "arrived"].includes(r.status) && (
         <Button kind="link" title={t("cancel_req")} loading={busy === "cancel"} onPress={() => act("cancel", async () => {
-          if (!(await confirmBox(t("cancel_q"), t("cancel_job_sub"), t("cancel_req"), "رجوع", true))) return;
+          const onSite = r.status === "arrived";
+          const fee = Math.min(Number(r.inspection_fee ?? store.settings.inspection_fee ?? 150), Number(r.final_price) || 150);
+          if (!(await confirmBox(t("cancel_q"), onSite ? t("cancel_onsite_sub", { f: money(fee) }) : t("cancel_job_sub"), t("cancel_req"), "رجوع", true))) return;
           const { error } = await sb.rpc("cancel_assigned", { p_request: r.id });
           if (error) throw error;
           notice(t("cancelled_ok"));

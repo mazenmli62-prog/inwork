@@ -265,6 +265,9 @@
     if ((x = m.match(/QTY_RANGE:(\d+)/))) return t("qty_e_range", { n: num(x[1]) });
     if (/QTY_PENDING/.test(m)) return t("qty_gate");
     if (/SCOPE_REASON/.test(m)) return t("scope_e_reason");
+    if (/AGREE_PENDING/.test(m)) return t("e_agree_pending");
+    if (/ARRIVE_FIRST/.test(m)) return t("e_arrive_first");
+    if (/TOO_FAR/.test(m)) return t("e_too_far");
     if (/SCOPE_LINES/.test(m)) return t("e_scope_lines");
     if (/CANNOT_CANCEL/.test(m)) return t("e_cannot_cancel");
     if (/ACTIVE_JOB/.test(m)) return t("e_active_job");
@@ -901,7 +904,7 @@
     return `<div class="small" style="margin-top:8px;line-height:1.9">${rows.join("<br>")}</div>${r.scope_reason ? `<div class="small" style="background:#F6F8FB;border-radius:10px;padding:10px;margin-top:6px">«${esc(r.scope_reason)}»</div>` : ""}`;
   }
   function qtyCard(r, role) {
-    if (r.qty_status === "rejected") return `<div class="card">${qtyHead(t("qty_rejected_t"), t(role === "tech" ? "qty_rejected_tech" : "qty_rejected_cust", { f: money(r.final_price) }))}</div>`;
+    if (r.qty_status === "rejected" || r.inspection_only) return "";
     const changedScope = Number(r.scope_mult) > 1 || (r.scope_job && Number(r.scope_job) !== Number(r.job_type_id)) || r.scope_orig_price;
     if (r.qty_status === "approved") return role === "tech" || changedScope ? `<div class="card">${qtyHead(t("scope_approved_t"), t("scope_new_price", { p: money(r.final_price) }))}${scopeSummary(r)}</div>` : "";
     if (!QTY_OPEN.includes(r.status)) return "";
@@ -974,6 +977,54 @@
     });
     if ($("#qtyYes")) $("#qtyYes").onclick = answer(true);
     if ($("#qtyNo")) $("#qtyNo").onclick = answer(false);
+  }
+
+  // ---------------- what a price includes, the work agreement, and closing on site ----------------
+  function incExcHtml(j) {
+    const inc = Array.isArray(j?.includes_ar) ? j.includes_ar : [], exc = Array.isArray(j?.excludes_ar) ? j.excludes_ar : [];
+    if (!inc.length && !exc.length) return "";
+    return `<div class="inc-exc" style="background:#F6F8FB;border-radius:12px;padding:10px 12px;margin-top:10px;text-align:start">
+      ${inc.map((x) => `<div class="small" style="display:flex;gap:8px;margin:4px 0"><span style="color:#0EA371">✓</span><span>${esc(x)}</span></div>`).join("")}
+      ${exc.map((x) => `<div class="small muted" style="display:flex;gap:8px;margin:4px 0"><span>✕</span><span>${esc(x)}</span></div>`).join("")}</div>`;
+  }
+  function agreeSummary(r) {
+    const j = jobType(r.job_type_id), lines = !!reqLines(r), mats = matList(r);
+    const rows = [[t("agree_item"), esc(jobName(r))]];
+    if (Number(r.scope_level) > 1 && r.qty_status === "approved") rows.push([t("scope_level"), t("scope_l" + r.scope_level)]);
+    if (!lines && unitOf(j) !== "job") rows.push([t("agree_qty"), `${num(Number(r.quantity))} ${esc(uLabel(j))}`]);
+    rows.push([t("agree_price"), money(r.final_price)]);
+    if (mats.length) rows.push([t("agree_parts"), `${num(mats.length)} • ${money(partsTotal(r))}`]);
+    rows.push([t("agree_guarantee"), t("agree_guarantee_v")]);
+    return `<div style="margin-top:10px">${rows.map(([k, v]) => `<div class="row between" style="padding:7px 0;border-bottom:1px solid #F1F4F8"><span class="muted small">${k}</span><b class="small">${v}</b></div>`).join("")}</div>${lines ? "" : incExcHtml(j)}`;
+  }
+  function inspectionClosedHtml(r, role) {
+    return r.inspection_only ? `<div class="card">${qtyHead(t("insp_" + r.inspection_only), t(role === "tech" ? "insp_tech" : "insp_cust", { f: money(r.final_price) }), "check")}</div>` : "";
+  }
+  function agreeCard(r, role) {
+    if (r.inspection_only) return "";
+    if (r.agreed_at) return (role === "tech" ? r.status === "arrived" : ["arrived", "working"].includes(r.status))
+      ? `<div class="card" style="background:#F4FBF7">${qtyHead(t("agree_done_t"), t(role === "tech" ? "agree_done_tech" : "agree_done_cust"), "check")}</div>` : "";
+    if (r.status !== "arrived") return "";
+    if (role === "tech") {
+      const blocked = r.qty_status === "pending" || (r.qty_unsure && r.qty_status !== "approved");
+      return `<div class="card ${r.agree_sent_at ? "parts-done wait" : ""}" style="display:block">${qtyHead(t(r.agree_sent_at ? "agree_wait_t" : "agree_t"), t(r.agree_sent_at ? "agree_wait_sub" : "agree_tech_sub"), r.agree_sent_at ? "clock" : "check")}
+        ${agreeSummary(r)}${r.agree_sent_at ? "" : `<button class="btn ok" id="agreeSend" ${blocked ? "disabled" : ""}>${t("agree_send")}</button>${blocked ? `<div class="muted xsmall center" style="margin-top:6px">${t("agree_blocked")}</div>` : ""}`}</div>`;
+    }
+    if (!r.agree_sent_at) return "";
+    return `<div class="card review-card hot">${qtyHead(t("agree_t"), t("agree_cust_sub"), "check")}${agreeSummary(r)}
+      <button class="btn ok" id="agreeYes">${t("agree_accept")}</button><button class="btn ghost" id="agreeNo">${t("agree_decline")}</button></div>`;
+  }
+  function bindAgree(r) {
+    if ($("#agreeSend")) $("#agreeSend").onclick = (e) => run(e.currentTarget, async () => {
+      const { error } = await sb.rpc("send_agreement", { p_request: r.id }); if (error) throw error; router();
+    });
+    const answer = (yes) => (e) => run(e.currentTarget, async () => {
+      const fee = Math.min(Number(r.inspection_fee ?? S.settings.inspection_fee ?? 150), Number(r.final_price) || 150);
+      if (!yes && !(await confirmBox(t("agree_decline_q"), t("agree_decline_sub", { f: money(fee) }), t("agree_decline")))) return;
+      const { error } = await sb.rpc("answer_agreement", { p_request: r.id, p_accept: yes }); if (error) throw error; router();
+    });
+    if ($("#agreeYes")) $("#agreeYes").onclick = answer(true);
+    if ($("#agreeNo")) $("#agreeNo").onclick = answer(false);
   }
 
   function bindMaterials(r) {
@@ -1855,6 +1906,7 @@
           <div class="center" style="margin-top:6px"><span class="save" id="sv"></span></div>
           <div class="muted small center" style="margin-top:6px">${t("price_one_note")}</div>
           <div class="muted xsmall center" id="scopeNote" style="margin-top:4px">${t("price_scope_note")}</div>
+          <div id="incExc"></div>
           ${!FREE() && Number(S.profile.credit) > 0 ? `<label class="switch slim" style="margin-top:12px"><span class="toggle sm"><input type="checkbox" id="uc" checked/><i></i></span><span class="grow small">${ic("gift", "xs")} ${t("use_credit", { n: money(S.profile.credit) })}</span></label>` : ""}
         </div>
         <div id="inspect"></div>
@@ -1974,6 +2026,7 @@
       $("#qtyNote").innerHTML = measured ? `<div class="parts-done" style="margin-top:8px">${ic("list", "sm")}<div class="grow small">${t("qty_unsure_rule", { p: money(Math.round(Number(jt.market_price) * factorMult(jt, answers))), u: esc(uLabel(jt)), f: money(Math.min(Number(S.settings.inspection_fee ?? 150), ap)) })}</div></div>` : t("qty_note_plain");
       $("#priceLbl").textContent = t(measured ? "price_from_lbl" : "service_price");
       if ($("#scopeNote")) $("#scopeNote").style.display = measured ? "none" : "";
+      if ($("#incExc")) $("#incExc").innerHTML = units ? "" : incExcHtml(jt);
       $("#priceCard").style.display = "";
       $("#mk").textContent = money(mk);
       $("#pv").innerHTML = money(price);
@@ -2286,7 +2339,7 @@
                 <a class="btn light small grow chat-btn" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("chat")} <span class="dot-n hidden" id="chatN"></span></a>
               </div>` : ""}
             </div>`;
-          body += qtyCard(r, "customer");
+          body += inspectionClosedHtml(r, "customer") + qtyCard(r, "customer") + agreeCard(r, "customer");
           if (r.status === "review" || r.status === "working") {
             const items = checklist(jt);
             body += `<div class="card review-card ${r.status === "review" ? "hot" : ""}">
@@ -2324,7 +2377,7 @@
           render(body);
           if (live) disposeTrack = mountTracking(r, tp);
           if (CHAT_OPEN.includes(r.status)) chatBadge(r.id);
-          bindMaterials(r); bindQty(r);
+          bindMaterials(r); bindQty(r); bindAgree(r);
         } else {
           render(head + `<div class="card empty">${ic("close")}<div>${t("cancelled_msg")}</div><a class="btn" href="#/new/${r.service}">${t("order_again")}</a></div>`);
         }
@@ -2412,7 +2465,8 @@
       });
       if ($("#report")) $("#report").onclick = (e) => run(e.currentTarget, () => report("problem", t("problem_q")));
       if ($("#cancelJob")) $("#cancelJob").onclick = (e) => run(e.currentTarget, async () => {
-        if (!(await confirmBox(t("cancel_q"), t("cancel_job_sub"), t("cancel_req"), true))) return;
+        const fee = Math.min(Number(r.inspection_fee ?? S.settings.inspection_fee ?? 150), Number(r.final_price) || 150);
+        if (!(await confirmBox(t("cancel_q"), r.status === "arrived" ? t("cancel_onsite_sub", { f: money(fee) }) : t("cancel_job_sub"), t("cancel_req"), true))) return;
         const { error } = await sb.rpc("cancel_assigned", { p_request: r.id });
         if (error) throw error;
         toast(t("cancelled_ok")); await draw();
@@ -2891,6 +2945,7 @@
                     <div class="xsmall muted">${t("cust_since", { d: new Date(brief.member_since).toLocaleDateString(LANG === "ar" ? "ar-EG" : "en-GB", { month: "long", year: "numeric" }) })} • ${brief.late_cancels ? tc("cust_cancels", "cancels", brief.late_cancels) : t("cust_no_cancels")}</div></div></div>` : ""}
                   ${answersHtml(r)}
                   <div>${esc(r.description)}</div>
+                  ${reqLines(r) ? "" : incExcHtml(jobType(r.job_type_id))}
                   ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
                   <div class="mini-map" id="rmap"></div>
                   ${techEarn(r, Number(r.offered_price), pctNow)}
@@ -3056,8 +3111,8 @@
             </div>` : ""}
           </div>
           ${r.status === "working" && r.working_at && Date.now() > new Date(r.working_at).getTime() + ((estMinutes(r) ? Math.round(estMinutes(r) * 1.25) : 105) + 15) * 60000 ? `<div class="parts-done wait">${ic("clock", "sm")}<div class="grow"><b>${t("overdue_t")}</b><div class="xsmall">${t("overdue_sub")}</div></div></div>` : ""}
-          ${qtyCard(r, "tech")}
-          ${next === "working" && qtyGate(r) && r.qty_status !== "rejected" ? `<button class="btn" disabled>${t("qty_gate_btn")}</button>` : next === "review" && matList(r).length && !r.parts_mode
+          ${inspectionClosedHtml(r, "tech")}${qtyCard(r, "tech")}${agreeCard(r, "tech")}
+          ${r.inspection_only ? "" : next === "working" && (qtyGate(r) || !r.agreed_at) ? `<button class="btn" disabled>${t(qtyGate(r) ? "qty_gate_btn" : "agree_gate_btn")}</button>` : next === "review" && matList(r).length && !r.parts_mode
             ? `<div class="parts-done wait">${ic("clock", "sm")}<div class="grow"><b>${t("parts_waiting")}</b><div class="xsmall">${t("finish_after_parts")}</div></div></div><button class="btn ok" disabled>${finishBonus(r.final_price, Number(r.commission) || 0) > 0 ? t("next_review_bonus", { n: money(finishBonus(r.final_price, Number(r.commission) || 0)) }) : t("next_review")}</button>`
             : next ? `<button class="btn ${next === "review" ? "ok" : ""}" id="next">${next === "review" && finishBonus(r.final_price, Number(r.commission) || 0) > 0 ? t("next_review_bonus", { n: money(finishBonus(r.final_price, Number(r.commission) || 0)) }) : t("next_" + next)}</button>` : ""}
           ${r.status === "review" && r.review_hold ? `<div class="card hold-card">
@@ -3074,7 +3129,7 @@
           ${checklist(jt).length && r.status !== "done" ? `<div class="card"><div class="row"><div class="li-ic" style="background:#F1F3F6;color:#0B1526">${ic("shieldok")}</div><div class="grow"><h3>${t("inspect_title")}</h3><div class="muted small">${t("inspect_preview_sub")}</div></div></div>${checklistBlock(jt, false)}</div>` : ""}
           ${r.status !== "cancelled" && (r.status !== "done" || matList(r).length) ? materialsCard(r, "tech") : ""}
 `);
-        bindMaterials(r); bindQty(r);
+        bindMaterials(r); bindQty(r); bindAgree(r);
         if ($("#jmap")) disposeLive = mountTechMap(r, live);
         if (CHAT_OPEN.includes(r.status)) chatBadge(r.id);
         if ($("#next")) $("#next").onclick = (e) => run(e.currentTarget, async () => {

@@ -95,6 +95,9 @@ export function friendlyError(e: any): string {
   if ((x = m.match(/QTY_RANGE:(\d+)/))) return t("qty_e_range", { n: num(Number(x[1])) });
   if (/QTY_PENDING/.test(m)) return t("qty_gate");
   if (/SCOPE_REASON/.test(m)) return t("scope_e_reason");
+  if (/AGREE_PENDING/.test(m)) return t("e_agree_pending");
+  if (/ARRIVE_FIRST/.test(m)) return t("e_arrive_first");
+  if (/TOO_FAR/.test(m)) return t("e_too_far");
   if (/SCOPE_LINES/.test(m)) return t("e_scope_lines");
   if (/TECH_BALANCE/.test(m)) return t("e_tech_bal");
   if (/PARTS_PENDING/.test(m)) return t("e_parts_pending");

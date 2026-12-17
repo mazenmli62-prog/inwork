@@ -13,6 +13,7 @@ import { Avatar, TimeBar, useNow } from "../ui/live";
 import { confirmBox, notice } from "../ui/confirm";
 import { ContactRow, Loading, MaterialsCard, TrackStepper } from "../ui/jobbits";
 import { TechQtyCard, qtyGate } from "../ui/qty";
+import { InspectionClosed, TechAgreement } from "../ui/agree";
 import TrackMap, { TrackMapHandle } from "../ui/TrackMap";
 import { lastLoc, startBroadcast, stopBroadcast } from "../techState";
 
@@ -151,9 +152,11 @@ export default function JobScreen() {
             <View style={{ flex: 1 }}><Text style={st.bold}>{t("overdue_t")}</Text><Text style={st.muted}>{t("overdue_sub")}</Text></View>
           </View>
         )}
-        <TechQtyCard r={r} onDone={load} />
-        {next === "working" && qtyGate(r) && r.qty_status !== "rejected" ? (
-          <Button kind="dark" disabled title={t("qty_gate_btn")} onPress={() => {}} />
+        <InspectionClosed r={r} role="tech" />
+        {!r.inspection_only && <TechQtyCard r={r} onDone={load} />}
+        <TechAgreement r={r} onDone={load} />
+        {r.inspection_only ? null : next === "working" && (qtyGate(r) || !r.agreed_at) ? (
+          <Button kind="dark" disabled title={t(qtyGate(r) ? "qty_gate_btn" : "agree_gate_btn")} onPress={() => {}} />
         ) : next && (partsGate ? (
           <>
             <View style={st.wait}><Icon name="clock-outline" size={18} color={C.warn} /><View style={{ flex: 1 }}><Text style={st.bold}>{t("parts_waiting")}</Text><Text style={st.muted}>{t("finish_after_parts")}</Text></View></View>

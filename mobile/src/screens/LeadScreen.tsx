@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { IncExc } from "../ui/agree";
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -131,6 +132,7 @@ export default function LeadScreen() {
             <Text key={f.k} style={st.spec}><Text style={st.muted}>{f.q_ar}: </Text>{f.o[optIdx(f, r.answers)].ar}</Text>
           ))}
           {!!r.description && <Text style={st.desc}>{r.description}</Text>}
+          {!reqLines(r) && <IncExc j={jobType(r.job_type_id)} compact />}
           {Array.isArray(r.photos) && r.photos.length > 0 && (
             <View style={st.photos}>{r.photos.map((u: string) => <Image key={u} source={{ uri: u }} style={st.photo} />)}</View>
           )}

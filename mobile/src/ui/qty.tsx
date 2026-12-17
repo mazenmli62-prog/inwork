@@ -53,7 +53,7 @@ export function TechQtyCard({ r, onDone }: { r: any; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  if (r.qty_status === "rejected") return <View style={st.card}><Header title={t("qty_rejected_t")} sub={t("qty_rejected_tech", { f: money(r.final_price) })} /></View>;
+  if (r.qty_status === "rejected" || r.inspection_only) return null;
   if (r.qty_status === "approved") return <View style={[st.card, st.ok]}><Header title={t("scope_approved_t")} sub={t("scope_new_price", { p: money(r.final_price) })} /><ScopeSummary r={r} /></View>;
   if (!OPEN.includes(r.status)) return null;
 
@@ -144,7 +144,7 @@ export function TechQtyCard({ r, onDone }: { r: any; onDone: () => void }) {
 export function CustomerQtyCard({ r, onDone }: { r: any; onDone: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  if (r.qty_status === "rejected") return <View style={st.card}><Header title={t("qty_rejected_t")} sub={t("qty_rejected_cust", { f: money(r.final_price) })} /></View>;
+  if (r.qty_status === "rejected" || r.inspection_only) return null;
   if (r.qty_status === "approved" && (Number(r.scope_mult) > 1 || (r.scope_job && Number(r.scope_job) !== Number(r.job_type_id)) || r.scope_orig_price))
     return <View style={[st.card, st.ok]}><Header title={t("scope_approved_t")} sub={t("scope_new_price", { p: money(r.final_price) })} /><ScopeSummary r={r} /></View>;
   if (r.qty_status !== "pending" || !OPEN.includes(r.status)) return null;

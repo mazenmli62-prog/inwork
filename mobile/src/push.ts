@@ -9,8 +9,13 @@ import { sb } from "./supabase";
 let myToken: string | null = null;
 const inExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
+// last tapped notification (not available on the web preview)
+export const useLastTap: () => Notifications.NotificationResponse | null | undefined =
+  Platform.OS === "web" ? () => null : Notifications.useLastNotificationResponse;
+export const clearLastTap = () => (Platform.OS === "web" ? Promise.resolve() : Notifications.clearLastNotificationResponseAsync().catch(() => {}));
+
 // show notifications even while the app is open
-Notifications.setNotificationHandler({
+if (Platform.OS !== "web") Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
 });
 
