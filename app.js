@@ -739,6 +739,8 @@
   const jtFactors = (j) => (j && Array.isArray(j.factors) ? j.factors.filter((f) => f && f.k && Array.isArray(f.o)) : []);
   const optIdx = (f, answers) => { const i = Number((answers || {})[f.k]); return Number.isInteger(i) && i >= 0 && i < f.o.length ? i : 0; };
   const factorMult = (j, answers) => Math.min(3, Math.max(0.5, jtFactors(j).reduce((m, f) => m * Number(f.o[optIdx(f, answers)].m || 1), 1)));
+  // minimum charge: a chosen option may carry its own (e.g. the day rate of the area), as on the server
+  const minFor = (j, answers) => { let m = null; for (const f of jtFactors(j)) { const o = f.o[optIdx(f, answers)]; if (o && o.min != null) m = Math.max(m || 0, Number(o.min)); } return m ?? (Number(j.min_charge) || 0); };
   // the same price whatever day the customer picks; an urgency surcharge applies only if one is set in the settings
   const urgPct = () => Number(S.settings.urgent_pct ?? 0);
   const isUrgent = (j, when) => !!j && j.kind === "repair" && when === "now" && urgPct() > 0;
@@ -746,7 +748,8 @@
   const fairMarket = (j, qty, answers, when) => {
     const q = unitOf(j) === "job" ? 1 : qty;
     const base = (Number(j.base_fee || 0) + Number(j.market_price) * q) * factorMult(j, answers) * (isUrgent(j, when) ? 1 + urgPct() / 100 : 1);
-    return { market: Math.round(Math.max(base, Number(j.min_charge) || 0) / 10) * 10, minApplied: base < (Number(j.min_charge) || 0) };
+    const mn = minFor(j, answers);
+    return { market: Math.round(Math.max(base, mn) / 10) * 10, minApplied: base < mn, min: mn };
   };
   const fText = (o) => (LANG === "en" && o.en ? o.en : o.ar);
   const fQ = (f) => (LANG === "en" && f.q_en ? f.q_en : f.q_ar);
@@ -1963,7 +1966,7 @@
     $("#saveAddr").onchange = () => { $("#addrLbl").style.display = $("#saveAddr").checked ? "" : "none"; };
     if ($("#uc")) $("#uc").onchange = () => { useCredit = $("#uc").checked; };
 
-    const lineMarket = (l) => { const j = jobType(l.j); return Math.max((Number(j.base_fee || 0) + Number(j.market_price)) * factorMult(j, l.a), Number(j.min_charge) || 0); };
+    const lineMarket = (l) => { const j = jobType(l.j); return Math.max((Number(j.base_fee || 0) + Number(j.market_price)) * factorMult(j, l.a), minFor(j, l.a)); };
     const market = () => {
       if (!units) return fairMarket(jt, qty, answers, when).market;
       const sum = units.reduce((s, l) => s + lineMarket(l), 0);
@@ -2001,7 +2004,7 @@
       if (u !== "job") lines.push(`<div class="row between"><span>${t("basis_qty")}</span><b>${num(qty)} ${uLabel(jt)}</b></div>`);
       jtFactors(jt).forEach((f) => { const o = f.o[optIdx(f, answers)], m = Number(o.m); if (m !== 1) lines.push(`<div class="row between"><span>${esc(fText(o))}</span><b dir="ltr">${m > 1 ? "+" : "−"}${num(Math.round(Math.abs(m - 1) * 100))}%</b></div>`); });
       if (isUrgent(jt, when)) lines.push(`<div class="row between"><span>${t("basis_urgent")}</span><b dir="ltr">+${num(urgPct())}%</b></div>`);
-      if (fm.minApplied) lines.push(`<div class="row between"><span>${t("basis_min")}</span><b>${money(jt.min_charge)}</b></div>`);
+      if (fm.minApplied) lines.push(`<div class="row between"><span>${t("basis_min")}</span><b>${money(fm.min)}</b></div>`);
       lines.push(`<div class="row between basis-total"><span>${t("market_avg")}</span><b>${money(fm.market)}</b></div>`);
       lines.push(`<div class="muted xsmall" style="margin-top:6px">${t("fair_note")}</div>`);
       $("#basis").innerHTML = lines.join("");

@@ -62,6 +62,8 @@ export const jtName = (j?: JobType) => (j ? j.name_ar : "");
 export const jtFactors = (j?: JobType) => (j && Array.isArray(j.factors) ? j.factors.filter((f) => f && f.k && Array.isArray(f.o)) : []);
 export const optIdx = (f: Factor, a?: Record<string, number>) => { const i = Number((a || {})[f.k]); return Number.isInteger(i) && i >= 0 && i < f.o.length ? i : 0; };
 export const factorMult = (j: JobType, a?: Record<string, number>) => Math.min(3, Math.max(0.5, jtFactors(j).reduce((m, f) => m * Number(f.o[optIdx(f, a)].m || 1), 1)));
+// minimum charge: a chosen option may carry its own (e.g. the day rate of the area), as on the server
+export const minFor = (j: JobType, a?: Record<string, number>) => { let m: number | null = null; for (const f of jtFactors(j)) { const o: any = f.o[optIdx(f, a)]; if (o && o.min != null) m = Math.max(m || 0, Number(o.min)); } return m ?? (Number(j.min_charge) || 0); };
 export const unitOf = (j?: JobType) => (j && j.unit) || "job";
 export const uLabel = (j?: JobType) => (j ? j.unit_ar || t("u_" + unitOf(j)) : "");
 export const qLabel = (j?: JobType) => (j ? j.qty_ar || t("qty_" + unitOf(j)) : "");
@@ -71,10 +73,10 @@ const isUrgent = (j: JobType, when: string) => j.kind === "repair" && when === "
 export const fairMarket = (j: JobType, qty: number, a: Record<string, number>, when: string) => {
   const q = unitOf(j) === "job" ? 1 : qty;
   const base = (Number(j.base_fee || 0) + Number(j.market_price) * q) * factorMult(j, a) * (isUrgent(j, when) ? 1 + urgPct() / 100 : 1);
-  return Math.round(Math.max(base, Number(j.min_charge) || 0) / 10) * 10;
+  return Math.round(Math.max(base, minFor(j, a)) / 10) * 10;
 };
 export type Line = { j: number; a: Record<string, number> };
-export const lineMarket = (l: Line) => { const j = jobType(l.j)!; return Math.max((Number(j.base_fee || 0) + Number(j.market_price)) * factorMult(j, l.a), Number(j.min_charge) || 0); };
+export const lineMarket = (l: Line) => { const j = jobType(l.j)!; return Math.max((Number(j.base_fee || 0) + Number(j.market_price)) * factorMult(j, l.a), minFor(j, l.a)); };
 export const unitsMarket = (lines: Line[], when: string) => {
   const j = jobType(lines[0].j)!;
   return Math.round(lines.reduce((s, l) => s + lineMarket(l), 0) * (isUrgent(j, when) ? 1 + urgPct() / 100 : 1) / 10) * 10;
