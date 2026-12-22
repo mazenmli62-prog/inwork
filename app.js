@@ -739,6 +739,9 @@
   const jtFactors = (j) => (j && Array.isArray(j.factors) ? j.factors.filter((f) => f && f.k && Array.isArray(f.o)) : []);
   const optIdx = (f, answers) => { const i = Number((answers || {})[f.k]); return Number.isInteger(i) && i >= 0 && i < f.o.length ? i : 0; };
   const factorMult = (j, answers) => Math.min(3, Math.max(0.5, jtFactors(j).reduce((m, f) => m * Number(f.o[optIdx(f, answers)].m || 1), 1)));
+  // an amount a chosen option adds to the unit price (e.g. +20 per m² inside a compound), as on the server
+  const factorAdd = (j, answers) => jtFactors(j).reduce((s, f) => s + Number(f.o[optIdx(f, answers)].add || 0), 0);
+  const unitRate = (j, answers) => Math.round(Number(j.market_price) * factorMult(j, answers) + factorAdd(j, answers));
   // minimum charge: a chosen option may carry its own (e.g. the day rate of the area), as on the server
   const minFor = (j, answers) => { let m = null; for (const f of jtFactors(j)) { const o = f.o[optIdx(f, answers)]; if (o && o.min != null) m = Math.max(m || 0, Number(o.min)); } return m ?? (Number(j.min_charge) || 0); };
   // the same price whatever day the customer picks; an urgency surcharge applies only if one is set in the settings
@@ -747,7 +750,7 @@
   // Mirrors the server: (visit fee + unit price x quantity) x description factors (+ urgency for repairs), never below the minimum charge
   const fairMarket = (j, qty, answers, when) => {
     const q = unitOf(j) === "job" ? 1 : qty;
-    const base = (Number(j.base_fee || 0) + Number(j.market_price) * q) * factorMult(j, answers) * (isUrgent(j, when) ? 1 + urgPct() / 100 : 1);
+    const base = ((Number(j.base_fee || 0) + Number(j.market_price) * q) * factorMult(j, answers) + factorAdd(j, answers) * q) * (isUrgent(j, when) ? 1 + urgPct() / 100 : 1);
     const mn = minFor(j, answers);
     return { market: Math.round(Math.max(base, mn) / 10) * 10, minApplied: base < mn, min: mn };
   };
@@ -1986,7 +1989,7 @@
     $("#saveAddr").onchange = () => { $("#addrLbl").style.display = $("#saveAddr").checked ? "" : "none"; };
     if ($("#uc")) $("#uc").onchange = () => { useCredit = $("#uc").checked; };
 
-    const lineMarket = (l) => { const j = jobType(l.j); return Math.max((Number(j.base_fee || 0) + Number(j.market_price)) * factorMult(j, l.a), minFor(j, l.a)); };
+    const lineMarket = (l) => { const j = jobType(l.j); return Math.max((Number(j.base_fee || 0) + Number(j.market_price)) * factorMult(j, l.a) + factorAdd(j, l.a), minFor(j, l.a)); };
     const market = () => {
       if (!units) return fairMarket(jt, qty, answers, when).market;
       const sum = units.reduce((s, l) => s + lineMarket(l), 0);
@@ -2020,7 +2023,7 @@
     const drawBasis = () => {
       const fm = fairMarket(jt, qty, answers, when), u = unitOf(jt), lines = [];
       if (Number(jt.base_fee) > 0) lines.push(`<div class="row between"><span>${t("basis_visit")}</span><b>${money(jt.base_fee)}</b></div>`);
-      lines.push(`<div class="row between"><span>${t("basis_unit")}</span><b>${money(jt.market_price)}${u !== "job" ? " / " + uLabel(jt) : ""}</b></div>`);
+      lines.push(`<div class="row between"><span>${t("basis_unit")}</span><b>${money(unitRate(jt, answers))}${u !== "job" ? " / " + uLabel(jt) : ""}</b></div>`);
       if (u !== "job") lines.push(`<div class="row between"><span>${t("basis_qty")}</span><b>${num(qty)} ${uLabel(jt)}</b></div>`);
       jtFactors(jt).forEach((f) => { const o = f.o[optIdx(f, answers)], m = Number(o.m); if (m !== 1) lines.push(`<div class="row between"><span>${esc(fText(o))}</span><b dir="ltr">${m > 1 ? "+" : "−"}${num(Math.round(Math.abs(m - 1) * 100))}%</b></div>`); });
       if (isUrgent(jt, when)) lines.push(`<div class="row between"><span>${t("basis_urgent")}</span><b dir="ltr">+${num(urgPct())}%</b></div>`);
@@ -2046,7 +2049,7 @@
       price = ap;
       // unknown quantity: per-unit rule and the inspection fee, shown before booking
       const measured = !!(unsure && !units && unitOf(jt) !== "job");
-      $("#qtyNote").innerHTML = measured ? `<div class="parts-done" style="margin-top:8px">${ic("list", "sm")}<div class="grow small">${t("qty_unsure_rule", { p: money(Math.round(Number(jt.market_price) * factorMult(jt, answers))), u: esc(uLabel(jt)), f: money(Math.min(Number(S.settings.inspection_fee ?? 150), ap)) })}</div></div>` : t("qty_note_plain");
+      $("#qtyNote").innerHTML = measured ? `<div class="parts-done" style="margin-top:8px">${ic("list", "sm")}<div class="grow small">${t("qty_unsure_rule", { p: money(unitRate(jt, answers)), u: esc(uLabel(jt)), f: money(Math.min(Number(S.settings.inspection_fee ?? 150), ap)) })}</div></div>` : t("qty_note_plain");
       $("#priceLbl").textContent = t(measured ? "price_from_lbl" : "service_price");
       if ($("#scopeNote")) $("#scopeNote").style.display = measured ? "none" : "";
       if ($("#incExc")) $("#incExc").innerHTML = units ? "" : incExcHtml(jt);

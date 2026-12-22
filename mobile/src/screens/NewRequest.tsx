@@ -9,7 +9,7 @@ import * as ImageManipulator from "expo-image-manipulator";
 import { sb } from "../supabase";
 import {
   JobType, Line, SLOTS, WHENS, factorMult, suggestFromText, fairMarket, uLabel, shownMarket, isCount, isMultiJob, jobType, jtFactors, optIdx, qLabel, slotOpen,
-  store, svcName, todayOver, unitOf, unitsMarket,
+  store, svcName, todayOver, unitOf, unitsMarket, unitRate as unitRateOf,
 } from "../data";
 import { cnt, friendlyError, money, numD, t } from "../i18n";
 import type { NearPro } from "../ui/NearMap";
@@ -117,7 +117,7 @@ export default function NewRequest() {
   const market = shownMarket(price);
   // unknown quantity: the price is per unit, measured at the inspection; declining then costs only the inspection fee
   const measured = !!(jt && !units && unitOf(jt) !== "job" && unsure);
-  const unitRate = jt ? Math.round(Number(jt.market_price) * factorMult(jt, answers)) : 0;
+  const unitRate = jt ? unitRateOf(jt, answers) : 0;
   const inspFee = Math.min(Number(store.settings.inspection_fee ?? 150), price);
   const openSlots = SLOTS.filter((k) => slotOpen(k, when));
   useEffect(() => { if (slot && !openSlots.includes(slot as any)) setSlot(openSlots[0] || null); }, [when]);
