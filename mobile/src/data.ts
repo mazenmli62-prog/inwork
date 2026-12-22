@@ -5,7 +5,7 @@ import { t, money, num, cnt } from "./i18n";
 export type Factor = { k: string; q_ar: string; q_en?: string; o: { ar: string; en?: string; m: number }[] };
 export type JobType = {
   id: number; service: string; name_ar: string; name_en?: string; desc_ar?: string; kind?: string; active: boolean;
-  market_price: number; base_fee?: number; min_charge?: number; unit?: string; unit_ar?: string; qty_ar?: string; qty_max?: number;
+  market_price: number; base_fee?: number; min_charge?: number; media_required?: boolean; unit?: string; unit_ar?: string; qty_ar?: string; qty_max?: number;
   factors?: Factor[]; sort?: number;
 };
 export type Settings = { discount_pct: number; urgent_pct?: number; free_launch?: boolean; [k: string]: any };

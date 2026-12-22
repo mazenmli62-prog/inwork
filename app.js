@@ -27,6 +27,7 @@
 
   // ---------------- icons ----------------
   const P = {
+    play: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5l5.5 3.5-5.5 3.5z"/>',
     home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
     box: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
@@ -251,6 +252,15 @@
       if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
     } catch (e) { /* ignore */ }
   }
+  // the customer's video of the problem is private: open it with a link that works for one hour
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest && ev.target.closest(".vid"); if (!b) return;
+    ev.preventDefault();
+    const w = window.open("", "_blank");
+    const { data, error } = await sb.storage.from("videos").createSignedUrl(b.dataset.p, 3600);
+    if (error || !data) { if (w) w.close(); toast(t("video_open_err"), true); return; }
+    if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
+  });
   function errMsg(e) {
     const m = (e && (e.message || e.error_description)) || String(e);
     let x;
@@ -259,6 +269,8 @@
     if (/Password should be/i.test(m)) return t("e_pw");
     if (/offers_one_pending|duplicate key.*offer/i.test(m)) return t("e_dup_offer");
     if (/OFFER_EXPIRED/.test(m)) return t("e_expired");
+    if (/MEDIA_REQUIRED/.test(m)) return t("e_media");
+    if (/AREA_UNAVAILABLE/.test(m)) return t("e_area_na");
     if ((x = m.match(/PRICE_TOO_LOW:(\d+)/))) return t("e_low", { n: money(x[1]) });
     if ((x = m.match(/PRICE_ABOVE_MARKET:(\d+)/))) return t("e_high", { n: money(x[1]) });
     if (/TECH_BALANCE/.test(m)) return t("e_tech_bal");
@@ -1927,6 +1939,10 @@
         <label>${t("describe")}</label>
         <textarea id="desc" placeholder="${t("ph_" + service) !== "ph_" + service ? t("ph_" + service) : t("describe_ph")}"></textarea>
         <div id="sugg"></div>
+        <label>${t("media_t_req")}</label>
+        <div class="muted small" style="margin-bottom:6px">${t("media_sub")}</div>
+        <div class="photos"><label class="photo-add wide" for="vidf" style="margin:0" id="vidLbl">${ic("play")}<span id="vidTxt">${t("video_add")}</span></label></div>
+        <input id="vidf" type="file" accept="video/*" class="hidden" />
         <div class="photos" id="prev"><label class="photo-add wide" for="phf" style="margin:0">${ic("camera")}<span>${t("add_photo")}</span></label></div>
         <input id="phf" type="file" accept="image/*" multiple class="hidden" />
         <label>${t("address")}</label>
@@ -2130,6 +2146,15 @@
     drawSlots();
     $$("#when button").forEach((b) => (b.onclick = () => { when = b.dataset.w; drawSlots(); $$("#when button").forEach((x) => x.classList.toggle("on", x === b)); if (jt) { price = 0; showPrice(); } }));
     if (pre) { const pb = $(`#jobs .chip[data-j="${pre.id}"]`); if (pb) { pb.click(); setTimeout(() => pb.scrollIntoView({ block: "center", behavior: "smooth" }), 300); } }
+    let vfile = null;
+    $("#vidf").onchange = () => {
+      const f = $("#vidf").files[0]; if (!f) return;
+      if (f.size > 50 * 1024 * 1024) { toast(t("e_video_big"), true); return; }
+      const v = document.createElement("video"); v.preload = "metadata";
+      v.onloadedmetadata = () => { URL.revokeObjectURL(v.src); if (v.duration > 32) { toast(t("e_video_long"), true); vfile = null; $("#vidTxt").textContent = t("video_add"); return; } vfile = f; $("#vidTxt").textContent = t("video_added"); };
+      v.onerror = () => { vfile = f; $("#vidTxt").textContent = t("video_added"); };
+      v.src = URL.createObjectURL(f);
+    };
     $("#phf").onchange = () => {
       files.length = 0;
       Array.from($("#phf").files).slice(0, 3).forEach((f) => files.push(f));
@@ -2142,6 +2167,8 @@
       const brand = $("#brand") ? $("#brand").value.trim() : "";
       const what = units ? "" : jt ? jtName(jt) : "";
       const description = ((brand ? `${t("brand_tag")}: ${brand}. ` : "") + (typed || what) + (units ? "" : extra)).trim();
+      const needMedia = (units ? units.map((u) => jobType(u.j)) : [jt]).some((j) => j && j.media_required !== false);
+      if (needMedia && !files.length && !vfile) throw new Error(t("e_media"));
       if (!located) throw new Error(t("e_loc"));
       if (when !== "now" && !slot) { $("#slotBox").scrollIntoView({ block: "center", behavior: "smooth" }); throw new Error(t("e_slot")); }
       const street = $("#street").value.trim(), details = $("#addr").value.trim();
@@ -2154,7 +2181,14 @@
       try {
         const photos = [];
         for (let i = 0; i < files.length; i++) photos.push(publicUrl(await upload("photos", files[i], "p" + i)));
-        const row = {
+        let video_path = null;
+        if (vfile) {
+          const ext = /quicktime/.test(vfile.type) ? "mov" : /webm/.test(vfile.type) ? "webm" : "mp4";
+          video_path = `${S.profile.id}/${Date.now()}.${ext}`;
+          const { error: ve } = await sb.storage.from("videos").upload(video_path, vfile, { contentType: vfile.type || "video/mp4" });
+          if (ve) throw ve;
+        }
+        const row = { video_path,
           customer_id: S.profile.id, service, job_type_id: units ? units[0].j : jt.id, description, photos, quantity: units ? units.length : qty, answers: units ? units[0].a : answers,
           lines: units ? units.map((u) => ({ j: u.j, a: u.a })) : null,
           lat: c.lat, lng: c.lng, address, when_text: when, time_slot: when === "now" ? null : slot, offered_price: price, use_credit: useCredit && Number(S.profile.credit) > 0,
@@ -2978,7 +3012,7 @@
                   ${answersHtml(r)}
                   <div>${esc(r.description)}</div>
                   ${reqLines(r) ? "" : incExcHtml(jobType(r.job_type_id))}
-                  ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
+                  ${r.video_path ? `<button class="btn light small vid" data-p="${esc(r.video_path)}" style="margin-top:8px">${ic("play", "sm")} ${t("video_watch")}</button>` : ""}${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
                   <div class="mini-map" id="rmap"></div>
                   ${techEarn(r, Number(r.offered_price), pctNow)}
                   ${r.when_text === "now" ? `<label style="margin-top:4px">${t("eta")}</label>
@@ -3125,7 +3159,7 @@
             ${r.final_price && r.status !== "cancelled" ? techEarn(r, Number(r.final_price), r.commission != null && Number(r.final_price) ? Math.round(Number(r.commission) / Number(r.final_price) * 100) : Number(r.repeat_customer ? S.settings.repeat_commission_pct ?? S.settings.commission_pct : S.settings.commission_pct)) : ""}
             ${answersHtml(r)}
             <div style="margin-top:10px">${esc(r.description)}</div>
-            ${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
+            ${r.video_path ? `<button class="btn light small vid" data-p="${esc(r.video_path)}" style="margin-top:8px">${ic("play", "sm")} ${t("video_watch")}</button>` : ""}${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
             ${trackStepper(r.status)}
             ${r.repeat_customer && !FREE() ? `<div class="repeat-note">${ic("refresh", "xs")} ${t("repeat_job", { n: num(S.settings.repeat_commission_pct) })}</div>` : ""}
             ${CHAT_OPEN.includes(r.status) ? `${!cPhone ? `<div class="lock-note">${ic("shield", "xs")} ${t("phone_locked_t")}</div>` : ""}<div class="row">

@@ -3,6 +3,7 @@ import { Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sb } from "../supabase";
+import { VideoButton } from "../ui/video";
 import { FREE, LIVE, estMinutes, finishBonus, jobName, jobType, jtFactors, lineSpec, optIdx, profilesMap, qtyDesc, reqLines, store, whenText } from "../data";
 import { friendlyError, minW, money, num, numD, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
@@ -139,6 +140,7 @@ export default function JobScreen() {
             : jtFactors(jobType(r.job_type_id)).filter((f) => !(r.in_compound != null && f.k === "AREA")).map((f) => <Text key={f.k} style={st.spec}><Text style={st.muted}>{f.q_ar}: </Text>{f.o[optIdx(f, r.answers)].ar}</Text>)}
           {r.in_compound != null && <Text style={st.spec}><Text style={st.muted}>{t("area_l")}: </Text>{t(r.in_compound ? "area_cmp" : "area_res")}</Text>}
           {!!r.description && <Text style={st.desc}>{r.description}</Text>}
+          <VideoButton path={r.video_path} />
           {Array.isArray(r.photos) && r.photos.length > 0 && <View style={st.photos}>{r.photos.map((u: string) => <Pressable key={u} onPress={() => Linking.openURL(u)}><Image source={{ uri: u }} style={st.photo} /></Pressable>)}</View>}
 
           <TrackStepper status={r.status} />

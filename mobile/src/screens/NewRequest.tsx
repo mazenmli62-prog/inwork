@@ -45,6 +45,7 @@ export default function NewRequest() {
   const [desc, setDesc] = useState("");
   const [brand, setBrand] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
+  const [video, setVideo] = useState<{ uri: string; mime?: string; sec?: number } | null>(null);
   const [center, setCenter] = useState<LatLng>(CAIRO);
   const [located, setLocated] = useState(false);
   const [street, setStreet] = useState("");
@@ -129,6 +130,8 @@ export default function NewRequest() {
   const curLine: Line | null = jt && !units ? { j: jt.id, a: answers, q: unitOf(jt) === "job" ? 1 : qty } : null;
   const allLines: Line[] = basket.length ? [...basket, ...(curLine ? [curLine] : [])] : [];
   const hasSel = !!jt || basket.length > 0;
+  // a photo or a video is required unless every chosen item has nothing to film (e.g. a day labourer)
+  const needMedia = (allLines.length ? allLines.map((l) => jobType(l.j)) : jt ? [jt] : []).some((j) => j && j.media_required !== false) || !hasSel;
   const needArea = areaSvc && area == null;
   const price = allLines.length ? itemsMarket(allLines, when) : jt ? (units ? unitsMarket(units, when) : fairMarket(jt, qty, answers, when)) : 0;
   const setAnswer = (k: string, i: number) => { setAnswers((a) => ({ ...a, [k]: i })); const f = jtFactors(jt).find((x) => x.k === k); if (f) lastPick.current[k] = f.o[i].ar; };
@@ -148,6 +151,28 @@ export default function NewRequest() {
   const openSlots = SLOTS.filter((k) => slotOpen(k, when));
   useEffect(() => { if (slot && !openSlots.includes(slot as any)) setSlot(openSlots[0] || null); }, [when]);
 
+  // a short video of the problem (up to 30 seconds), recorded now or picked from the gallery
+  const takeVideo = async (camera: boolean) => {
+    setErr(null);
+    if (camera) { const p = await ImagePicker.requestCameraPermissionsAsync(); if (!p.granted) { setErr(t("e_camera")); return; } }
+    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["videos"], videoMaxDuration: 30, videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium };
+    const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+    if (res.canceled || !res.assets?.[0]) return;
+    const a = res.assets[0];
+    const sec = a.duration ? Math.round(a.duration / 1000) : undefined;
+    if (sec && sec > 32) { setErr(t("e_video_long")); return; }
+    if (a.fileSize && a.fileSize > 50 * 1024 * 1024) { setErr(t("e_video_big")); return; }
+    setVideo({ uri: a.uri, mime: a.mimeType || "video/mp4", sec });
+  };
+  const uploadVideo = async () => {
+    if (!video) return null;
+    const buf = await (await fetch(video.uri)).arrayBuffer();
+    const ext = /quicktime/.test(video.mime || "") ? "mov" : "mp4";
+    const path = `${store.profile!.id}/${Date.now()}.${ext}`;
+    const { error } = await sb.storage.from("videos").upload(path, buf, { contentType: video.mime || "video/mp4" });
+    if (error) throw error;
+    return path;
+  };
   const addPhoto = async () => {
     if (photos.length >= 3) return;
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: true, selectionLimit: 3 - photos.length, quality: 0.8 });
@@ -168,6 +193,7 @@ export default function NewRequest() {
     try {
       if (area == null) throw new Error(t("e_area"));
       if (!jt && !basket.length) throw new Error(t("e_job"));
+      if (needMedia && !photos.length && !video) throw new Error(t("e_media"));
       if (!located && !fromSaved) throw new Error(t("e_loc"));
       if (when !== "now" && !slot) throw new Error(t("e_slot"));
       const s = street.trim(), d = details.trim();
@@ -181,12 +207,13 @@ export default function NewRequest() {
       const address = [s, d].filter(Boolean).join("، ");
       const urls: string[] = [];
       for (let i = 0; i < photos.length; i++) urls.push(await upload(photos[i], i));
+      const videoPath = await uploadVideo();
       const rowData: Record<string, any> = {
         customer_id: store.profile!.id, service, job_type_id: allLines.length ? allLines[0].j : units ? units[0].j : jt!.id, description, photos: urls,
         quantity: allLines.length ? allLines.length : units ? units.length : qty, answers: allLines.length ? allLines[0].a : units ? units[0].a : answers,
         lines: allLines.length ? allLines.map((l) => ({ j: l.j, a: l.a, q: l.q })) : units ? units.map((u) => ({ j: u.j, a: u.a })) : null,
         lat: center.lat, lng: center.lng, address, when_text: when, time_slot: when === "now" ? null : slot,
-        offered_price: price, use_credit: false, qty_unsure: measured, in_compound: area === 0,
+        offered_price: price, use_credit: false, qty_unsure: measured, in_compound: area === 0, video_path: videoPath,
       };
       const { data, error } = await sb.from("requests").insert(rowData).select().single();
       if (error) throw error;
@@ -451,6 +478,20 @@ export default function NewRequest() {
             <Text style={st.suggNote}>{t("sugg_note")}</Text>
           </View>
         )}
+        <Text style={st.label}>{t(needMedia ? "media_t_req" : "media_t")}</Text>
+        <Text style={st.note}>{t("media_sub")}</Text>
+        {video ? (
+          <View style={st.videoRow}>
+            <Icon name="video" size={22} color={C.brandDark} />
+            <Text style={st.videoText}>{t("video_added")}{video.sec ? ` • ${numD(video.sec)} ${t("sec_short")}` : ""}</Text>
+            <Pressable onPress={() => setVideo(null)} hitSlop={8} accessibilityLabel={t("dev_remove")}><Icon name="close-circle-outline" size={22} color={C.muted} /></Pressable>
+          </View>
+        ) : (
+          <View style={[st.wrap, { marginTop: 10 }]}>
+            <Pressable onPress={() => takeVideo(true)} style={st.mediaBtn}><Icon name="video-outline" size={20} color={C.brandDark} /><Text style={st.mediaBtnT}>{t("video_record")}</Text></Pressable>
+            <Pressable onPress={() => takeVideo(false)} style={st.mediaBtn}><Icon name="folder-play-outline" size={20} color={C.brandDark} /><Text style={st.mediaBtnT}>{t("video_pick")}</Text></Pressable>
+          </View>
+        )}
         <View style={[st.wrap, { marginTop: 10 }]}>
           {photos.map((p, i) => (
             <Pressable key={p} onPress={() => setPhotos((x) => x.filter((_, k) => k !== i))}>
@@ -502,6 +543,10 @@ const UNIT_ICON: Record<string, string> = { m2: "texture-box", m: "ruler", day: 
 
 const st = StyleSheet.create({
   cards: { flexDirection: row, flexWrap: "wrap", gap: 8, marginTop: 8 },
+  videoRow: { flexDirection: row, alignItems: "center", gap: 8, backgroundColor: C.brandSoft, borderRadius: R.md, padding: 12, marginTop: 10 },
+  videoText: { ...rtl, flex: 1, fontSize: 14, fontWeight: "700", color: C.brandDark },
+  mediaBtn: { flex: 1, flexDirection: row, alignItems: "center", justifyContent: "center", gap: 6, borderWidth: 1, borderColor: C.brand, borderStyle: "dashed", borderRadius: R.md, paddingVertical: 12 },
+  mediaBtnT: { fontSize: 13.5, fontWeight: "700", color: C.brandDark },
   cardJ: { width: "48.5%", flexDirection: row, alignItems: "center", gap: 8, borderWidth: 1, borderColor: C.line, backgroundColor: "#fff", borderRadius: R.md, padding: 10, minHeight: 58 },
   cardOn: { borderColor: C.brand, borderWidth: 2, backgroundColor: C.brandSoft },
   cardT: { ...rtl, fontSize: 14, fontWeight: "700", color: C.ink },

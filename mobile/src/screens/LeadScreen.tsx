@@ -4,6 +4,7 @@ import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sb } from "../supabase";
+import { VideoButton } from "../ui/video";
 import {
   FREE, SEARCH_SEC, commissionPct, distanceKm, estMinutes, fmtDur, jobName, jobType, jtFactors, maxOffer, optIdx, perHour, perks, qtyDesc,
   lineSpec, reqLines, searchDeadline, store, whenText,
@@ -127,6 +128,7 @@ export default function LeadScreen() {
           {r.in_compound != null && <Text style={st.spec}><Text style={st.muted}>{t("area_l")}: </Text>{t(r.in_compound ? "area_cmp" : "area_res")}</Text>}
           {!!r.description && <Text style={st.desc}>{r.description}</Text>}
           {!reqLines(r) && <IncExc j={jobType(r.job_type_id)} compact />}
+          <VideoButton path={r.video_path} />
           {Array.isArray(r.photos) && r.photos.length > 0 && (
             <View style={st.photos}>{r.photos.map((u: string) => <Image key={u} source={{ uri: u }} style={st.photo} />)}</View>
           )}

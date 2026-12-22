@@ -100,6 +100,7 @@ export function friendlyError(e: any): string {
   if (/ARRIVE_FIRST/.test(m)) return t("e_arrive_first");
   if (/TOO_FAR/.test(m)) return t("e_too_far");
   if (/AREA_UNAVAILABLE/.test(m)) return t("e_area_na");
+  if (/MEDIA_REQUIRED/.test(m)) return t("e_media");
   if (/SCOPE_LINES/.test(m)) return t("e_scope_lines");
   if (/TECH_BALANCE/.test(m)) return t("e_tech_bal");
   if (/PARTS_PENDING/.test(m)) return t("e_parts_pending");

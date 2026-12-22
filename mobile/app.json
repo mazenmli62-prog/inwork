@@ -36,7 +36,8 @@
         "expo-image-picker",
         {
           "photosPermission": "يستخدم inwork صورك لإرفاق صور المشكلة بالطلب.",
-          "cameraPermission": "يستخدم inwork الكاميرا لتصوير المشكلة وإرفاقها بالطلب."
+          "cameraPermission": "يستخدم inwork الكاميرا لتصوير المشكلة صورةً أو فيديو وإرفاقها بالطلب.",
+          "microphonePermission": "يستخدم inwork الميكروفون لتسجيل صوت فيديو المشكلة الذي ترفقه بالطلب."
         }
       ],
       [
