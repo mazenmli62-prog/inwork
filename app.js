@@ -3514,7 +3514,7 @@
       <h2>${t("market_prices")}</h2>
       <div class="muted small" style="margin-bottom:8px">${t("real_avg_note")}</div>
       ${Object.keys(SERVICES).map((k) => `<div class="card"><div class="row" style="margin-bottom:6px">${svcIcon(k, "li-ic")}<h3>${svcName(k)}</h3></div>
-        <table>${S.jobTypes.filter((j) => j.service === k).map((j) => {
+        <table>${S.jobTypes.filter((j) => j.service === k && !j.archived).map((j) => {
           const a = avg[j.id]; const m = a ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
           return `<tr>
             <td>${esc(jtName(j))}${j.unit !== "job" ? ` <span class="unit-tag">/${t("u_" + j.unit)}</span>` : ""}<div class="muted small">${m ? t("real_avg", { n: money(m), c: num(a.length) }) : t("no_data")} • ${t("app_n", { n: money(shownMarket(Number(j.market_price))) })}</div></td>
