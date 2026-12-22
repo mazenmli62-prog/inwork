@@ -9,7 +9,7 @@ import * as ImageManipulator from "expo-image-manipulator";
 import { sb } from "../supabase";
 import {
   JobType, Line, SLOTS, WHENS, factorMult, suggestFromText, fairMarket, uLabel, shownMarket, isCount, isMultiJob, jobType, jtFactors, optIdx, qLabel, slotOpen,
-  store, svcName, todayOver, unitOf, unitsMarket, unitRate as unitRateOf,
+  store, svcName, todayOver, unitOf, unitsMarket, unitRate as unitRateOf, hasArea, shortName, itemsMarket, lineSpec,
 } from "../data";
 import { cnt, friendlyError, money, numD, t } from "../i18n";
 import type { NearPro } from "../ui/NearMap";
@@ -30,6 +30,13 @@ export default function NewRequest() {
   const isMulti = (j?: JobType) => !!j && multiJobs.length > 1 && multiJobs.includes(j);
 
   const [jt, setJt] = useState<JobType | undefined>();
+  // trades priced by area (compound / residential): asked once at the top, applied to every item
+  const areaSvc = useMemo(() => jobs.some(hasArea), [jobs]);
+  const areaF = useMemo(() => { const j = jobs.find(hasArea); return j ? jtFactors(j).find((f) => f.k === "AREA") : undefined; }, [jobs]);
+  const [area, setArea] = useState<number | null>(null);
+  // several items in one request (e.g. floor tiles + skirting), one total
+  const [basket, setBasket] = useState<Line[]>([]);
+  const lastPick = useRef<Record<string, string>>({});
   const [qty, setQty] = useState(1);
   const [unsure, setUnsure] = useState(false);
   const [answers, setAnswers] = useState<Record<string, number>>({});
@@ -69,7 +76,14 @@ export default function NewRequest() {
 
   // choose a job (also used for the "popular" shortcut that opens a job directly)
   const pick = (j: JobType) => {
-    setJt(j); setAnswers({}); setUnsure(false);
+    // keep the area, and carry choices such as the tile type over by their label
+    const a: Record<string, number> = {};
+    for (const f of jtFactors(j)) {
+      if (f.k === "AREA") { if (area != null) a.AREA = area; continue; }
+      const lbl = lastPick.current[f.k]; const i = lbl ? f.o.findIndex((o) => o.ar === lbl) : -1;
+      if (i >= 0) a[f.k] = i;
+    }
+    setJt(j); setAnswers(a); setUnsure(false);
     const u = unitOf(j);
     setQty(u === "m2" ? 10 : u === "m" ? 5 : 1);
     if (isMulti(j)) setUnits((prev) => (prev ? [{ ...prev[0], j: j.id }, ...prev.slice(1)] : [{ j: j.id, a: {} }]));
@@ -113,10 +127,17 @@ export default function NewRequest() {
     return () => clearTimeout(tm);
   }, [center.lat, center.lng]);
 
-  const price = jt ? (units ? unitsMarket(units, when) : fairMarket(jt, qty, answers, when)) : 0;
+  const curLine: Line | null = jt && !units ? { j: jt.id, a: answers, q: unitOf(jt) === "job" ? 1 : qty } : null;
+  const allLines: Line[] = basket.length ? [...basket, ...(curLine ? [curLine] : [])] : [];
+  const hasSel = !!jt || basket.length > 0;
+  const needArea = areaSvc && area == null;
+  const price = allLines.length ? itemsMarket(allLines, when) : jt ? (units ? unitsMarket(units, when) : fairMarket(jt, qty, answers, when)) : 0;
+  const setAnswer = (k: string, i: number) => { setAnswers((a) => ({ ...a, [k]: i })); const f = jtFactors(jt).find((x) => x.k === k); if (f) lastPick.current[k] = f.o[i].ar; };
+  const chooseArea = (i: number) => { setArea(i); setAnswers((a) => ({ ...a, AREA: i })); setBasket((b) => b.map((l) => ({ ...l, a: { ...l.a, AREA: i } }))); };
+  const addItem = () => { if (!curLine) return; setBasket((b) => [...b, curLine]); setJt(undefined); setAnswers({}); setQty(1); setUnsure(false); };
   const market = shownMarket(price);
   // unknown quantity: the price is per unit, measured at the inspection; declining then costs only the inspection fee
-  const measured = !!(jt && !units && unitOf(jt) !== "job" && unsure);
+  const measured = !!(jt && !units && unitOf(jt) !== "job" && unsure && !basket.length);
   const unitRate = jt ? unitRateOf(jt, answers) : 0;
   const inspFee = Math.min(Number(store.settings.inspection_fee ?? 150), price);
   const openSlots = SLOTS.filter((k) => slotOpen(k, when));
@@ -140,7 +161,8 @@ export default function NewRequest() {
   const send = async () => {
     setErr(null);
     try {
-      if (!jt) throw new Error(t("e_job"));
+      if (needArea) throw new Error(t("e_area"));
+      if (!jt && !basket.length) throw new Error(t("e_job"));
       if (!located && !fromSaved) throw new Error(t("e_loc"));
       if (when !== "now" && !slot) throw new Error(t("e_slot"));
       const s = street.trim(), d = details.trim();
@@ -149,15 +171,15 @@ export default function NewRequest() {
       setBusy(true);
       const typed = desc.trim();
       const extra = unsure && !units ? ` (${t("qty_unsure_tag")})` : "";
-      const what = units ? "" : jt.name_ar;
+      const what = allLines.length ? allLines.map((l) => shortName(jobType(l.j))).join(" + ") : units ? "" : jt!.name_ar;
       const description = ((brand.trim() ? `${t("brand_tag")}: ${brand.trim()}. ` : "") + (typed || what) + extra).trim();
       const address = [s, d].filter(Boolean).join("، ");
       const urls: string[] = [];
       for (let i = 0; i < photos.length; i++) urls.push(await upload(photos[i], i));
       const rowData: Record<string, any> = {
-        customer_id: store.profile!.id, service, job_type_id: units ? units[0].j : jt.id, description, photos: urls,
-        quantity: units ? units.length : qty, answers: units ? units[0].a : answers,
-        lines: units ? units.map((u) => ({ j: u.j, a: u.a })) : null,
+        customer_id: store.profile!.id, service, job_type_id: allLines.length ? allLines[0].j : units ? units[0].j : jt!.id, description, photos: urls,
+        quantity: allLines.length ? allLines.length : units ? units.length : qty, answers: allLines.length ? allLines[0].a : units ? units[0].a : answers,
+        lines: allLines.length ? allLines.map((l) => ({ j: l.j, a: l.a, q: l.q })) : units ? units.map((u) => ({ j: u.j, a: u.a })) : null,
         lat: center.lat, lng: center.lng, address, when_text: when, time_slot: when === "now" ? null : slot,
         offered_price: price, use_credit: false, qty_unsure: measured,
       };
@@ -222,11 +244,81 @@ export default function NewRequest() {
         )}
         <Text style={st.hint}>{t("move_map")}</Text>
 
-        <Text style={st.label}>{t("job_type")}</Text>
-        <View style={st.wrap}>
-          {jobs.map((j) => <Chip key={j.id} label={j.name_ar} on={jt?.id === j.id} onPress={() => pick(j)} />)}
-        </View>
+        {areaSvc && areaF && (
+          <>
+            <Text style={st.label}>{t("area_q")}</Text>
+            <Segmented value={area == null ? "" : String(area)} onChange={(v) => chooseArea(Number(v))}
+              options={areaF.o.map((o, i) => ({ value: String(i), label: o.ar })).reverse()} />
+          </>
+        )}
+
+        {basket.length > 0 && (
+          <View style={st.box}>
+            <Text style={st.boxH}>{t("items_t")}</Text>
+            {basket.map((l, i) => (
+              <View key={i} style={st.itemRow}>
+                <Text style={st.itemN}>{numD(i + 1)}</Text>
+                <Text style={st.itemText}>{lineSpec(l)}</Text>
+                <Pressable onPress={() => setBasket((b) => b.filter((_, k) => k !== i))} hitSlop={8} accessibilityLabel={t("dev_remove")}>
+                  <Icon name="close-circle-outline" size={20} color={C.muted} />
+                </Pressable>
+              </View>
+            ))}
+            <Text style={st.note}>{jt ? t("items_cur_note") : t("items_pick_note")}</Text>
+          </View>
+        )}
+
+        <Text style={st.label}>{basket.length ? t("items_next") : t("job_type")}</Text>
+        {areaSvc ? (
+          <View style={st.cards}>
+            {jobs.map((j) => {
+              const on = jt?.id === j.id, uu = unitOf(j);
+              return (
+                <Pressable key={j.id} onPress={() => pick(j)} style={[st.cardJ, on && st.cardOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+                  <Icon name={(UNIT_ICON[uu] || "hammer-wrench") as any} size={22} color={on ? C.brandDark : C.muted} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[st.cardT, on && { color: C.brandDark }]} numberOfLines={2}>{shortName(j)}</Text>
+                    <Text style={st.cardS}>{t("uh_" + uu)}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : (
+          <View style={st.wrap}>
+            {jobs.map((j) => <Chip key={j.id} label={j.name_ar} on={jt?.id === j.id} onPress={() => pick(j)} />)}
+          </View>
+        )}
         {!!jobDesc && <Text style={st.jobDesc}>{jobDesc}</Text>}
+
+        {jt && !units && jtFactors(jt).filter((f) => !(areaSvc && f.k === "AREA")).length > 0 && (
+          <View style={st.box}>
+            <Text style={st.boxH}>{t("fq_title")}</Text>
+            {jtFactors(jt).filter((f) => !(areaSvc && f.k === "AREA")).map((f) => {
+              // options sharing a group (e.g. porcelain in several sizes) show as one choice, then their sizes
+              const sel = optIdx(f, answers);
+              const groups: { g: string; idx: number[] }[] = [];
+              f.o.forEach((o: any, i) => { const g = o.g || o.ar; const x = groups.find((y) => y.g === g); if (x) x.idx.push(i); else groups.push({ g, idx: [i] }); });
+              const cur = groups.find((y) => y.idx.includes(sel));
+              return (
+                <View key={f.k} style={{ marginTop: 12 }}>
+                  <Text style={st.boxQ}>{f.q_ar}</Text>
+                  <View style={[st.wrap, { marginTop: 8 }]}>
+                    {groups.map((gr) => <Chip key={gr.g} label={gr.g} on={cur === gr} onPress={() => { if (cur !== gr) setAnswer(f.k, gr.idx[0]); }} />)}
+                  </View>
+                  {cur && cur.idx.length > 1 && (
+                    <>
+                      <Text style={[st.boxQ, { marginTop: 10 }]}>{t("size_q")}</Text>
+                      <View style={[st.wrap, { marginTop: 8 }]}>
+                        {cur.idx.map((i) => <Chip key={i} label={(f.o[i] as any).s || f.o[i].ar} on={sel === i} onPress={() => setAnswer(f.k, i)} />)}
+                      </View>
+                    </>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        )}
 
         {jt && !units && u !== "job" && (
           <View style={st.box}>
@@ -234,10 +326,10 @@ export default function NewRequest() {
               <Text style={[st.boxQ, { flex: 1 }]}>{qLabel(jt)}</Text>
               <Stepper value={qty} max={jt.qty_max || 1000} onChange={(v) => setQty(isCount(jt) ? Math.round(v) : Math.ceil(v))} />
             </View>
-            <Pressable onPress={() => { setUnsure(!unsure); if (!unsure) setQty(1); }} style={[st.unsure, unsure && st.unsureOn]}>
+            {!basket.length && <Pressable onPress={() => { setUnsure(!unsure); if (!unsure) setQty(1); }} style={[st.unsure, unsure && st.unsureOn]}>
               <Icon name="help-circle-outline" size={16} color={unsure ? C.brandDark : C.muted} />
               <Text style={[st.unsureText, unsure && { color: C.brandDark }]}>{t(u === "m2" ? "qty_unsure_area" : u === "m" ? "qty_unsure_len" : "qty_unsure")}</Text>
-            </Pressable>
+            </Pressable>}
             {measured ? (
               <View style={st.measure}>
                 <Icon name="ruler-square" size={18} color={C.brandDark} />
@@ -247,18 +339,11 @@ export default function NewRequest() {
           </View>
         )}
 
-        {jt && !units && jtFactors(jt).length > 0 && (
-          <View style={st.box}>
-            <Text style={st.boxH}>{t("fq_title")}</Text>
-            {jtFactors(jt).map((f) => (
-              <View key={f.k} style={{ marginTop: 12 }}>
-                <Text style={st.boxQ}>{f.q_ar}</Text>
-                <View style={[st.wrap, { marginTop: 8 }]}>
-                  {f.o.map((o, i) => <Chip key={i} label={o.ar} on={optIdx(f, answers) === i} onPress={() => setAnswers((a) => ({ ...a, [f.k]: i }))} />)}
-                </View>
-              </View>
-            ))}
-          </View>
+        {areaSvc && jt && !units && !unsure && (
+          <Pressable style={st.addDev} onPress={addItem}>
+            <Icon name="plus" size={18} color={C.brandDark} />
+            <Text style={st.addDevText}>{t("items_add")}</Text>
+          </Pressable>
         )}
 
         {units && (
@@ -313,7 +398,9 @@ export default function NewRequest() {
           </>
         )}
 
-        {jt ? (
+        {hasSel && needArea ? (
+          <View style={[st.price, { alignItems: "center" }]}><Text style={st.note}>{t("area_first")}</Text></View>
+        ) : hasSel ? (
           <View style={st.price}>
             <View style={st.priceTop}>
               <Text style={st.priceMk}>{t("market_avg")}</Text>
@@ -326,6 +413,7 @@ export default function NewRequest() {
             )}
             <Text style={st.priceNote}>{t("price_one_note")}</Text>
             {!measured && <Text style={st.priceNote}>{t("price_scope_note")}</Text>}
+            {allLines.length > 1 && <Text style={st.priceNote}>{t("items_one_visit")}</Text>}
             {jt && !units && <IncExc j={jt} />}
           </View>
         ) : (
@@ -394,7 +482,7 @@ export default function NewRequest() {
       </ScrollView>
 
       <View style={[st.cta, { paddingBottom: insets.bottom + 12 }]}>
-        {jt && (
+        {hasSel && !needArea && (
           <View style={st.ctaPrice}>
             <Text style={st.ctaPriceLbl}>{t(measured ? "price_from_lbl" : "service_price")}</Text>
             <Text style={st.ctaPriceVal}>{money(price)}</Text>
@@ -408,7 +496,17 @@ export default function NewRequest() {
   );
 }
 
+const UNIT_ICON: Record<string, string> = { m2: "texture-box", m: "ruler", day: "account-hard-hat", unit: "counter", job: "magnify", point: "counter", trip: "truck-outline" };
+
 const st = StyleSheet.create({
+  cards: { flexDirection: row, flexWrap: "wrap", gap: 8, marginTop: 8 },
+  cardJ: { width: "48.5%", flexDirection: row, alignItems: "center", gap: 8, borderWidth: 1, borderColor: C.line, backgroundColor: "#fff", borderRadius: R.md, padding: 10, minHeight: 58 },
+  cardOn: { borderColor: C.brand, borderWidth: 2, backgroundColor: C.brandSoft },
+  cardT: { ...rtl, fontSize: 14, fontWeight: "700", color: C.ink },
+  cardS: { ...rtl, fontSize: 12, color: C.muted, marginTop: 2 },
+  itemRow: { flexDirection: row, alignItems: "center", gap: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.line },
+  itemN: { width: 22, height: 22, borderRadius: 11, backgroundColor: C.brandSoft, color: C.brandDark, textAlign: "center", fontWeight: "700", fontSize: 12, lineHeight: 22, overflow: "hidden" },
+  itemText: { ...rtl, flex: 1, fontSize: 13.5, color: C.ink },
   nearPill: { position: "absolute", flexDirection: row, alignItems: "center", gap: 6, backgroundColor: "#fff", borderRadius: 14, paddingHorizontal: 10, paddingVertical: 7, shadowColor: "#000", shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
   nearPillText: { ...rtl, flex: 1, fontSize: 12.5, fontWeight: "700", color: C.ink },
   sugg: { backgroundColor: C.brandSoft, borderRadius: R.md, padding: 12, marginTop: 10, gap: 8 },

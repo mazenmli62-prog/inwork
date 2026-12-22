@@ -184,6 +184,7 @@
     days: ["يوم واحد", "يومين", "{n} أيام", "{n} يومًا"],
     more: ["طلب آخر", "طلبان آخران", "{n} طلبات أخرى", "{n} طلبًا آخر"],
     reqs: ["طلب واحد", "طلبان", "{n} طلبات", "{n} طلبًا"],
+    items: ["بند واحد", "بندان", "{n} بنود", "{n} بندًا"],
     done: ["طلب واحد مكتمل", "طلبان مكتملان", "{n} طلبات مكتملة", "{n} طلبًا مكتملًا"],
     devices: ["جهاز واحد", "جهازان", "{n} أجهزة", "{n} جهازًا"],
     cancels: ["ألغى مرة واحدة بعد الاتفاق", "ألغى مرتين بعد الاتفاق", "ألغى {n} مرات بعد الاتفاق", "ألغى {n} مرة بعد الاتفاق"],
@@ -717,7 +718,11 @@
   // several devices in one visit (e.g. two ACs, each with its own service)
   const reqLines = (r) => (r && Array.isArray(r.lines) && r.lines.length ? r.lines : null);
   const devCount = (n) => (LANG === "ar" ? cnt("devices", n) : `${num(n)} ${n === 1 ? "unit" : "units"}`);
-  const jobName = (r) => { const ls = reqLines(r); if (ls && ls.length > 1) return t("multi_name", { s: svcName(r.service), c: devCount(ls.length) }); return jtName(jobType(ls ? ls[0].j : r.job_type_id)) || svcName(r.service); };
+  // several items with their own quantities in one request (e.g. floor tiles + skirting)
+  const isItems = (r) => { const ls = reqLines(r); return !!ls && ls.some((l) => l.q != null); };
+  const itemCount = (n) => (LANG === "ar" ? cnt("items", n) : `${num(n)} ${n === 1 ? "item" : "items"}`);
+  const shortJ = (j) => (j ? jtName(j).replace(/\s*\([^)]*\)\s*/g, " ").trim() : "");
+  const jobName = (r) => { const ls = reqLines(r); if (ls && ls.length > 1 && isItems(r)) return ls.length === 2 ? ls.map((l) => shortJ(jobType(l.j))).join(" + ") : t("multi_name", { s: svcName(r.service), c: itemCount(ls.length) }); if (ls && ls.length > 1) return t("multi_name", { s: svcName(r.service), c: devCount(ls.length) }); return jtName(jobType(ls ? ls[0].j : r.job_type_id)) || svcName(r.service); };
   // the job a request is checked against: with several devices, every distinct service's checklist is merged
   const reqJob = (r) => {
     const ls = reqLines(r), j = jobType(r.job_type_id);
@@ -733,7 +738,7 @@
   const isCount = (j) => ["unit", "point", "day", "trip"].includes(unitOf(j));
   const qtyText = (r) => {
     const j = jobType(r.job_type_id), u = unitOf(j);
-    if (reqLines(r)) return devCount(reqLines(r).length);
+    if (reqLines(r)) return isItems(r) ? itemCount(reqLines(r).length) : devCount(reqLines(r).length);
     return u === "job" ? "" : `${num(Number(r.quantity))} ${uLabel(j)}`;
   };
   const jtFactors = (j) => (j && Array.isArray(j.factors) ? j.factors.filter((f) => f && f.k && Array.isArray(f.o)) : []);
@@ -770,7 +775,7 @@
       const isTech = S.profile && S.profile.role === "technician", total = Number(r.final_price || r.offered_price) || 0, sum = ls.reduce((a, l) => a + (Number(l.p) || 0), 0);
       let left = total;
       const shares = isTech && sum > 0 && total > 0 ? ls.map((l, i) => { const v = i === ls.length - 1 ? left : Math.round((Number(l.p) / sum) * total / 10) * 10; left -= v; return v; }) : null;
-      return `<div class="dev-list">${ls.map((l, i) => { const lj = jobType(l.j); return `<div class="dev-row"><span class="dev-n">${num(i + 1)}</span><div class="grow"><b>${esc(jtName(lj))}</b><div class="muted xsmall">${jtFactors(lj).map((f) => esc(fText(f.o[optIdx(f, l.a)]))).join(" • ")}</div></div>${shares ? `<b class="dev-p">${money(shares[i])}</b>` : ""}</div>`; }).join("")}</div>`;
+      return `<div class="dev-list">${ls.map((l, i) => { const lj = jobType(l.j); const nm = l.q != null ? `${shortJ(lj)}${unitOf(lj) !== "job" ? ` — ${num(Number(l.q))} ${uLabel(lj)}` : ""}` : jtName(lj); return `<div class="dev-row"><span class="dev-n">${num(i + 1)}</span><div class="grow"><b>${esc(nm)}</b><div class="muted xsmall">${jtFactors(lj).filter((f) => !(l.q != null && f.k === "AREA")).map((f) => esc(fText(f.o[optIdx(f, l.a)]))).join(" • ")}</div></div>${shares ? `<b class="dev-p">${money(shares[i])}</b>` : ""}</div>`; }).join("")}</div>`;
     }
     const j = jobType(r.job_type_id), fs = jtFactors(j);
     if (!fs.length) return "";
@@ -780,6 +785,7 @@
   // estimated working time for a job: first unit + each extra unit
   const estMinutes = (r) => {
     const ls = reqLines(r);
+    if (ls && isItems(r)) { let m = 0; for (const l of ls) { const j = jobType(l.j); if (!j || !j.est_min) return null; const q = unitOf(j) === "job" ? 1 : Math.max(1, Number(l.q) || 1); m += (Number(j.est_min) + Number(j.est_unit_min || 0) * (q - 1)) * factorMult(j, l.a); } return Math.round(m); }
     if (ls) { const seen = new Set(); let m = 0; for (const l of ls) { const j = jobType(l.j); if (!j || !j.est_min) return null; m += (seen.has(l.j) ? Number(j.est_unit_min || j.est_min) : Number(j.est_min)) * factorMult(j, l.a); seen.add(l.j); } return Math.round(m); }
     const j = jobType(r.job_type_id); if (!j || !j.est_min) return null; const q = unitOf(j) === "job" ? 1 : Math.max(1, Number(r.quantity) || 1); return Math.round((Number(j.est_min) + Number(j.est_unit_min || 0) * (q - 1)) * factorMult(j, r.answers)); };
   const fmtDur = (min) => {
@@ -796,7 +802,7 @@
     const b = r.price_basis || {}, j = jobType(r.job_type_id), fee = Math.round(price * pct / 100), net = Math.round(price - fee);
     const perks = [];
     if (Number(b.base_fee) > 0) perks.push(["house", t("perk_visit", { n: money(b.base_fee) })]);
-    if (reqLines(r)) perks.push(["list", t("perk_devices", { c: devCount(reqLines(r).length) })]);
+    if (reqLines(r)) perks.push(["list", t("perk_devices", { c: isItems(r) ? itemCount(reqLines(r).length) : devCount(reqLines(r).length) })]);
     else if (j && unitOf(j) !== "job" && Number(b.qty) > 1) perks.push(["list", t("perk_units", { q: num(Number(b.qty)), u: uLabel(j) })]);
     if (b.urgent) perks.push(["bolt", t("perk_urgent", { n: num(urgPct()) })]);
     if (!reqLines(r)) { const spec = jtFactors(j).map((f) => f.o[optIdx(f, r.answers)]).filter((o) => Number(o.m) > 1).map(fText); if (spec.length) perks.push(["chart", t("perk_spec", { s: spec.join("، ") })]); }

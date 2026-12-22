@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sb } from "../supabase";
 import {
-  OFFER_SEC, SEARCH_SEC, jobName, jobType, jtFactors, offerDeadline, optIdx, profilesMap, reqLines, searchDeadline, whenText,
+  OFFER_SEC, SEARCH_SEC, jobName, lineSpec, jobType, jtFactors, offerDeadline, optIdx, profilesMap, reqLines, searchDeadline, whenText,
 } from "../data";
 import { cnt, friendlyError, minW, money, nJobs, num, numD, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
@@ -63,7 +63,7 @@ export default function RequestScreen() {
 
   const lines = reqLines(r);
   const specs = lines
-    ? lines.map((l, i) => { const j = jobType(l.j); return `${numD(i + 1)}. ${j?.name_ar || ""} — ${jtFactors(j).map((f) => f.o[optIdx(f, l.a)].ar).join(" • ")}`; })
+    ? lines.map((l, i) => { if (l.q != null) return `${numD(i + 1)}. ${lineSpec(l)}`; const j = jobType(l.j); return `${numD(i + 1)}. ${j?.name_ar || ""} — ${jtFactors(j).map((f) => f.o[optIdx(f, l.a)].ar).join(" • ")}`; })
     : jtFactors(jobType(r.job_type_id)).map((f) => `${f.q_ar}: ${f.o[optIdx(f, r.answers)].ar}`);
   const deadline = searchDeadline(r);
   const timeUp = deadline <= now;

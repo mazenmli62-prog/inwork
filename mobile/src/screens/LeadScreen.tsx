@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sb } from "../supabase";
 import {
   FREE, SEARCH_SEC, commissionPct, distanceKm, estMinutes, fmtDur, jobName, jobType, jtFactors, maxOffer, optIdx, perHour, perks, qtyDesc,
-  reqLines, searchDeadline, store, whenText,
+  lineSpec, reqLines, searchDeadline, store, whenText,
 } from "../data";
 import { cnt, friendlyError, minW, money, num, numD, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
@@ -127,6 +127,7 @@ export default function LeadScreen() {
         <View style={st.card}>
           {lines ? lines.map((l, i) => {
             const j = jobType(l.j);
+            if (l.q != null) { const [nm, ...rest] = lineSpec(l).split(" • "); return <View key={i} style={st.dev}><Text style={st.devN}>{numD(i + 1)}</Text><View style={{ flex: 1 }}><Text style={st.bold}>{nm}</Text>{rest.length > 0 && <Text style={st.muted}>{rest.join(" • ")}</Text>}</View></View>; }
             return <View key={i} style={st.dev}><Text style={st.devN}>{numD(i + 1)}</Text><View style={{ flex: 1 }}><Text style={st.bold}>{j?.name_ar}</Text><Text style={st.muted}>{jtFactors(j).map((f) => f.o[optIdx(f, l.a)].ar).join(" • ")}</Text></View></View>;
           }) : jtFactors(jobType(r.job_type_id)).map((f) => (
             <Text key={f.k} style={st.spec}><Text style={st.muted}>{f.q_ar}: </Text>{f.o[optIdx(f, r.answers)].ar}</Text>

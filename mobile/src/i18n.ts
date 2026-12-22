@@ -56,6 +56,7 @@ const AR_CNT: Record<string, string[]> = {
   devices: ["جهاز واحد", "جهازان", "{n} أجهزة", "{n} جهازًا"],
   offers: ["عرض واحد", "عرضان", "{n} عروض", "{n} عرضًا"],
   reqs: ["طلب واحد", "طلبان", "{n} طلبات", "{n} طلبًا"],
+  items: ["بند واحد", "بندان", "{n} بنود", "{n} بندًا"],
 };
 export const cnt = (key: string, n: number) => {
   n = Math.round(Number(n) || 0);

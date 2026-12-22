@@ -78,7 +78,25 @@ export const fairMarket = (j: JobType, qty: number, a: Record<string, number>, w
   const base = ((Number(j.base_fee || 0) + Number(j.market_price) * q) * factorMult(j, a) + factorAdd(j, a) * q) * (isUrgent(j, when) ? 1 + urgPct() / 100 : 1);
   return Math.round(Math.max(base, minFor(j, a)) / 10) * 10;
 };
-export type Line = { j: number; a: Record<string, number> };
+export type Line = { j: number; a: Record<string, number>; q?: number };
+// an item line with its own quantity (several items in one request, e.g. floor tiles + skirting): no per-line minimum
+export const lineRaw = (l: Line) => { const j = jobType(l.j)!; const q = unitOf(j) === "job" ? 1 : Math.max(1, Number(l.q) || 1); return (Number(j.base_fee || 0) + Number(j.market_price) * q) * factorMult(j, l.a) + factorAdd(j, l.a) * q; };
+// the whole request: items added up, never below the highest minimum among them (one visit), as on the server
+export const itemsMarket = (lines: Line[], when: string) => {
+  const j = jobType(lines[0].j)!;
+  const tot = Math.max(lines.reduce((s, l) => s + lineRaw(l), 0), ...lines.map((l) => minFor(jobType(l.j)!, l.a)));
+  return Math.round(tot * (isUrgent(j, when) ? 1 + urgPct() / 100 : 1) / 10) * 10;
+};
+export const hasArea = (j?: JobType) => jtFactors(j).some((f) => f.k === "AREA");
+export const shortName = (j?: JobType) => (j ? j.name_ar.replace(/\s*\([^)]*\)\s*/g, " ").trim() : "");
+export const isItemLines = (r: any) => { const ls = reqLines(r); return !!ls && ls.some((l) => l.q != null); };
+// "تركيب أرضيات — ٢٠ م² • بورسلين 60×120" (the area choice is the same for every line, so it is left out)
+export const lineSpec = (l: Line) => {
+  const j = jobType(l.j); if (!j) return "";
+  const ans = jtFactors(j).filter((f) => f.k !== "AREA").map((f) => f.o[optIdx(f, l.a)].ar);
+  const q = l.q != null && unitOf(j) !== "job" ? `${num(Number(l.q))} ${uLabel(j)}` : "";
+  return [shortName(j) + (q ? ` — ${q}` : ""), ...ans].join(" • ");
+};
 export const lineMarket = (l: Line) => { const j = jobType(l.j)!; return Math.max((Number(j.base_fee || 0) + Number(j.market_price)) * factorMult(j, l.a) + factorAdd(j, l.a), minFor(j, l.a)); };
 export const unitsMarket = (lines: Line[], when: string) => {
   const j = jobType(lines[0].j)!;
@@ -93,6 +111,7 @@ export const isMultiJob = (j: JobType) => jtFactors(j).some((f) => f.k === "HP")
 export const reqLines = (r: any): Line[] | null => (r && Array.isArray(r.lines) && r.lines.length ? r.lines : null);
 export const jobName = (r: any) => {
   const ls = reqLines(r);
+  if (ls && ls.length > 1 && ls.some((l) => l.q != null)) return ls.length === 2 ? ls.map((l) => shortName(jobType(l.j))).join(" + ") : t("multi_name", { s: svcName(r.service), c: cnt("items", ls.length) });
   if (ls && ls.length > 1) return t("multi_name", { s: svcName(r.service), c: cnt("devices", ls.length) });
   return jtName(jobType(ls ? ls[0].j : r.job_type_id)) || svcName(r.service);
 };
@@ -188,13 +207,14 @@ export const ansShort = (r: any) => {
   return jtFactors(jobType(r.job_type_id)).map((f) => f.o[optIdx(f, r.answers)].ar).join(" • ");
 };
 export const qtyText = (r: any) => {
-  const ls = reqLines(r); if (ls) return cnt("devices", ls.length);
+  const ls = reqLines(r); if (ls) return ls.some((l) => l.q != null) ? cnt("items", ls.length) : cnt("devices", ls.length);
   const j = jobType(r.job_type_id); return unitOf(j) === "job" ? "" : `${num(Number(r.quantity))} ${uLabel(j)}`;
 };
 export const qtyDesc = (r: any) => [qtyText(r), ansShort(r)].filter(Boolean).join(" • ");
 // estimated working time: first unit + each extra unit
 export const estMinutes = (r: any): number | null => {
   const ls = reqLines(r);
+  if (ls && ls.some((l) => l.q != null)) { let m = 0; for (const l of ls) { const j: any = jobType(l.j); if (!j || !j.est_min) return null; const q = unitOf(j) === "job" ? 1 : Math.max(1, Number(l.q) || 1); m += (Number(j.est_min) + Number(j.est_unit_min || 0) * (q - 1)) * factorMult(j, l.a); } return Math.round(m); }
   if (ls) { const seen = new Set<number>(); let m = 0; for (const l of ls) { const j: any = jobType(l.j); if (!j || !j.est_min) return null; m += (seen.has(l.j) ? Number(j.est_unit_min || j.est_min) : Number(j.est_min)) * factorMult(j, l.a); seen.add(l.j); } return Math.round(m); }
   const j: any = jobType(r.job_type_id); if (!j || !j.est_min) return null;
   const q = unitOf(j) === "job" ? 1 : Math.max(1, Number(r.quantity) || 1);
@@ -221,7 +241,7 @@ export function perks(r: any, price: number, pct: number) {
   if (fb > 0) out.push(t("perk_finish", { n: money(fb) }));
   if (Number(b.base_fee) > 0) out.push(t("perk_visit", { n: money(b.base_fee) }));
   const ls = reqLines(r);
-  if (ls) out.push(t("perk_devices", { c: cnt("devices", ls.length) }));
+  if (ls) out.push(t("perk_devices", { c: ls.some((l) => l.q != null) ? cnt("items", ls.length) : cnt("devices", ls.length) }));
   else if (j && unitOf(j) !== "job" && Number(b.qty) > 1) out.push(t("perk_units", { q: num(Number(b.qty)), u: uLabel(j) }));
   if (!ls) { const spec = jtFactors(j).map((f) => f.o[optIdx(f, r.answers)]).filter((o) => Number(o.m) > 1).map((o) => o.ar); if (spec.length) out.push(t("perk_spec", { s: spec.join("، ") })); }
   out.push(t("perk_parts"));

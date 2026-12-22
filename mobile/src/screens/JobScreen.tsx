@@ -3,7 +3,7 @@ import { Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sb } from "../supabase";
-import { FREE, LIVE, estMinutes, finishBonus, jobName, jobType, jtFactors, optIdx, profilesMap, qtyDesc, reqLines, store, whenText } from "../data";
+import { FREE, LIVE, estMinutes, finishBonus, jobName, jobType, jtFactors, lineSpec, optIdx, profilesMap, qtyDesc, reqLines, store, whenText } from "../data";
 import { friendlyError, minW, money, num, numD, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
 import { CHAT_OPEN, LL, NEXT_STEP, Route, checklistOf, dKm, fetchRoute, fmtDist, getContact, matList, reviewEnd, reviewSec } from "../job";
@@ -135,7 +135,7 @@ export default function JobScreen() {
               : <Text style={st.earnL}>{t("app_fee", { n: num(pct) })} {money(Number(r.commission))}</Text>}
           </View>
 
-          {lines ? lines.map((l, i) => { const j = jobType(l.j); return <Text key={i} style={st.spec}>{numD(i + 1)}. {j?.name_ar} — {jtFactors(j).map((f) => f.o[optIdx(f, l.a)].ar).join(" • ")}</Text>; })
+          {lines ? lines.map((l, i) => { if (l.q != null) return <Text key={i} style={st.spec}>{numD(i + 1)}. {lineSpec(l)}</Text>; const j = jobType(l.j); return <Text key={i} style={st.spec}>{numD(i + 1)}. {j?.name_ar} — {jtFactors(j).map((f) => f.o[optIdx(f, l.a)].ar).join(" • ")}</Text>; })
             : jtFactors(jobType(r.job_type_id)).map((f) => <Text key={f.k} style={st.spec}><Text style={st.muted}>{f.q_ar}: </Text>{f.o[optIdx(f, r.answers)].ar}</Text>)}
           {!!r.description && <Text style={st.desc}>{r.description}</Text>}
           {Array.isArray(r.photos) && r.photos.length > 0 && <View style={st.photos}>{r.photos.map((u: string) => <Pressable key={u} onPress={() => Linking.openURL(u)}><Image source={{ uri: u }} style={st.photo} /></Pressable>)}</View>}

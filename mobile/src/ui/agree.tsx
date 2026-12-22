@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { sb } from "../supabase";
-import { jobName, jobType, reqLines, store, uLabel, unitOf } from "../data";
+import { jobName, jobType, lineSpec, reqLines, store, uLabel, unitOf } from "../data";
 import { matList, partsTotal } from "../job";
 import { friendlyError, money, numD, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
@@ -30,6 +30,7 @@ function Summary({ r }: { r: any }) {
   const rows: [string, string][] = [[t("agree_item"), jobName(r)]];
   if (Number(r.scope_level) > 1 && r.qty_status === "approved") rows.push([t("scope_level"), t("scope_l" + r.scope_level)]);
   if (!lines && unitOf(j) !== "job") rows.push([t("agree_qty"), `${numD(Number(r.quantity))} ${uLabel(j)}`]);
+  if (lines) (reqLines(r) || []).filter((l) => l.q != null).forEach((l, i) => rows.push([`${numD(i + 1)}.`, lineSpec(l)]));
   rows.push([t("agree_price"), money(r.final_price)]);
   if (mats.length) rows.push([t("agree_parts"), `${numD(mats.length)} • ${money(partsTotal(r))}`]);
   rows.push([t("agree_guarantee"), t("agree_guarantee_v")]);
