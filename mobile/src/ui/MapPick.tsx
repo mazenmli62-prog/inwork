@@ -1,6 +1,6 @@
 import { forwardRef, useImperativeHandle, useRef } from "react";
 import { StyleSheet, View } from "react-native";
-import MapView from "react-native-maps";
+import MapView, { Marker } from "react-native-maps";
 import { Icon } from "./svc";
 import { C } from "../theme";
 
@@ -8,8 +8,8 @@ export type LatLng = { lat: number; lng: number };
 export type MapPickHandle = { goTo: (p: LatLng) => void };
 
 // Map with a fixed centre pin: the customer moves the map until the pin sits on their home.
-const MapPick = forwardRef<MapPickHandle, { start: LatLng; onMove: (p: LatLng) => void; onUserMove?: () => void; height: number }>(
-  ({ start, onMove, onUserMove, height }, ref) => {
+const MapPick = forwardRef<MapPickHandle, { start: LatLng; onMove: (p: LatLng) => void; onUserMove?: () => void; height: number; pins?: LatLng[] }>(
+  ({ start, onMove, onUserMove, height, pins }, ref) => {
     const map = useRef<MapView>(null);
     useImperativeHandle(ref, () => ({
       goTo: (p) => map.current?.animateToRegion({ latitude: p.lat, longitude: p.lng, latitudeDelta: 0.004, longitudeDelta: 0.004 }, 500),
@@ -24,7 +24,13 @@ const MapPick = forwardRef<MapPickHandle, { start: LatLng; onMove: (p: LatLng) =
           showsUserLocation
           showsMyLocationButton={false}
           toolbarEnabled={false}
-        />
+        >
+          {(pins || []).map((p, i) => (
+            <Marker key={`${p.lat},${p.lng},${i}`} coordinate={{ latitude: p.lat, longitude: p.lng }} tracksViewChanges={false} anchor={{ x: 0.5, y: 0.5 }}>
+              <View style={s.pro}><Icon name="account-hard-hat" size={16} color="#fff" /></View>
+            </Marker>
+          ))}
+        </MapView>
         <View pointerEvents="none" style={s.pinWrap}>
           <Icon name="map-marker" size={48} color={C.brand} style={s.pin} />
           <View style={s.shadow} />
@@ -35,6 +41,7 @@ const MapPick = forwardRef<MapPickHandle, { start: LatLng; onMove: (p: LatLng) =
 export default MapPick;
 
 const s = StyleSheet.create({
+  pro: { width: 28, height: 28, borderRadius: 14, backgroundColor: C.brand, borderWidth: 2, borderColor: "#fff", alignItems: "center", justifyContent: "center" },
   pinWrap: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   pin: { marginBottom: 44, textShadowColor: "rgba(0,0,0,.25)", textShadowRadius: 6, textShadowOffset: { width: 0, height: 3 } },
   shadow: { position: "absolute", width: 10, height: 4, borderRadius: 5, backgroundColor: "rgba(0,0,0,.25)", top: "50%", marginTop: 2 },

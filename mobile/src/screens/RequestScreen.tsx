@@ -13,6 +13,7 @@ import { Icon, SvcIcon } from "../ui/svc";
 import { Avatar, Stars, TimeBar, TimeLeft, useNow } from "../ui/live";
 import { confirmBox } from "../ui/confirm";
 import CustomerJob from "./CustomerJob";
+import NearMap, { NearPro } from "../ui/NearMap";
 
 export default function RequestScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -22,7 +23,7 @@ export default function RequestScreen() {
   const [r, setR] = useState<any>(null);
   const [offers, setOffers] = useState<any[]>([]);
   const [techs, setTechs] = useState<Record<string, any>>({});
-  const [near, setNear] = useState<number | null>(null);
+  const [near, setNear] = useState<NearPro[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -37,7 +38,7 @@ export default function RequestScreen() {
       setOffers(list);
       const ids = [...list.map((o: any) => o.technician_id)];
       if (ids.length) setTechs(await profilesMap(ids));
-      sb.rpc("nearby_techs", { p_request: id }).then(({ data }) => setNear(Array.isArray(data) ? data.length : null), () => {});
+      sb.rpc("nearby_techs", { p_request: id }).then(({ data }) => setNear(Array.isArray(data) ? data.map((x: any) => ({ lat: Number(x.lat), lng: Number(x.lng), km: Number(x.km) })) : null), () => {});
     } else if (req.technician_id) {
       setTechs(await profilesMap([req.technician_id]));
     }
@@ -168,12 +169,17 @@ export default function RequestScreen() {
             <Text style={st.mutedC}>{t("searching_sub")}</Text>
             <View style={st.timer}><Text style={st.muted}>{t("time_left")}</Text><TimeLeft deadline={deadline} style={{ fontSize: 22 }} /></View>
             <View style={{ alignSelf: "stretch" }}><TimeBar deadline={deadline} total={SEARCH_SEC * 1000} /></View>
+            {!!near && near.length > 0 && r.lat != null && (
+              <View style={{ alignSelf: "stretch", marginTop: 16 }}><NearMap at={{ lat: r.lat, lng: r.lng }} pros={near} /></View>
+            )}
             <View style={st.nearBox}>
               <Icon name="account-hard-hat" size={18} color={C.brandDark} />
               <Text style={st.nearText}>
-                {near == null ? t("near_looking") : near === 1 ? t("near_one") : near > 1 ? t("near_n", { c: cnt("techs", near) }) : t("near_none")}
+                {near == null ? t("near_looking") : near.length === 1 ? t("near_one") : near.length > 1 ? t("near_n", { c: cnt("techs", near.length) }) : t("near_none")}
+                {!!near && near.length > 0 ? ` · ${t("near_closest", { k: numD(near[0].km) })}` : ""}
               </Text>
             </View>
+            {!!near && near.length > 0 && <Text style={[st.mutedC, { fontSize: 12 }]}>{t("near_approx")}</Text>}
             <Text style={st.mutedC}>{r.city ? t("near_city", { c: r.city }) : t("near_city_any")}</Text>
             <View style={st.priceLine}><Text style={st.muted}>{t("service_price")}</Text><Text style={st.priceBrand}>{money(r.offered_price)}</Text></View>
             <Text style={[st.mutedC, { fontSize: 12 }]}>{t("search_rule")}</Text>

@@ -7,7 +7,7 @@ export type LatLng = { lat: number; lng: number };
 export type MapPickHandle = { goTo: (p: LatLng) => void };
 
 // Web preview only (the real app uses native maps).
-const MapPick = forwardRef<MapPickHandle, { start: LatLng; onMove: (p: LatLng) => void; onUserMove?: () => void; height: number }>(
+const MapPick = forwardRef<MapPickHandle, { start: LatLng; onMove: (p: LatLng) => void; onUserMove?: () => void; height: number; pins?: LatLng[] }>(
   ({ start, onMove, height }, ref) => {
     useImperativeHandle(ref, () => ({ goTo: (p) => onMove(p) }));
     useEffect(() => { onMove(start); }, []);

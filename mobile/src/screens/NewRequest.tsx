@@ -11,7 +11,8 @@ import {
   JobType, Line, SLOTS, WHENS, factorMult, suggestFromText, fairMarket, uLabel, shownMarket, isCount, isMultiJob, jobType, jtFactors, optIdx, qLabel, slotOpen,
   store, svcName, todayOver, unitOf, unitsMarket,
 } from "../data";
-import { friendlyError, money, numD, t } from "../i18n";
+import { cnt, friendlyError, money, numD, t } from "../i18n";
+import type { NearPro } from "../ui/NearMap";
 import { C, R, rtl, row } from "../theme";
 import { Button, Chip, ErrorNote, Field, Segmented, Stepper } from "../ui/kit";
 import { Icon, SvcIcon } from "../ui/svc";
@@ -53,6 +54,18 @@ export default function NewRequest() {
   const mapRef = useRef<MapPickHandle>(null);
   const scrollRef = useRef<any>(null);
   const geoN = useRef(0);
+  // available technicians of the chosen trade near the pin (approximate positions), refreshed as the pin moves
+  const [near, setNear] = useState<NearPro[] | null>(null);
+  const nearKey = `${service}|${jt?.id ?? ""}|${center.lat.toFixed(3)}|${center.lng.toFixed(3)}`;
+  useEffect(() => {
+    if (!located) return;
+    let live = true;
+    const tm = setTimeout(() => {
+      sb.rpc("nearby_pros", { p_service: service, p_job: jt?.id ?? null, p_lat: center.lat, p_lng: center.lng })
+        .then(({ data }) => { if (live) setNear(Array.isArray(data) ? data.map((x: any) => ({ lat: Number(x.lat), lng: Number(x.lng), km: Number(x.km) })) : []); }, () => {});
+    }, 600);
+    return () => { live = false; clearTimeout(tm); };
+  }, [nearKey, located]);
 
   // choose a job (also used for the "popular" shortcut that opens a job directly)
   const pick = (j: JobType) => {
@@ -169,7 +182,7 @@ export default function NewRequest() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View>
-        <MapPick ref={mapRef} start={CAIRO} height={260 + insets.top} onMove={(p) => setCenter(p)} onUserMove={() => { setLocated(true); setFromSaved(null); setStreetEdited(false); }} />
+        <MapPick ref={mapRef} start={CAIRO} height={260 + insets.top} pins={near || []} onMove={(p) => setCenter(p)} onUserMove={() => { setLocated(true); setFromSaved(null); setStreetEdited(false); }} />
         <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={[st.backPill, { top: insets.top + 10, right: 14 }]} hitSlop={6} accessibilityRole="button" accessibilityLabel={t("back_home")}>
           <Icon name="arrow-right" size={20} color={C.ink} />
           <Text style={st.backText}>{t("home_short")}</Text>
@@ -177,6 +190,17 @@ export default function NewRequest() {
         <Pressable onPress={() => locate(false)} style={[st.round, { bottom: 34, left: 14 }]} hitSlop={6} accessibilityLabel={t("my_location")}>
           <Icon name="crosshairs-gps" size={22} color={C.ink} />
         </Pressable>
+        {located && (
+          <View pointerEvents="none" style={[st.nearPill, { bottom: 36, right: 14, left: 66 }]}>
+            <Icon name="account-hard-hat" size={16} color={near && near.length ? C.brandDark : C.muted} />
+            <Text style={st.nearPillText} numberOfLines={2}>
+              {near == null ? t("near_pre_looking")
+                : near.length === 1 ? t("near_pre_one", { k: numD(near[0].km) })
+                : near.length > 1 ? t("near_pre", { c: cnt("techs", near.length), k: numD(near[0].km) })
+                : t("near_pre_none")}
+            </Text>
+          </View>
+        )}
       </View>
 
       <ScrollView ref={scrollRef} style={st.sheet} contentContainerStyle={{ padding: 18, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
@@ -385,6 +409,8 @@ export default function NewRequest() {
 }
 
 const st = StyleSheet.create({
+  nearPill: { position: "absolute", flexDirection: row, alignItems: "center", gap: 6, backgroundColor: "#fff", borderRadius: 14, paddingHorizontal: 10, paddingVertical: 7, shadowColor: "#000", shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  nearPillText: { ...rtl, flex: 1, fontSize: 12.5, fontWeight: "700", color: C.ink },
   sugg: { backgroundColor: C.brandSoft, borderRadius: R.md, padding: 12, marginTop: 10, gap: 8 },
   suggHead: { flexDirection: row, alignItems: "center", gap: 6 },
   suggT: { ...rtl, fontSize: 13.5, fontWeight: "800", color: C.brandDark },

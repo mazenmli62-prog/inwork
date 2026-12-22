@@ -1879,6 +1879,7 @@
       <div class="map-top"><div id="nmap" style="height:100%"></div>
         <div class="center-pin"><svg viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.6" fill="#fff" stroke="none"/></svg></div>
         <button class="locate-btn" id="me">${ic("locate")}</button>
+        <div class="near-pill hidden" id="nearPill">${ic("tools", "xs")}<span id="nearPillTxt"></span></div>
       </div>
       <div class="sheet">
         <div class="grab"></div>
@@ -1954,6 +1955,25 @@
     };
     map.on("moveend", () => { clearTimeout(geoT); geoT = setTimeout(fillStreet, 700); });
     setTimeout(fillStreet, 900);
+    // available technicians of this trade near the pin (approximate positions), nearest first
+    let nearT = null, nearN = 0, nearLayer = L.layerGroup().addTo(map);
+    const loadNear = () => {
+      if (!located) return;
+      const c = map.getCenter(), n = ++nearN;
+      sb.rpc("nearby_pros", { p_service: service, p_job: jt ? jt.id : null, p_lat: c.lat, p_lng: c.lng }).then(({ data }) => {
+        if (n !== nearN || !S.maps.includes(map)) return;
+        const list = data || [];
+        nearLayer.clearLayers();
+        list.forEach((p) => L.marker([p.lat, p.lng], { icon: pinIcon("tools", "#0EA371"), interactive: false }).addTo(nearLayer));
+        const k = list.length ? num(Number(list[0].km)) : "";
+        const c = LANG === "ar" ? cnt("techs", list.length) : `${num(list.length)} pros`;
+        $("#nearPillTxt").textContent = !list.length ? t("near_pre_none") : list.length === 1 ? t("near_pre_one", { k }) : t("near_pre", { c, k });
+        $("#nearPill").classList.remove("hidden");
+      }).catch(() => {});
+    };
+    map.on("moveend", () => { clearTimeout(nearT); nearT = setTimeout(loadNear, 600); });
+    setTimeout(loadNear, 1000);
+    S.reloadNear = loadNear;
 
     $$(".addr").forEach((b) => (b.onclick = () => {
       const a = addrs.find((x) => x.id === b.dataset.id);
@@ -2038,7 +2058,7 @@
     };
     const stepAmt = () => (price >= 1000 ? 50 : 10);
     $$("#jobs .chip").forEach((b) => (b.onclick = () => {
-      jt = jobType(Number(b.dataset.j)); price = 0; answers = {};
+      jt = jobType(Number(b.dataset.j)); price = 0; answers = {}; if (S.reloadNear) S.reloadNear();
       $$("#jobs .chip").forEach((x) => x.classList.toggle("on", x === b));
       const jd = (LANG === "en" ? jt.desc_en : jt.desc_ar) || "";
       $("#jobDesc").textContent = jd; $("#jobDesc").classList.toggle("hidden", !jd);
@@ -2308,7 +2328,7 @@
                 list.forEach((p) => L.marker([p.lat, p.lng], { icon: pinIcon("tools", "#0EA371") }).addTo(nm));
                 if (list.length) nm.fitBounds(L.latLngBounds([[r.lat, r.lng], ...list.map((p) => [p.lat, p.lng])]), { padding: [24, 24], maxZoom: 15 });
                 const tx = $("#nearTxt");
-                if (tx) tx.textContent = list.length ? (list.length === 1 ? t("near_one") : tc("near_n", "techs", list.length)) : t("near_none");
+                if (tx) tx.textContent = list.length ? (list.length === 1 ? t("near_one") : tc("near_n", "techs", list.length)) + " · " + t("near_closest", { k: num(Number(list[0].km)) }) : t("near_none");
               }).catch(() => {});
           }
         } else if (r.status !== "cancelled") {
