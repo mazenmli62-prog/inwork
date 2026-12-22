@@ -3505,7 +3505,20 @@
     const avg = {};
     (recent || []).forEach((r) => { (avg[r.job_type_id] = avg[r.job_type_id] || []).push(Number(r.final_price)); });
     const st = S.settings;
+    const { data: sugg } = await sb.from("price_suggestions").select("*").eq("status", "pending").order("created_at", { ascending: false });
+    const areaName = (j, a) => { if (a == null) return ""; const f = jtFactors(j).find((x) => x.k === "AREA"); return f && f.o[a] ? fText(f.o[a]) : ""; };
+    const suggHtml = `<div class="card">
+        <div class="row between"><h3>${t("sugg_prices_t")}</h3>
+          <select id="learnMode" style="width:auto;padding:6px 10px"><option value="suggest" ${st.learn_mode !== "auto" ? "selected" : ""}>${t("learn_suggest")}</option><option value="auto" ${st.learn_mode === "auto" ? "selected" : ""}>${t("learn_auto")}</option></select></div>
+        <div class="muted small" style="margin:4px 0 8px">${t("sugg_prices_sub")}</div>
+        ${(sugg || []).map((x) => { const j = jobType(x.job_type_id); if (!j) return ""; const up = Number(x.new_price) > Number(x.old_price); return `<div class="row between" style="padding:10px 0;border-top:1px solid var(--line);gap:8px;align-items:center">
+          <div class="grow"><b>${esc(jtName(j))}</b>${x.area != null ? ` <span class="badge">${esc(areaName(j, x.area))}</span>` : ""}
+            <div class="small">${money(x.old_price)} ← <b style="color:${up ? "var(--warn,#B45309)" : "var(--brand)"}">${money(x.new_price)}</b>${j.unit !== "job" ? ` / ${esc(uLabel(j))}` : ""}</div>
+            <div class="muted xsmall">${t("sugg_prices_basis", { n: num(x.samples) })}</div></div>
+          <button class="btn small ps" data-id="${x.id}" data-a="1">${t("approve")}</button><button class="btn light small ps" data-id="${x.id}" data-a="0">${t("reject")}</button></div>`; }).join("") || `<div class="muted small">${t("sugg_prices_none")}</div>`}
+      </div>`;
     render(`<h1>${t("pricing")}</h1>
+      ${suggHtml}
       <div class="card">
         <label style="margin-top:0">${t("commission_pct")}</label><input id="pct" type="number" value="${st.commission_pct}" />
         <label>${t("discount_pct")}</label><input id="disc" type="number" value="${st.discount_pct}" />
@@ -3546,6 +3559,12 @@
       toast(t("added"));
       adminSettings();
     })));
+    $$(".ps").forEach((b) => (b.onclick = () => run(b, async () => {
+      const { error } = await sb.rpc("decide_price_suggestion", { p_id: Number(b.dataset.id), p_approve: b.dataset.a === "1" });
+      if (error) throw error;
+      toast(t("saved")); adminSettings();
+    })));
+    $("#learnMode").onchange = async (e) => { const { error } = await sb.from("settings").update({ learn_mode: e.target.value }).eq("id", 1); if (error) toast(errMsg(error), true); else { S.settings.learn_mode = e.target.value; toast(t("saved")); } };
     $("#save").onclick = (e) => run(e.currentTarget, async () => {
       const { error } = await sb.from("settings").update({
         commission_pct: Number($("#pct").value), discount_pct: Number($("#disc").value), max_offer_add: Number($("#maxadd").value), max_offer_up_pct: Number($("#maxpct").value), inspection_fee: Number($("#inspfee").value), scope_mult_2: Number($("#scm2").value), scope_mult_3: Number($("#scm3").value), max_offer_min: Number($("#maxmin").value), min_offer_pct: Number($("#minp").value), referral_reward: Number($("#refr").value), repeat_commission_pct: Number($("#reppct").value),

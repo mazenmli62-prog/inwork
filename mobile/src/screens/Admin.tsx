@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { sb } from "../supabase";
-import { jobName, profilesMap, svcName } from "../data";
+import { jobName, jobType, jtFactors, profilesMap, svcName, uLabel } from "../data";
 import { friendlyError, money, nJobs, num, t, timeAgo } from "../i18n";
 import { C, R, rtl, row } from "../theme";
 import { Button } from "../ui/kit";
@@ -162,7 +162,16 @@ export function AdminReports() {
 
 export function AdminStats() {
   const [k, setK] = useState<[string, string][] | null>(null);
+  const [sugg, setSugg] = useState<any[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const decide = async (id: number, ok: boolean) => {
+    setBusy(id + (ok ? "y" : "n"));
+    const { error } = await sb.rpc("decide_price_suggestion", { p_id: id, p_approve: ok });
+    setBusy(null);
+    if (error) notice(friendlyError(error)); else load();
+  };
   const load = useCallback(async () => {
+    sb.from("price_suggestions").select("*").eq("status", "pending").order("created_at", { ascending: false }).then(({ data }) => setSugg(data || []));
     const [{ data: reqs }, { count: techs }, { count: custs }] = await Promise.all([
       sb.from("requests").select("status,final_price,commission,created_at").limit(5000),
       sb.from("profiles").select("id", { count: "exact", head: true }).eq("role", "technician").eq("status", "approved").is("deleted_at", null),
@@ -184,6 +193,26 @@ export function AdminStats() {
   return (
     <Scroll title={t("stats")} load={load}>
       <View style={st.kpis}>{(k || []).map(([key, v]) => <Kpi key={key} value={v} label={t(key)} />)}</View>
+      <View style={st.card}>
+        <Text style={st.bold}>{t("sugg_prices_t")}</Text>
+        <Text style={[st.muted, { marginTop: 4 }]}>{t("sugg_prices_sub")}</Text>
+        {sugg.length === 0 && <Text style={[st.muted, { marginTop: 10 }]}>{t("sugg_prices_none")}</Text>}
+        {sugg.map((x) => {
+          const j = jobType(x.job_type_id); if (!j) return null;
+          const af = jtFactors(j).find((f) => f.k === "AREA");
+          return (
+            <View key={x.id} style={{ borderTopWidth: 1, borderTopColor: "#EDF1F5", paddingTop: 10, marginTop: 10 }}>
+              <Text style={st.small}>{j.name_ar}{x.area != null && af ? ` — ${af.o[x.area]?.ar || ""}` : ""}</Text>
+              <Text style={st.body}>{money(x.old_price)} ← <Text style={{ fontWeight: "800" }}>{money(x.new_price)}</Text>{j.unit !== "job" ? ` / ${uLabel(j)}` : ""}</Text>
+              <Text style={st.muted}>{t("sugg_prices_basis", { n: num(x.samples) })}</Text>
+              <View style={[st.rowC, { marginTop: 8 }]}>
+                <View style={{ flex: 1 }}><Button kind="brand" title={t("approve")} loading={busy === x.id + "y"} onPress={() => decide(x.id, true)} /></View>
+                <View style={{ flex: 1 }}><Button kind="outline" title={t("reject")} loading={busy === x.id + "n"} onPress={() => decide(x.id, false)} /></View>
+              </View>
+            </View>
+          );
+        })}
+      </View>
       <View style={[st.card, st.rowC]}>
         <Icon name="monitor" size={22} color={C.muted} />
         <Text style={[st.muted, { flex: 1 }]}>الأسعار والإعدادات والموردون وأكواد الخصم تُدار من لوحة التحكم على الموقع.</Text>
