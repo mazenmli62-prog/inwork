@@ -32,7 +32,6 @@ export default function NewRequest() {
   const [jt, setJt] = useState<JobType | undefined>();
   // trades priced by area (compound / residential): asked once at the top, applied to every item
   const areaSvc = useMemo(() => jobs.some(hasArea), [jobs]);
-  const areaF = useMemo(() => { const j = jobs.find(hasArea); return j ? jtFactors(j).find((f) => f.k === "AREA") : undefined; }, [jobs]);
   const [area, setArea] = useState<number | null>(null);
   // several items in one request (e.g. floor tiles + skirting), one total
   const [basket, setBasket] = useState<Line[]>([]);
@@ -161,7 +160,7 @@ export default function NewRequest() {
   const send = async () => {
     setErr(null);
     try {
-      if (needArea) throw new Error(t("e_area"));
+      if (area == null) throw new Error(t("e_area"));
       if (!jt && !basket.length) throw new Error(t("e_job"));
       if (!located && !fromSaved) throw new Error(t("e_loc"));
       if (when !== "now" && !slot) throw new Error(t("e_slot"));
@@ -181,7 +180,7 @@ export default function NewRequest() {
         quantity: allLines.length ? allLines.length : units ? units.length : qty, answers: allLines.length ? allLines[0].a : units ? units[0].a : answers,
         lines: allLines.length ? allLines.map((l) => ({ j: l.j, a: l.a, q: l.q })) : units ? units.map((u) => ({ j: u.j, a: u.a })) : null,
         lat: center.lat, lng: center.lng, address, when_text: when, time_slot: when === "now" ? null : slot,
-        offered_price: price, use_credit: false, qty_unsure: measured,
+        offered_price: price, use_credit: false, qty_unsure: measured, in_compound: area === 0,
       };
       const { data, error } = await sb.from("requests").insert(rowData).select().single();
       if (error) throw error;
@@ -244,13 +243,10 @@ export default function NewRequest() {
         )}
         <Text style={st.hint}>{t("move_map")}</Text>
 
-        {areaSvc && areaF && (
-          <>
-            <Text style={st.label}>{t("area_q")}</Text>
-            <Segmented value={area == null ? "" : String(area)} onChange={(v) => chooseArea(Number(v))}
-              options={areaF.o.map((o, i) => ({ value: String(i), label: o.ar })).reverse()} />
-          </>
-        )}
+        {/* asked first in every request: index 0 = inside a compound, 1 = residential area (the same order as the AREA price option) */}
+        <Text style={st.label}>{t("area_q")}</Text>
+        <Segmented value={area == null ? "" : String(area)} onChange={(v) => chooseArea(Number(v))}
+          options={[{ value: "1", label: t("area_res") }, { value: "0", label: t("area_cmp") }]} />
 
         {basket.length > 0 && (
           <View style={st.box}>

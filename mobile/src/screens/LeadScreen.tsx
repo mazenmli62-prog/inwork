@@ -129,9 +129,10 @@ export default function LeadScreen() {
             const j = jobType(l.j);
             if (l.q != null) { const [nm, ...rest] = lineSpec(l).split(" • "); return <View key={i} style={st.dev}><Text style={st.devN}>{numD(i + 1)}</Text><View style={{ flex: 1 }}><Text style={st.bold}>{nm}</Text>{rest.length > 0 && <Text style={st.muted}>{rest.join(" • ")}</Text>}</View></View>; }
             return <View key={i} style={st.dev}><Text style={st.devN}>{numD(i + 1)}</Text><View style={{ flex: 1 }}><Text style={st.bold}>{j?.name_ar}</Text><Text style={st.muted}>{jtFactors(j).map((f) => f.o[optIdx(f, l.a)].ar).join(" • ")}</Text></View></View>;
-          }) : jtFactors(jobType(r.job_type_id)).map((f) => (
+          }) : jtFactors(jobType(r.job_type_id)).filter((f) => !(r.in_compound != null && f.k === "AREA")).map((f) => (
             <Text key={f.k} style={st.spec}><Text style={st.muted}>{f.q_ar}: </Text>{f.o[optIdx(f, r.answers)].ar}</Text>
           ))}
+          {r.in_compound != null && <Text style={st.spec}><Text style={st.muted}>{t("area_l")}: </Text>{t(r.in_compound ? "area_cmp" : "area_res")}</Text>}
           {!!r.description && <Text style={st.desc}>{r.description}</Text>}
           {!reqLines(r) && <IncExc j={jobType(r.job_type_id)} compact />}
           {Array.isArray(r.photos) && r.photos.length > 0 && (

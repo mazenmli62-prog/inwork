@@ -136,7 +136,8 @@ export default function JobScreen() {
           </View>
 
           {lines ? lines.map((l, i) => { if (l.q != null) return <Text key={i} style={st.spec}>{numD(i + 1)}. {lineSpec(l)}</Text>; const j = jobType(l.j); return <Text key={i} style={st.spec}>{numD(i + 1)}. {j?.name_ar} — {jtFactors(j).map((f) => f.o[optIdx(f, l.a)].ar).join(" • ")}</Text>; })
-            : jtFactors(jobType(r.job_type_id)).map((f) => <Text key={f.k} style={st.spec}><Text style={st.muted}>{f.q_ar}: </Text>{f.o[optIdx(f, r.answers)].ar}</Text>)}
+            : jtFactors(jobType(r.job_type_id)).filter((f) => !(r.in_compound != null && f.k === "AREA")).map((f) => <Text key={f.k} style={st.spec}><Text style={st.muted}>{f.q_ar}: </Text>{f.o[optIdx(f, r.answers)].ar}</Text>)}
+          {r.in_compound != null && <Text style={st.spec}><Text style={st.muted}>{t("area_l")}: </Text>{t(r.in_compound ? "area_cmp" : "area_res")}</Text>}
           {!!r.description && <Text style={st.desc}>{r.description}</Text>}
           {Array.isArray(r.photos) && r.photos.length > 0 && <View style={st.photos}>{r.photos.map((u: string) => <Pressable key={u} onPress={() => Linking.openURL(u)}><Image source={{ uri: u }} style={st.photo} /></Pressable>)}</View>}
 
