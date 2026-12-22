@@ -66,7 +66,7 @@ export const factorMult = (j: JobType, a?: Record<string, number>) => Math.min(3
 export const factorAdd = (j: JobType, a?: Record<string, number>) => jtFactors(j).reduce((s, f) => s + Number((f.o[optIdx(f, a)] as any).add || 0), 0);
 export const unitRate = (j: JobType, a?: Record<string, number>) => Math.round(Number(j.market_price) * factorMult(j, a) + factorAdd(j, a));
 // minimum charge: a chosen option may carry its own (e.g. the day rate of the area), as on the server
-export const minFor = (j: JobType, a?: Record<string, number>) => { let m: number | null = null; for (const f of jtFactors(j)) { const o: any = f.o[optIdx(f, a)]; if (o && o.min != null) m = Math.max(m || 0, Number(o.min)); } return m ?? (Number(j.min_charge) || 0); };
+export const minFor = (j: JobType, a?: Record<string, number>) => { let m: number | null = null; for (const f of jtFactors(j)) { const o: any = f.o[optIdx(f, a)]; if (o && o.min != null) m = Math.max(m || 0, Number(o.min)); } const b = m ?? (Number(j.min_charge) || 0); const mq = Number((j as any).min_qty) || 0; return mq > 0 ? Math.max(b, mq * (Number(j.market_price) * factorMult(j, a) + factorAdd(j, a))) : b; };
 export const unitOf = (j?: JobType) => (j && j.unit) || "job";
 export const uLabel = (j?: JobType) => (j ? j.unit_ar || t("u_" + unitOf(j)) : "");
 export const qLabel = (j?: JobType) => (j ? j.qty_ar || t("qty_" + unitOf(j)) : "");

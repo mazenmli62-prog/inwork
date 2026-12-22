@@ -743,7 +743,7 @@
   const factorAdd = (j, answers) => jtFactors(j).reduce((s, f) => s + Number(f.o[optIdx(f, answers)].add || 0), 0);
   const unitRate = (j, answers) => Math.round(Number(j.market_price) * factorMult(j, answers) + factorAdd(j, answers));
   // minimum charge: a chosen option may carry its own (e.g. the day rate of the area), as on the server
-  const minFor = (j, answers) => { let m = null; for (const f of jtFactors(j)) { const o = f.o[optIdx(f, answers)]; if (o && o.min != null) m = Math.max(m || 0, Number(o.min)); } return m ?? (Number(j.min_charge) || 0); };
+  const minFor = (j, answers) => { let m = null; for (const f of jtFactors(j)) { const o = f.o[optIdx(f, answers)]; if (o && o.min != null) m = Math.max(m || 0, Number(o.min)); } m = m ?? (Number(j.min_charge) || 0); return Number(j.min_qty) > 0 ? Math.max(m, Number(j.min_qty) * (Number(j.market_price) * factorMult(j, answers) + factorAdd(j, answers))) : m; };
   // the same price whatever day the customer picks; an urgency surcharge applies only if one is set in the settings
   const urgPct = () => Number(S.settings.urgent_pct ?? 0);
   const isUrgent = (j, when) => !!j && j.kind === "repair" && when === "now" && urgPct() > 0;
