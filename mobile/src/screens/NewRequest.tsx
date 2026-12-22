@@ -132,7 +132,13 @@ export default function NewRequest() {
   const needArea = areaSvc && area == null;
   const price = allLines.length ? itemsMarket(allLines, when) : jt ? (units ? unitsMarket(units, when) : fairMarket(jt, qty, answers, when)) : 0;
   const setAnswer = (k: string, i: number) => { setAnswers((a) => ({ ...a, [k]: i })); const f = jtFactors(jt).find((x) => x.k === k); if (f) lastPick.current[k] = f.o[i].ar; };
-  const chooseArea = (i: number) => { setArea(i); setAnswers((a) => ({ ...a, AREA: i })); setBasket((b) => b.map((l) => ({ ...l, a: { ...l.a, AREA: i } }))); };
+  // an item priced for one area only (e.g. compound prices set, residential not yet) can't be ordered in the other
+  const areaOff = (j?: JobType, a: number | null = area) => { if (!j || a == null) return false; const f = jtFactors(j).find((x) => x.k === "AREA"); return !!f && a >= f.o.length; };
+  const chooseArea = (i: number) => {
+    setArea(i); setAnswers((a) => ({ ...a, AREA: i }));
+    setBasket((b) => b.filter((l) => !areaOff(jobType(l.j), i)).map((l) => ({ ...l, a: { ...l.a, AREA: i } })));
+    if (areaOff(jt, i)) { setJt(undefined); setAnswers({}); }
+  };
   const addItem = () => { if (!curLine) return; setBasket((b) => [...b, curLine]); setJt(undefined); setAnswers({}); setQty(1); setUnsure(false); };
   const market = shownMarket(price);
   // unknown quantity: the price is per unit, measured at the inspection; declining then costs only the inspection fee
@@ -268,13 +274,13 @@ export default function NewRequest() {
         {areaSvc ? (
           <View style={st.cards}>
             {jobs.map((j) => {
-              const on = jt?.id === j.id, uu = unitOf(j);
+              const on = jt?.id === j.id, uu = unitOf(j), off = areaOff(j);
               return (
-                <Pressable key={j.id} onPress={() => pick(j)} style={[st.cardJ, on && st.cardOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+                <Pressable key={j.id} onPress={() => { if (!off) pick(j); }} style={[st.cardJ, on && st.cardOn, off && { opacity: 0.45 }]} accessibilityRole="button" accessibilityState={{ selected: on, disabled: off }}>
                   <Icon name={(UNIT_ICON[uu] || "hammer-wrench") as any} size={22} color={on ? C.brandDark : C.muted} />
                   <View style={{ flex: 1 }}>
                     <Text style={[st.cardT, on && { color: C.brandDark }]} numberOfLines={2}>{shortName(j)}</Text>
-                    <Text style={st.cardS}>{t("uh_" + uu)}</Text>
+                    <Text style={st.cardS}>{off ? t("area_na") : t("uh_" + uu)}</Text>
                   </View>
                 </Pressable>
               );
