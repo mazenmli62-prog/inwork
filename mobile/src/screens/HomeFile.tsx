@@ -104,7 +104,7 @@ export default function HomeFile({ goHome }: { goHome: () => void }) {
                   <View style={[st.wrap, { marginTop: 10 }]}>
                     <Act icon="receipt" label={t("view_receipt")} onPress={() => router.push({ pathname: "/receipt/[id]", params: { id: r.id } })} />
                     {gOn && <Act icon="shield-check-outline" label={t("claim_guarantee")} onPress={() => router.push({ pathname: "/req/[id]", params: { id: r.id } })} />}
-                    <Act icon="refresh" label={t("rebook_short")} brand onPress={() => router.push({ pathname: "/new/[service]", params: { service: r.service, job: String(r.job_type_id) } })} />
+                    <Act icon="refresh" label={t("rebook_short")} brand onPress={() => router.push({ pathname: "/new/[service]", params: { service: r.service, job: String(r.job_type_id), ...(r.technician_id ? { tech: r.technician_id } : {}) } })} />
                   </View>
                 </View>
               </View>

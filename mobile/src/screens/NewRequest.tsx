@@ -9,13 +9,14 @@ import * as ImageManipulator from "expo-image-manipulator";
 import { sb } from "../supabase";
 import {
   JobType, Line, SLOTS, WHENS, factorMult, suggestFromText, fairMarket, uLabel, shownMarket, isCount, isMultiJob, jobType, jtFactors, optIdx, qLabel, slotOpen,
-  store, svcName, todayOver, unitOf, unitsMarket, unitRate as unitRateOf, hasArea, shortName, itemsMarket, lineSpec,
+  store, svcName, todayOver, unitOf, unitsMarket, unitRate as unitRateOf, hasArea, shortName, itemsMarket, lineSpec, profilesMap,
 } from "../data";
 import { cnt, friendlyError, money, numD, t } from "../i18n";
 import type { NearPro } from "../ui/NearMap";
 import { C, R, rtl, row } from "../theme";
 import { Button, Chip, ErrorNote, Field, Segmented, Stepper } from "../ui/kit";
 import { Icon, SvcIcon } from "../ui/svc";
+import { Avatar } from "../ui/live";
 import MapPick, { LatLng, MapPickHandle } from "../ui/MapPick";
 
 const CAIRO: LatLng = { lat: 30.0444, lng: 31.2357 };
@@ -24,7 +25,13 @@ type Addr = { id: string; label?: string; address: string; lat: number; lng: num
 export default function NewRequest() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { service, job } = useLocalSearchParams<{ service: string; job?: string }>();
+  const { service, job, tech } = useLocalSearchParams<{ service: string; job?: string; tech?: string }>();
+  // "order the same technician again": the request reaches this pro first, then everyone nearby after 2 minutes
+  const [prefTech, setPrefTech] = useState<any>(null);
+  useEffect(() => {
+    if (!tech) return;
+    profilesMap([tech]).then((m: any) => { const p = m[tech]; if (p && (p.services || []).includes(service)) setPrefTech(p); }).catch(() => {});
+  }, [tech, service]);
   const jobs = useMemo(() => store.jobTypes.filter((j) => j.service === service && j.active), [service]);
   const multiJobs = useMemo(() => jobs.filter(isMultiJob), [jobs]);
   const isMulti = (j?: JobType) => !!j && multiJobs.length > 1 && multiJobs.includes(j);
@@ -213,7 +220,7 @@ export default function NewRequest() {
         quantity: allLines.length ? allLines.length : units ? units.length : qty, answers: allLines.length ? allLines[0].a : units ? units[0].a : answers,
         lines: allLines.length ? allLines.map((l) => ({ j: l.j, a: l.a, q: l.q })) : units ? units.map((u) => ({ j: u.j, a: u.a })) : null,
         lat: center.lat, lng: center.lng, address, when_text: when, time_slot: when === "now" ? null : slot,
-        offered_price: price, use_credit: false, qty_unsure: measured, in_compound: area === 0, video_path: videoPath,
+        offered_price: price, use_credit: false, qty_unsure: measured, in_compound: area === 0, video_path: videoPath, ...(prefTech ? { preferred_tech: prefTech.id } : {}),
       };
       const { data, error } = await sb.from("requests").insert(rowData).select().single();
       if (error) throw error;
@@ -263,6 +270,16 @@ export default function NewRequest() {
           <Text style={st.title}>{svcName(service)}</Text>
           <View style={st.guar}><Icon name="shield-check" size={14} color={C.brandDark} /><Text style={st.guarText}>{t("guarantee")}</Text></View>
         </View>
+        {prefTech && (
+          <View style={st.rebook}>
+            <Avatar p={prefTech} size={44} />
+            <View style={{ flex: 1 }}>
+              <Text style={st.rebookName}>{prefTech.full_name}</Text>
+              <Text style={st.rebookSub}>{t("rebook_with", { n: String(prefTech.full_name || "").split(" ")[0] })}</Text>
+            </View>
+            <Pressable onPress={() => setPrefTech(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t("rebook_any")}><Icon name="close" size={20} color={C.muted} /></Pressable>
+          </View>
+        )}
 
         {addrs.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12, transform: [{ scaleX: -1 }] }} contentContainerStyle={{ gap: 8 }}>
@@ -542,6 +559,9 @@ export default function NewRequest() {
 const UNIT_ICON: Record<string, string> = { m2: "texture-box", m: "ruler", day: "account-hard-hat", unit: "counter", job: "magnify", point: "counter", trip: "truck-outline" };
 
 const st = StyleSheet.create({
+  rebook: { flexDirection: row, alignItems: "center", gap: 12, backgroundColor: C.brandSoft, borderRadius: R.lg, padding: 12, marginTop: 12 },
+  rebookName: { ...rtl, fontSize: 15, fontWeight: "800", color: C.text },
+  rebookSub: { ...rtl, fontSize: 12.5, color: C.brandDark, marginTop: 2, lineHeight: 18 },
   cards: { flexDirection: row, flexWrap: "wrap", gap: 8, marginTop: 8 },
   videoRow: { flexDirection: row, alignItems: "center", gap: 8, backgroundColor: C.brandSoft, borderRadius: R.md, padding: 12, marginTop: 10 },
   videoText: { ...rtl, flex: 1, fontSize: 14, fontWeight: "700", color: C.brandDark },

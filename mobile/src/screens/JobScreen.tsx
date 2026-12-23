@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sb } from "../supabase";
 import { VideoButton } from "../ui/video";
+import { TechClaimCard } from "../ui/warranty";
 import { FREE, LIVE, estMinutes, finishBonus, jobName, jobType, jtFactors, lineSpec, optIdx, profilesMap, qtyDesc, reqLines, store, whenText } from "../data";
 import { friendlyError, minW, money, num, numD, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
@@ -202,6 +203,7 @@ export default function JobScreen() {
             {Number(r.commission) > 0 && <Text style={st.muted}>{t("commission_taken", { n: money(r.commission) })}</Text>}
           </View>
         )}
+        {r.status === "done" && <TechClaimCard requestId={r.id} />}
 
         {items.length > 0 && r.status !== "done" && (
           <View style={st.card}>

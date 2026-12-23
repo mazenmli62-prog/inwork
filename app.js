@@ -261,6 +261,35 @@
     if (error || !data) { if (w) w.close(); toast(t("video_open_err"), true); return; }
     if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
   });
+  // guarantee claim on a finished job: status for both sides, and the next step each side can take
+  const W_STEP = { open: ["w_open", "amber"], scheduled: ["w_scheduled", "ok"], fixed: ["w_fixed", "ok"], escalated: ["w_escalated", "violet"], closed: ["w_closed", ""] };
+  async function mountClaim(el, requestId, role) {
+    if (!el) return;
+    const { data } = await sb.from("reports").select("id,status,body,visit_text").eq("request_id", requestId).eq("kind", "warranty").order("created_at", { ascending: false }).limit(1);
+    const c = data && data[0];
+    if ($("#claim")) $("#claim").classList.toggle("hidden", !!c && c.status !== "closed");
+    if (!c) { el.innerHTML = ""; return; }
+    el.classList.remove("hidden");
+    const [k, tone] = W_STEP[c.status] || W_STEP.open;
+    const techCan = role === "tech" && ["open", "scheduled", "escalated"].includes(c.status);
+    el.innerHTML = `${role === "tech" ? `<div class="row"><div class="grow"><b>${t("w_tech_title")}</b><div class="muted small">${t("w_tech_rule")}</div></div></div>` : ""}
+      <div style="margin-top:10px"><span class="badge ${tone}">${t(k)}</span></div>
+      <div style="margin-top:8px">«${esc(c.body)}»</div>
+      ${c.visit_text && c.status !== "closed" ? `<div class="small" style="margin-top:6px;font-weight:700;color:#0A7F58">${t("w_visit", { d: esc(c.visit_text) })}</div>` : ""}
+      ${role === "customer" && c.status === "open" ? `<div class="muted small" style="margin-top:6px">${t("w_open_sub")}</div>` : ""}
+      ${role === "customer" && c.status === "escalated" ? `<div class="muted small" style="margin-top:6px">${t("w_escalated_sub")}</div>` : ""}
+      ${techCan ? `<div class="muted small" style="margin-top:8px">${t("w_tech_sub")}</div>
+        <input id="wWhen" maxlength="120" placeholder="${t("w_when_ph")}" />
+        <button class="btn light" id="wSched">${t("w_set_visit")}</button>
+        <button class="btn ok" id="wFixed">${t("w_mark_fixed")}</button>` : ""}
+      ${role === "customer" && c.status === "fixed" ? `<div class="muted small" style="margin-top:8px">${t("w_confirm_q")}</div>
+        <button class="btn ok" id="wYes">${t("w_ok")}</button><button class="btn link" id="wNo">${t("w_not_ok")}</button>` : ""}`;
+    const call = (btn, fn, args) => run(btn, async () => { const { error } = await sb.rpc(fn, args); if (error) throw error; await mountClaim(el, requestId, role); });
+    if ($("#wSched")) $("#wSched").onclick = (e) => { const w = $("#wWhen").value.trim(); if (!w) { $("#wWhen").focus(); return; } call(e.currentTarget, "warranty_schedule", { p_report: c.id, p_when: w }); };
+    if ($("#wFixed")) $("#wFixed").onclick = (e) => call(e.currentTarget, "warranty_fixed", { p_report: c.id });
+    if ($("#wYes")) $("#wYes").onclick = (e) => call(e.currentTarget, "warranty_confirm", { p_report: c.id, p_ok: true });
+    if ($("#wNo")) $("#wNo").onclick = (e) => call(e.currentTarget, "warranty_confirm", { p_report: c.id, p_ok: false });
+  }
   function errMsg(e) {
     const m = (e && (e.message || e.error_description)) || String(e);
     let x;
@@ -271,6 +300,8 @@
     if (/OFFER_EXPIRED/.test(m)) return t("e_expired");
     if (/MEDIA_REQUIRED/.test(m)) return t("e_media");
     if (/AREA_UNAVAILABLE/.test(m)) return t("e_area_na");
+    if (/WARRANTY_OPEN|reports_one_open_warranty/.test(m)) return t("e_w_open");
+    if (/WARRANTY_ENDED/.test(m)) return t("e_w_ended");
     if ((x = m.match(/PRICE_TOO_LOW:(\d+)/))) return t("e_low", { n: money(x[1]) });
     if ((x = m.match(/PRICE_ABOVE_MARKET:(\d+)/))) return t("e_high", { n: money(x[1]) });
     if (/TECH_BALANCE/.test(m)) return t("e_tech_bal");
@@ -2425,6 +2456,7 @@
             body += `<div class="card g-card ${valid ? "" : "ended"}">
               <div class="row"><div class="g-badge sm">${ic("shieldok")}</div><div class="grow"><b>${t("guarantee")}</b><div class="muted small">${valid ? t("guarantee_until", { d: fmtDate(gEnd) }) : t("guarantee_ended")}</div></div>
               ${valid ? `<button class="btn small light" id="claim" style="width:auto;margin:0">${t("claim_guarantee")}</button>` : ""}</div>
+              <div id="wclaim"></div>
             </div>
             <a class="btn" href="#/new/${r.service}/tech/${r.technician_id}">${ic("refresh", "sm")} ${t("rebook")}</a>
             <a class="btn light" href="#/receipt/${r.id}" style="margin-bottom:12px">${ic("receipt", "sm")} ${t("view_receipt")}</a>`;
@@ -2514,7 +2546,9 @@
         const { error } = await sb.from("reports").insert({ request_id: r.id, reporter_id: S.profile.id, body: res.text, kind, photos });
         if (error) throw error;
         toast(kind === "warranty" ? t("claim_sent") : t("problem_sent"));
+        if (kind === "warranty") mountClaim($("#wclaim"), r.id, "customer");
       };
+      if ($("#wclaim")) mountClaim($("#wclaim"), r.id, "customer");
       if ($("#issue")) $("#issue").onclick = (e) => run(e.currentTarget, () => report("inspection", t("problem_q")));
       if ($("#claim")) $("#claim").onclick = (e) => run(e.currentTarget, () => report("warranty", t("claim_q")));
       let chosen = 0;
@@ -2925,7 +2959,7 @@
 
         const list = (reqs || []).map((r) => ({ ...r, km: distanceKm(S.profile.lat, S.profile.lng, r.lat, r.lng), mine: r.preferred_tech === p.id }))
           // a "book again" request is reserved for its technician for the first 2 minutes
-          .filter((r) => r.mine || !r.preferred_tech || minutesAgo(r.search_started_at || r.created_at) > 2)
+          .filter((r) => r.mine || !r.preferred_tech || r.others_notified || minutesAgo(r.search_started_at || r.created_at) > 2)
           // a technician gets every request in his city (25 km around him when either side is outside the listed cities)
           .filter((r) => (r.mine || sameArea(r, S.profile)) && searchDeadline(r) > Date.now())
           .sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0));
@@ -3181,6 +3215,7 @@
               <div class="muted small">${t("review_wait_sub")}</div>
               ${reviewEnd <= Date.now() ? `<button class="btn" id="close">${t("next_done")}</button>` : ""}
             </div>` : ""}
+          ${r.status === "done" ? `<div class="card hidden" id="wclaimT" style="border:1.5px solid #F59E0B33"></div>` : ""}
           ${r.status === "done" ? `<div class="card center">${ic("check", "lg")}<h3>${t("job_done")}</h3>${Number(r.commission) > 0 ? `<div class="muted small">${t("commission_taken", { n: money(r.commission) })}</div>` : ""}
               <a class="btn light" href="#/receipt/${r.id}">${ic("receipt", "sm")} ${t("view_receipt")}</a></div>` : ""}
           ${checklist(jt).length && r.status !== "done" ? `<div class="card"><div class="row"><div class="li-ic" style="background:#F1F3F6;color:#0B1526">${ic("shieldok")}</div><div class="grow"><h3>${t("inspect_title")}</h3><div class="muted small">${t("inspect_preview_sub")}</div></div></div>${checklistBlock(jt, false)}</div>` : ""}
@@ -3198,6 +3233,7 @@
           if (next === "on_the_way") { location.hash = "#/nav/" + r.id; return; }
           await draw();
         });
+        if ($("#wclaimT")) mountClaim($("#wclaimT"), r.id, "tech");
         if ($("#resolve")) $("#resolve").onclick = (e) => run(e.currentTarget, async () => {
           if (!(await confirmBox(t("note_fixed_q"), t("note_fixed_sub"), t("note_fixed")))) return;
           const { error } = await sb.rpc("resolve_note", { p_request: r.id });
@@ -3511,10 +3547,10 @@
     const ppl = await profilesMap(data.map((r) => r.reporter_id));
     await Promise.all(Object.keys(ppl).map(async (uid) => { const { data: ph } = await sb.rpc("admin_phone", { p_user: uid }); ppl[uid].phone = ph || ""; }));
     $("#list").innerHTML = data.map((r) => `<div class="card">
-      <div class="row between"><h3>${esc((ppl[r.reporter_id] || {}).full_name || "")}</h3><span>${r.kind === "warranty" ? `<span class="badge violet">${t("k_warranty")}</span> ` : ""}<span class="badge ${r.status === "open" ? "amber" : "ok"}">${t(r.status === "open" ? "r_open" : "r_closed")}</span></span></div>
+      <div class="row between"><h3>${esc((ppl[r.reporter_id] || {}).full_name || "")}</h3><span>${r.kind === "warranty" ? `<span class="badge violet">${t("k_warranty")}</span> ` : ""}<span class="badge ${r.status !== "closed" ? "amber" : "ok"}">${r.kind === "warranty" ? t("w_" + r.status) : t(r.status === "open" ? "r_open" : "r_closed")}</span></span></div>
       <div>${esc(r.body)}</div>
       <div class="muted small" style="direction:ltr;text-align:start">${esc((ppl[r.reporter_id] || {}).phone || "")} • ${timeAgo(r.created_at)}</div>
-      ${r.status === "open" ? `<button class="btn light small close-r" data-id="${r.id}" style="margin-top:10px">${t("close_report")}</button>` : ""}
+      ${r.status !== "closed" ? `<button class="btn light small close-r" data-id="${r.id}" style="margin-top:10px">${t("close_report")}</button>` : ""}
     </div>`).join("") || `<div class="empty">${ic("check")}<div>${t("no_reports")}</div></div>`;
     $$(".close-r").forEach((b) => (b.onclick = () => run(b, async () => {
       const { error } = await sb.from("reports").update({ status: "closed" }).eq("id", b.dataset.id);

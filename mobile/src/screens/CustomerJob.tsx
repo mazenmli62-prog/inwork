@@ -14,6 +14,7 @@ import { ContactRow, MaterialsCard, ReportSheet, TrackStepper } from "../ui/jobb
 import { CustomerQtyCard } from "../ui/qty";
 import { CustomerAgreement, InspectionClosed } from "../ui/agree";
 import TrackMap, { TrackMapHandle } from "../ui/TrackMap";
+import { ClaimStatus, useClaim } from "../ui/warranty";
 
 const fmtDate = (d: Date) => numD(`${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`);
 const hrsLeft = (ms: number) => { const h = Math.max(0, Math.floor(ms / 3600000)), m = Math.max(0, Math.floor((ms % 3600000) / 60000)); return numD(`${h}:${String(m).padStart(2, "0")}`); };
@@ -33,6 +34,8 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
   const [rating, setRating] = useState<any>(undefined);
   const [busy, setBusy] = useState<string | null>(null);
   const [sheet, setSheet] = useState<null | "inspection" | "warranty" | "problem">(null);
+  const [claimBump, setClaimBump] = useState(0);
+  const { claim, reload: reloadClaim } = useClaim(r.id, claimBump);
   const mapRef = useRef<TrackMapHandle>(null);
   const routeAt = useRef(0);
   const routeFrom = useRef<LL | null>(null);
@@ -164,10 +167,11 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
             <View style={st.head}>
               <View style={[st.icBox, { backgroundColor: C.brandSoft }]}><Icon name="shield-check" size={22} color={C.brandDark} /></View>
               <View style={{ flex: 1 }}><Text style={st.h}>{t("guarantee")}</Text><Text style={st.muted}>{gValid && gEnd ? t("guarantee_until", { d: fmtDate(gEnd) }) : t("guarantee_ended")}</Text></View>
-              {gValid && <Pressable onPress={() => setSheet("warranty")} style={st.claim}><Text style={st.claimT}>{t("claim_guarantee")}</Text></Pressable>}
+              {gValid && (!claim || claim.status === "closed") && <Pressable onPress={() => setSheet("warranty")} style={st.claim}><Text style={st.claimT}>{t("claim_guarantee")}</Text></Pressable>}
             </View>
+            {!!claim && <ClaimStatus claim={claim} role="customer" onChanged={reloadClaim} />}
           </View>
-          <Button kind="brand" title={t("rebook")} onPress={() => router.push({ pathname: "/new/[service]", params: { service: r.service } })} />
+          {!!r.technician_id && <Button kind="brand" title={t("rebook")} onPress={() => router.push({ pathname: "/new/[service]", params: { service: r.service, tech: r.technician_id } })} />}
           {rating === undefined ? null : rating ? (
             <View style={[st.card, { alignItems: "center" }]}>
               <View style={st.starsRow}>{[1, 2, 3, 4, 5].map((n) => <Icon key={n} name={n <= rating.stars ? "star" : "star-outline"} size={26} color="#F5A524" />)}</View>
@@ -214,7 +218,7 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
         title={sheet === "warranty" ? t("claim_q") : t("problem_q")}
         hint={sheet === "warranty" ? t("claim_next") : t("issue_next")}
         onClose={() => setSheet(null)}
-        onSend={async (text, photos) => { await reportIssue(r, sheet!, text, photos); notice(sheet === "warranty" ? t("claim_sent") : t("problem_sent")); }}
+        onSend={async (text, photos) => { await reportIssue(r, sheet!, text, photos); notice(sheet === "warranty" ? t("claim_sent") : t("problem_sent")); if (sheet === "warranty") setClaimBump((n) => n + 1); }}
       />
     </>
   );

@@ -59,7 +59,7 @@ export default function TechProfile() {
           </>
         ) : <View style={st.card}><Text style={st.muted}>{t("no_reviews")}</Text></View>}
         {store.profile?.role === "customer" && (tp.services || []).map((k: string) => (
-          <Button key={k} kind="brand" title={`${t("rebook")} — ${svcName(k)}`} onPress={() => router.push({ pathname: "/new/[service]", params: { service: k } })} />
+          <Button key={k} kind="brand" title={`${t("rebook")} — ${svcName(k)}`} onPress={() => router.push({ pathname: "/new/[service]", params: { service: k, tech: tp.id } })} />
         ))}
       </ScrollView>
     </View>

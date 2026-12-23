@@ -59,7 +59,7 @@ function TechFeed() {
     setActive(act && act[0] ? act[0] : null);
     setMine((offers || []).filter((o: any) => offerDeadline(o) > Date.now()));
     const list = (reqs || []).map((r: any) => ({ ...r, km: distanceKm(p.lat, p.lng, r.lat, r.lng), mine: r.preferred_tech === p.id }))
-      .filter((r: any) => r.mine || !r.preferred_tech || Date.now() - new Date(r.search_started_at || r.created_at).getTime() > 120000)
+      .filter((r: any) => r.mine || !r.preferred_tech || r.others_notified || Date.now() - new Date(r.search_started_at || r.created_at).getTime() > 120000)
       .filter((r: any) => (r.mine || sameArea(r, p)) && searchDeadline(r) > Date.now());
     known.current = new Set(list.map((r: any) => r.id));
     // repeat customers pay a lower commission, so the net figure must know

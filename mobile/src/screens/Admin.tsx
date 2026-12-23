@@ -144,14 +144,14 @@ export function AdminReports() {
             <View style={st.rowB}>
               <Text style={[st.bold, { flex: 1 }]}>{who.full_name || ""}</Text>
               {r.kind === "warranty" && <View style={[st.badge, { backgroundColor: "#F0ECFD" }]}><Text style={[st.badgeT, { color: "#6D4FD1" }]}>{t("k_warranty")}</Text></View>}
-              <View style={[st.badge, { backgroundColor: r.status === "open" ? C.warnSoft : C.brandSoft }]}><Text style={[st.badgeT, { color: r.status === "open" ? C.warn : C.brandDark }]}>{t(r.status === "open" ? "r_open" : "r_closed")}</Text></View>
+              <View style={[st.badge, { backgroundColor: r.status !== "closed" ? C.warnSoft : C.brandSoft }]}><Text style={[st.badgeT, { color: r.status !== "closed" ? C.warn : C.brandDark }]}>{r.kind === "warranty" ? t("w_" + r.status) : t(r.status === "open" ? "r_open" : "r_closed")}</Text></View>
             </View>
             <Text style={[st.body, { marginTop: 6 }]}>{r.body}</Text>
             {Array.isArray(r.photos) && r.photos.length > 0 && <View style={[st.rowC, { marginTop: 8 }]}>{r.photos.map((u: string) => <Pressable key={u} onPress={() => Linking.openURL(u)}><Image source={{ uri: u }} style={st.id} /></Pressable>)}</View>}
             <Text style={[st.muted, { marginTop: 6 }]}>{who.phone ? who.phone + " • " : ""}{timeAgo(r.created_at)}</Text>
             <View style={st.rowC}>
               {!!who.phone && <View style={{ flex: 1 }}><Button kind="outline" title="WhatsApp" onPress={() => Linking.openURL(`https://wa.me/2${who.phone}`)} /></View>}
-              {r.status === "open" && <View style={{ flex: 1 }}><Button title={t("close_report")} onPress={() => close(r.id)} /></View>}
+              {r.status !== "closed" && <View style={{ flex: 1 }}><Button title={t("close_report")} onPress={() => close(r.id)} /></View>}
             </View>
           </View>
         );
