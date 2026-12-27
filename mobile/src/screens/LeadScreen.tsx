@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { IncExc } from "../ui/agree";
+import { IncExc, QuoteCard } from "../ui/agree";
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -85,7 +85,7 @@ export default function LeadScreen() {
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40 }}>
         {r.mine || r.preferred_tech === p.id ? <View style={st.flag}><Icon name="star" size={15} color={C.brandDark} /><Text style={st.flagText}>{t("rebook_tag")}</Text></View> : null}
 
-        <View style={st.earn}>
+        {r.quote_only ? <QuoteCard role="tech" /> : <View style={st.earn}>
           <View style={st.earnTop}>
             <View>
               <Text style={st.earnLbl}>{t("your_net")}</Text>
@@ -103,7 +103,7 @@ export default function LeadScreen() {
               <View key={i} style={st.perk}><Icon name="check" size={13} color={C.brandBright} /><Text style={st.perkText}>{x}</Text></View>
             ))}
           </View>
-        </View>
+        </View>}
 
         {brief && (
           <View style={[st.card, brief.late_cancels >= 2 && { borderColor: "#FDE68A", backgroundColor: C.warnSoft }]}>
@@ -127,7 +127,7 @@ export default function LeadScreen() {
           ))}
           {r.in_compound != null && <Text style={st.spec}><Text style={st.muted}>{t("area_l")}: </Text>{t(r.in_compound ? "area_cmp" : "area_res")}</Text>}
           {!!r.description && <Text style={st.desc}>{r.description}</Text>}
-          {!reqLines(r) && <IncExc j={jobType(r.job_type_id)} compact />}
+          {!reqLines(r) && !r.quote_only && <IncExc j={jobType(r.job_type_id)} compact />}
           <VideoButton path={r.video_path} />
           {Array.isArray(r.photos) && r.photos.length > 0 && (
             <View style={st.photos}>{r.photos.map((u: string) => <Image key={u} source={{ uri: u }} style={st.photo} />)}</View>
@@ -147,8 +147,8 @@ export default function LeadScreen() {
             ) : (
               <View style={st.whenNote}><Icon name="calendar" size={16} color={C.ink} /><Text style={st.whenText}>{t("when_note", { w: whenText(r) })}</Text></View>
             )}
-            <Button kind="brand" title={t("accept_for", { n: money(price) })} loading={busy === price} onPress={() => send(price)} />
-            {quick.length > 0 && (
+            <Button kind="brand" title={r.quote_only ? t("q_accept") : t("accept_for", { n: money(price) })} loading={busy === price} onPress={() => send(price)} />
+            {!r.quote_only && quick.length > 0 && (
               <>
                 <Text style={[st.muted, { textAlign: "center", marginTop: 14 }]}>{t("or_offer")}</Text>
                 <View style={st.quick}>
@@ -163,7 +163,7 @@ export default function LeadScreen() {
                 </View>
               </>
             )}
-            {!FREE() && <Text style={[st.muted, { textAlign: "center", marginTop: 10 }]}>{t("commission_note", { n: money(fee) })}</Text>}
+            {!FREE() && !r.quote_only && <Text style={[st.muted, { textAlign: "center", marginTop: 10 }]}>{t("commission_note", { n: money(fee) })}</Text>}
             <ErrorNote text={err} />
             <Button kind="outline" title={t("skip")} onPress={() => { skipped.add(r.id); router.back(); }} />
           </View>

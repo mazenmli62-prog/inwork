@@ -4,7 +4,7 @@ import { Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Tex
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sb } from "../supabase";
-import { ACTIVE, CORE, HOME_FIX, POPULAR, JobType, jobName, jobPrice, searchIssues, store, svcName } from "../data";
+import { ACTIVE, CORE, HOME_FIX, POPULAR, JobType, jobName, isQuote, jobPrice, searchIssues, store, svcName } from "../data";
 import { nServices, num, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
 import { Wordmark } from "../ui/kit";
@@ -44,7 +44,7 @@ export default function CustomerHome() {
     <Pressable onPress={() => openSvc(k)} style={({ pressed }) => [st.tile, small && st.tileSm, pressed && { transform: [{ scale: 0.97 }] }]}>
       <SvcIcon k={k} size={small ? 38 : 46} />
       <Text style={st.tileName} numberOfLines={1}>{svcName(k)}</Text>
-      {!small && <Text style={st.tileSub}>{nServices(count(k))}</Text>}
+      {!small && <Text style={st.tileSub}>{jobs.some((j) => j.service === k && isQuote(j)) ? t("q_tile") : nServices(count(k))}</Text>}
     </Pressable>
   );
 

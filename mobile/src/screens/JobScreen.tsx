@@ -8,14 +8,14 @@ import { TechClaimCard } from "../ui/warranty";
 import { FREE, LIVE, estMinutes, finishBonus, jobName, jobType, jtFactors, lineSpec, optIdx, profilesMap, qtyDesc, reqLines, store, whenText } from "../data";
 import { friendlyError, minW, money, num, numD, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
-import { CHAT_OPEN, LL, NEXT_STEP, Route, checklistOf, dKm, fetchRoute, fmtDist, getContact, matList, reviewEnd, reviewSec } from "../job";
+import { CHAT_OPEN, LL, nextStep, Route, checklistOf, dKm, fetchRoute, fmtDist, getContact, matList, reviewEnd, reviewSec } from "../job";
 import { Button } from "../ui/kit";
 import { Icon, SvcIcon } from "../ui/svc";
 import { Avatar, TimeBar, useNow } from "../ui/live";
 import { confirmBox, notice } from "../ui/confirm";
 import { ContactRow, Loading, MaterialsCard, TrackStepper } from "../ui/jobbits";
 import { TechQtyCard, qtyGate } from "../ui/qty";
-import { InspectionClosed, TechAgreement } from "../ui/agree";
+import { InspectionClosed, QuoteCard, TechAgreement } from "../ui/agree";
 import TrackMap, { TrackMapHandle } from "../ui/TrackMap";
 import { lastLoc, startBroadcast, stopBroadcast } from "../techState";
 
@@ -65,7 +65,7 @@ export default function JobScreen() {
 
   if (!r) return <Loading />;
   const live = LIVE.includes(r.status);
-  const next = NEXT_STEP[r.status];
+  const next = nextStep(r);
   const fb = finishBonus(r.final_price, Number(r.commission) || 0);
   const partsGate = next === "review" && matList(r).length > 0 && !r.parts_mode;
   const pct = r.commission != null && Number(r.final_price) ? Math.round(Number(r.commission) / Number(r.final_price) * 100) : 0;
@@ -76,6 +76,7 @@ export default function JobScreen() {
 
   const step = () => run("next", async () => {
     if (next === "review" && !(await confirmBox(t("review_q"), t("review_sub"), t("review_ok")))) return;
+    if (next === "done" && !(await confirmBox(t("q_done_q"), t("q_done_s"), t("q_done")))) return;
     const { error } = await sb.rpc("update_job_status", { p_request: r.id, p_status: next });
     if (error) throw error;
     if (next === "review" && fb > 0) notice(t("bonus_added", { n: money(fb) }));
@@ -125,17 +126,17 @@ export default function JobScreen() {
               <Text style={st.name}>{cust.full_name || t("the_customer")}</Text>
               <View style={st.addrRow}><Icon name="map-marker" size={15} color={C.muted} /><Text style={st.muted}>{r.address}</Text></View>
             </View>
-            <View style={{ alignItems: "flex-start" }}>
+            {!r.quote_only && <View style={{ alignItems: "flex-start" }}>
               <Text style={st.price}>{money(r.final_price || r.offered_price)}</Text>
               {Number(r.credit_used) > 0 && <Text style={st.muted}>{t("pay_cash")}: {money(Number(r.final_price) - Number(r.credit_used))}</Text>}
-            </View>
+            </View>}
           </View>
 
-          <View style={st.earn}>
+          {r.quote_only ? <View style={{ marginBottom: 12 }}><QuoteCard role="tech" /></View> : <View style={st.earn}>
             <View style={{ flex: 1 }}><Text style={st.earnL}>{t("your_net")}</Text><Text style={st.earnN}>{money(net)}</Text></View>
             {FREE() || !pct ? <View style={st.free}><Text style={st.freeT}>{t("free_launch_tag")}</Text></View>
               : <Text style={st.earnL}>{t("app_fee", { n: num(pct) })} {money(Number(r.commission))}</Text>}
-          </View>
+          </View>}
 
           {lines ? lines.map((l, i) => { if (l.q != null) return <Text key={i} style={st.spec}>{numD(i + 1)}. {lineSpec(l)}</Text>; const j = jobType(l.j); return <Text key={i} style={st.spec}>{numD(i + 1)}. {j?.name_ar} — {jtFactors(j).map((f) => f.o[optIdx(f, l.a)].ar).join(" • ")}</Text>; })
             : jtFactors(jobType(r.job_type_id)).filter((f) => !(r.in_compound != null && f.k === "AREA")).map((f) => <Text key={f.k} style={st.spec}><Text style={st.muted}>{f.q_ar}: </Text>{f.o[optIdx(f, r.answers)].ar}</Text>)}
@@ -144,7 +145,7 @@ export default function JobScreen() {
           <VideoButton path={r.video_path} />
           {Array.isArray(r.photos) && r.photos.length > 0 && <View style={st.photos}>{r.photos.map((u: string) => <Pressable key={u} onPress={() => Linking.openURL(u)}><Image source={{ uri: u }} style={st.photo} /></Pressable>)}</View>}
 
-          <TrackStepper status={r.status} />
+          <TrackStepper status={r.status} quote={r.quote_only} />
           {CHAT_OPEN.includes(r.status) && (
             <ContactRow phone={phone} label={t("call")} locked={t("phone_locked_t")} chatTo={() => router.push({ pathname: "/chat/[id]", params: { id: r.id } })} />
           )}
@@ -157,7 +158,7 @@ export default function JobScreen() {
           </View>
         )}
         <InspectionClosed r={r} role="tech" />
-        {!r.inspection_only && <TechQtyCard r={r} onDone={load} />}
+        {!r.inspection_only && !r.quote_only && <TechQtyCard r={r} onDone={load} />}
         <TechAgreement r={r} onDone={load} />
         {r.inspection_only ? null : next === "working" && (qtyGate(r) || !r.agreed_at) ? (
           <Button kind="dark" disabled title={t(qtyGate(r) ? "qty_gate_btn" : "agree_gate_btn")} onPress={() => {}} />
@@ -167,8 +168,8 @@ export default function JobScreen() {
             <Button kind="brand" disabled title={fb > 0 ? t("next_review_bonus", { n: money(fb) }) : t("next_review")} onPress={() => {}} />
           </>
         ) : (
-          <Button kind={next === "review" ? "brand" : "dark"} loading={busy === "next"} onPress={step}
-            title={next === "review" && fb > 0 ? t("next_review_bonus", { n: money(fb) }) : t("next_" + next)} />
+          <Button kind={next === "review" || next === "done" ? "brand" : "dark"} loading={busy === "next"} onPress={step}
+            title={next === "review" && fb > 0 ? t("next_review_bonus", { n: money(fb) }) : next === "done" ? t("q_done") : t("next_" + next)} />
         ))}
 
         {r.status === "review" && r.review_hold ? (
@@ -199,7 +200,7 @@ export default function JobScreen() {
         {r.status === "done" && (
           <View style={[st.card, { alignItems: "center" }]}>
             <View style={st.doneIc}><Icon name="check-bold" size={28} color="#fff" /></View>
-            <Text style={[st.name, { marginTop: 10 }]}>{t("job_done")}</Text>
+            <Text style={[st.name, { marginTop: 10 }]}>{t(r.quote_only ? "q_done" : "job_done")}</Text>
             {Number(r.commission) > 0 && <Text style={st.muted}>{t("commission_taken", { n: money(r.commission) })}</Text>}
           </View>
         )}
@@ -212,7 +213,7 @@ export default function JobScreen() {
           </View>
         )}
 
-        {r.status !== "cancelled" && (r.status !== "done" || matList(r).length > 0) && <MaterialsCard r={r} role="tech" onChanged={load} />}
+        {r.status !== "cancelled" && !r.quote_only && (r.status !== "done" || matList(r).length > 0) && <MaterialsCard r={r} role="tech" onChanged={load} />}
       </ScrollView>
     </View>
   );

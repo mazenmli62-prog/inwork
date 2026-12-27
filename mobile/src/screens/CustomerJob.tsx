@@ -12,7 +12,7 @@ import { Avatar, Stars, TimeBar, useNow } from "../ui/live";
 import { confirmBox, notice } from "../ui/confirm";
 import { ContactRow, MaterialsCard, ReportSheet, TrackStepper } from "../ui/jobbits";
 import { CustomerQtyCard } from "../ui/qty";
-import { CustomerAgreement, InspectionClosed } from "../ui/agree";
+import { CustomerAgreement, InspectionClosed, QuoteCard } from "../ui/agree";
 import TrackMap, { TrackMapHandle } from "../ui/TrackMap";
 import { ClaimStatus, useClaim } from "../ui/warranty";
 
@@ -108,22 +108,23 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
           <View style={{ flex: 1, gap: 4 }}>
             <View style={st.nameRow}><Text style={st.name} numberOfLines={1}>{tech?.full_name || t("technician")}</Text>{tech?.status === "approved" && <Icon name="check-decagram" size={16} color={C.brand} />}</View>
             <View style={st.metaRow}><Stars avg={tech?.rating_avg} count={tech?.rating_count} /><Text style={st.muted}>• {nJobs(tech?.jobs_count)}</Text></View>
-            <View style={st.gChip}><Icon name="shield-check" size={13} color={C.brandDark} /><Text style={st.gChipT}>{t("guarantee")}</Text></View>
+            {!r.quote_only && <View style={st.gChip}><Icon name="shield-check" size={13} color={C.brandDark} /><Text style={st.gChipT}>{t("guarantee")}</Text></View>}
           </View>
-          <View style={{ alignItems: "flex-start" }}>
+          {!r.quote_only && <View style={{ alignItems: "flex-start" }}>
             <Text style={st.muted}>{t(r.status === "done" ? "you_paid" : "you_pay")}</Text>
             <Text style={st.price}>{money(cash)}</Text>
             {partsDue(r) > 0 && <Text style={st.muted}>{t("incl_parts", { n: money(partsDue(r)) })}</Text>}
-          </View>
+          </View>}
         </View>
-        <TrackStepper status={r.status} />
+        <TrackStepper status={r.status} quote={r.quote_only} />
         {CHAT_OPEN.includes(r.status) && (
           <ContactRow phone={phone} label={t("call_tech")} locked={t("phone_locked")} chatTo={() => router.push({ pathname: "/chat/[id]", params: { id: r.id } })} />
         )}
       </View>
 
+      {r.quote_only && r.status !== "done" && <QuoteCard role="customer" />}
       <InspectionClosed r={r} role="customer" />
-      {!r.inspection_only && <CustomerQtyCard r={r} onDone={reload} />}
+      {!r.inspection_only && !r.quote_only && <CustomerQtyCard r={r} onDone={reload} />}
       <CustomerAgreement r={r} onDone={reload} />
 
       {(r.status === "working" || r.status === "review") && (
@@ -163,14 +164,14 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
 
       {r.status === "done" && (
         <>
-          <View style={[st.card, st.gCard, !gValid && { opacity: 0.7 }]}>
+          {!r.quote_only && <View style={[st.card, st.gCard, !gValid && { opacity: 0.7 }]}>
             <View style={st.head}>
               <View style={[st.icBox, { backgroundColor: C.brandSoft }]}><Icon name="shield-check" size={22} color={C.brandDark} /></View>
               <View style={{ flex: 1 }}><Text style={st.h}>{t("guarantee")}</Text><Text style={st.muted}>{gValid && gEnd ? t("guarantee_until", { d: fmtDate(gEnd) }) : t("guarantee_ended")}</Text></View>
               {gValid && (!claim || claim.status === "closed") && <Pressable onPress={() => setSheet("warranty")} style={st.claim}><Text style={st.claimT}>{t("claim_guarantee")}</Text></Pressable>}
             </View>
             {!!claim && <ClaimStatus claim={claim} role="customer" onChanged={reloadClaim} />}
-          </View>
+          </View>}
           {!!r.technician_id && <Button kind="brand" title={t("rebook")} onPress={() => router.push({ pathname: "/new/[service]", params: { service: r.service, tech: r.technician_id } })} />}
           {rating === undefined ? null : rating ? (
             <View style={[st.card, { alignItems: "center" }]}>
@@ -179,7 +180,7 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
             </View>
           ) : (
             <View style={[st.card, { alignItems: "center" }]}>
-              <Text style={st.h}>{t("how_was")}</Text>
+              <Text style={st.h}>{t(r.quote_only ? "q_how_was" : "how_was")}</Text>
               <View style={[st.starsRow, { marginVertical: 12 }]}>
                 {[1, 2, 3, 4, 5].map((n) => <Pressable key={n} onPress={() => setStars(n)} hitSlop={6}><Icon name={n <= stars ? "star" : "star-outline"} size={38} color="#F5A524" /></Pressable>)}
               </View>
@@ -199,11 +200,11 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
         </>
       )}
 
-      {(r.status !== "done" || matList(r).length > 0) && <MaterialsCard r={r} role="customer" onChanged={reload} />}
+      {!r.quote_only && (r.status !== "done" || matList(r).length > 0) && <MaterialsCard r={r} role="customer" onChanged={reload} />}
 
       {["assigned", "on_the_way", "arrived"].includes(r.status) && (
         <Button kind="link" title={t("cancel_req")} loading={busy === "cancel"} onPress={() => act("cancel", async () => {
-          const onSite = r.status === "arrived";
+          const onSite = r.status === "arrived" && !r.quote_only;
           const fee = Math.min(Number(r.inspection_fee ?? store.settings.inspection_fee ?? 150), Number(r.final_price) || 150);
           if (!(await confirmBox(t("cancel_q"), onSite ? t("cancel_onsite_sub", { f: money(fee) }) : t("cancel_job_sub"), t("cancel_req"), "رجوع", true))) return;
           const { error } = await sb.rpc("cancel_assigned", { p_request: r.id });

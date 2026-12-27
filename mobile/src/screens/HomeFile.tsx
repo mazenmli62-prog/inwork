@@ -95,14 +95,14 @@ export default function HomeFile({ goHome }: { goHome: () => void }) {
                 <View style={st.tlLine} />
                 <SvcIcon k={r.service} size={34} />
                 <View style={[st.card, { flex: 1, marginTop: 0 }]}>
-                  <View style={st.rowB}><Text style={[st.bold, { flex: 1 }]}>{jobName(r)}</Text><Text style={st.price}>{money(r.final_price)}</Text></View>
+                  <View style={st.rowB}><Text style={[st.bold, { flex: 1 }]}>{jobName(r)}</Text><Text style={st.price}>{r.quote_only ? t("q_tag") : money(r.final_price)}</Text></View>
                   <Text style={st.muted}>{fmtDate(d)}{qtyText(r) ? " • " + qtyText(r) : ""}{tp.full_name ? " • " + tp.full_name : ""}</Text>
-                  <View style={[st.gTag, !gOn && { backgroundColor: C.bg }]}>
+                  {!r.quote_only && <View style={[st.gTag, !gOn && { backgroundColor: C.bg }]}>
                     <Icon name="shield-check" size={13} color={gOn ? C.brandDark : C.muted} />
                     <Text style={[st.gTagT, !gOn && { color: C.muted }]}>{gOn && g ? t("guarantee_until", { d: fmtDate(g) }) : t("guarantee_ended")}</Text>
-                  </View>
+                  </View>}
                   <View style={[st.wrap, { marginTop: 10 }]}>
-                    <Act icon="receipt" label={t("view_receipt")} onPress={() => router.push({ pathname: "/receipt/[id]", params: { id: r.id } })} />
+                    {!r.quote_only && <Act icon="receipt" label={t("view_receipt")} onPress={() => router.push({ pathname: "/receipt/[id]", params: { id: r.id } })} />}
                     {gOn && <Act icon="shield-check-outline" label={t("claim_guarantee")} onPress={() => router.push({ pathname: "/req/[id]", params: { id: r.id } })} />}
                     <Act icon="refresh" label={t("rebook_short")} brand onPress={() => router.push({ pathname: "/new/[service]", params: { service: r.service, job: String(r.job_type_id), ...(r.technician_id ? { tech: r.technician_id } : {}) } })} />
                   </View>

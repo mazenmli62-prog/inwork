@@ -112,7 +112,7 @@ export function AdminRequests() {
           <View style={{ flex: 1, gap: 3 }}>
             <View style={st.rowB}><Text style={[st.bold, { flex: 1 }]} numberOfLines={1}>{jobName(r)}</Text><StatusBadge status={r.status} /></View>
             <Text style={st.muted} numberOfLines={1}>{(ppl[r.customer_id] || {}).full_name || ""}{r.technician_id ? " ← " + ((ppl[r.technician_id] || {}).full_name || "") : ""} • {timeAgo(r.created_at)}</Text>
-            <Text style={st.small}>{money(r.final_price || r.offered_price)}{r.commission ? ` • ${t("commission_n", { n: money(r.commission) })}` : ""}</Text>
+            <Text style={st.small}>{r.quote_only ? t("q_tag") : money(r.final_price || r.offered_price)}{r.commission ? ` • ${t("commission_n", { n: money(r.commission) })}` : ""}</Text>
           </View>
         </View>
       ))}

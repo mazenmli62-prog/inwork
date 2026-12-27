@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { IncExc } from "../ui/agree";
+import { IncExc, QuoteCard } from "../ui/agree";
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,7 +9,7 @@ import * as ImageManipulator from "expo-image-manipulator";
 import { sb } from "../supabase";
 import {
   JobType, Line, SLOTS, WHENS, factorMult, suggestFromText, fairMarket, uLabel, shownMarket, isCount, isMultiJob, jobType, jtFactors, optIdx, qLabel, slotOpen,
-  store, svcName, todayOver, unitOf, unitsMarket, unitRate as unitRateOf, hasArea, shortName, itemsMarket, lineSpec, profilesMap,
+  store, svcName, todayOver, unitOf, unitsMarket, unitRate as unitRateOf, hasArea, shortName, itemsMarket, lineSpec, profilesMap, isQuote,
 } from "../data";
 import { cnt, friendlyError, money, numD, t } from "../i18n";
 import type { NearPro } from "../ui/NearMap";
@@ -36,6 +36,9 @@ export default function NewRequest() {
   const multiJobs = useMemo(() => jobs.filter(isMultiJob), [jobs]);
   const isMulti = (j?: JobType) => !!j && multiJobs.length > 1 && multiJobs.includes(j);
 
+  // plumbing and electrical: one item, inspection only, no price anywhere
+  const quoteJob = jobs.find(isQuote);
+  const quoteSvc = !!quoteJob;
   const [jt, setJt] = useState<JobType | undefined>();
   // trades priced by area (compound / residential): asked once at the top, applied to every item
   const areaSvc = useMemo(() => jobs.some(hasArea), [jobs]);
@@ -99,7 +102,7 @@ export default function NewRequest() {
   // items suggested from the description (free, rule-based); the customer taps one to apply it
   const sugg = useMemo(() => suggestFromText(desc, service).filter((x) => !(jt?.id === x.j.id && (units ? true : qty === x.qty))), [desc, service, jt?.id, qty, units]);
   const applySugg = (x: { j: JobType; qty: number }) => { pick(x.j); if (!isMulti(x.j)) setQty(x.qty); };
-  useEffect(() => { const pre = job ? jobs.find((j) => j.id === Number(job)) : undefined; if (pre) pick(pre); }, []);
+  useEffect(() => { const pre = quoteJob || (job ? jobs.find((j) => j.id === Number(job)) : undefined); if (pre) pick(pre); }, []);
 
   // location: ask once, then the customer fine-tunes by moving the map
   const locate = async (silent: boolean) => {
@@ -220,7 +223,7 @@ export default function NewRequest() {
         quantity: allLines.length ? allLines.length : units ? units.length : qty, answers: allLines.length ? allLines[0].a : units ? units[0].a : answers,
         lines: allLines.length ? allLines.map((l) => ({ j: l.j, a: l.a, q: l.q })) : units ? units.map((u) => ({ j: u.j, a: u.a })) : null,
         lat: center.lat, lng: center.lng, address, when_text: when, time_slot: when === "now" ? null : slot,
-        offered_price: price, use_credit: false, qty_unsure: measured, in_compound: area === 0, video_path: videoPath, ...(prefTech ? { preferred_tech: prefTech.id } : {}),
+        offered_price: quoteSvc ? 0 : price, use_credit: false, qty_unsure: measured, in_compound: area === 0, video_path: videoPath, ...(prefTech ? { preferred_tech: prefTech.id } : {}),
       };
       const { data, error } = await sb.from("requests").insert(rowData).select().single();
       if (error) throw error;
@@ -268,7 +271,7 @@ export default function NewRequest() {
         <View style={st.head}>
           <SvcIcon k={service} size={42} />
           <Text style={st.title}>{svcName(service)}</Text>
-          <View style={st.guar}><Icon name="shield-check" size={14} color={C.brandDark} /><Text style={st.guarText}>{t("guarantee")}</Text></View>
+          {!quoteSvc && <View style={st.guar}><Icon name="shield-check" size={14} color={C.brandDark} /><Text style={st.guarText}>{t("guarantee")}</Text></View>}
         </View>
         {prefTech && (
           <View style={st.rebook}>
@@ -314,8 +317,8 @@ export default function NewRequest() {
           </View>
         )}
 
-        <Text style={st.label}>{basket.length ? t("items_next") : t("job_type")}</Text>
-        {areaSvc ? (
+        {quoteSvc ? <QuoteCard role="customer" /> : <Text style={st.label}>{basket.length ? t("items_next") : t("job_type")}</Text>}
+        {quoteSvc ? null : areaSvc ? (
           <View style={st.cards}>
             {jobs.map((j) => {
               const on = jt?.id === j.id, uu = unitOf(j), off = areaOff(j);
@@ -444,7 +447,7 @@ export default function NewRequest() {
           </>
         )}
 
-        {hasSel && needArea ? (
+        {quoteSvc ? null : hasSel && needArea ? (
           <View style={[st.price, { alignItems: "center" }]}><Text style={st.note}>{t("area_first")}</Text></View>
         ) : hasSel ? (
           <View style={st.price}>
@@ -537,19 +540,19 @@ export default function NewRequest() {
         </View>
         {saveAddr && <Field value={addrLabel} onChangeText={setAddrLabel} placeholder={t("addr_label_ph")} />}
 
-        <Text style={[st.note, { marginTop: 16 }]}>{t("parts_note")}</Text>
+        <Text style={[st.note, { marginTop: 16 }]}>{t(quoteSvc ? "q_card_n" : "parts_note")}</Text>
         <ErrorNote text={err} />
       </ScrollView>
 
       <View style={[st.cta, { paddingBottom: insets.bottom + 12 }]}>
-        {hasSel && !needArea && (
+        {hasSel && !needArea && !quoteSvc && (
           <View style={st.ctaPrice}>
             <Text style={st.ctaPriceLbl}>{t(measured ? "price_from_lbl" : "service_price")}</Text>
             <Text style={st.ctaPriceVal}>{money(price)}</Text>
           </View>
         )}
         <View style={{ flex: 1 }}>
-          <Button kind="brand" title={busy ? t("sending") : t("find_tech")} onPress={send} loading={busy} />
+          <Button kind="brand" title={busy ? t("sending") : t(quoteSvc ? "q_cta" : "find_tech")} onPress={send} loading={busy} />
         </View>
       </View>
     </KeyboardAvoidingView>

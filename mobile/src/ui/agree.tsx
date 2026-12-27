@@ -66,7 +66,7 @@ export function InspectionClosed({ r, role }: { r: any; role: "tech" | "customer
 export function TechAgreement({ r, onDone }: { r: any; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  if (r.inspection_only || !["arrived", "working", "review", "done"].includes(r.status)) return null;
+  if (r.inspection_only || r.quote_only || !["arrived", "working", "review", "done"].includes(r.status)) return null;
   if (r.agreed_at) return r.status === "arrived" ? <View style={[st.card, st.ok]}><Head icon="handshake-outline" title={t("agree_done_t")} sub={t("agree_done_tech")} /></View> : null;
   const blocked = r.qty_status === "pending" || (r.qty_unsure && r.qty_status !== "approved");
   const send = async () => {
@@ -89,7 +89,7 @@ export function TechAgreement({ r, onDone }: { r: any; onDone: () => void }) {
 export function CustomerAgreement({ r, onDone }: { r: any; onDone: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  if (r.inspection_only) return null;
+  if (r.inspection_only || r.quote_only) return null;
   if (r.agreed_at) return r.status === "arrived" || r.status === "working" ? (
     <View style={[st.card, st.ok]}><Head icon="handshake-outline" title={t("agree_done_t")} sub={t("agree_done_cust")} /></View>
   ) : null;
@@ -127,4 +127,23 @@ const st = StyleSheet.create({
   ie: { backgroundColor: C.bg, borderRadius: R.md, padding: 12, gap: 6, marginTop: 10 },
   ieRow: { flexDirection: row, alignItems: "flex-start", gap: 8 },
   ieT: { ...rtl, flex: 1, fontSize: 13, lineHeight: 19, color: C.text },
+});
+
+// inspection-only requests (plumbing, electrical): no price in the app, for the customer or the technician
+export function QuoteCard({ role }: { role: "customer" | "tech" }) {
+  return (
+    <View style={qc.card}>
+      <View style={qc.ic}><Icon name="clipboard-search-outline" size={24} color={C.brandDark} /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={qc.t}>{t(role === "tech" ? "q_tech_t" : "q_card_t")}</Text>
+        <Text style={qc.s}>{t(role === "tech" ? "q_tech_s" : "q_card_s")}</Text>
+      </View>
+    </View>
+  );
+}
+const qc = StyleSheet.create({
+  card: { flexDirection: row, alignItems: "center", gap: 12, backgroundColor: C.brandSoft, borderRadius: R.lg, padding: 16, marginTop: 14 },
+  ic: { width: 46, height: 46, borderRadius: 14, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
+  t: { ...rtl, fontSize: 16, fontWeight: "800", color: C.text },
+  s: { ...rtl, fontSize: 13.5, color: C.text, lineHeight: 21, marginTop: 3 },
 });

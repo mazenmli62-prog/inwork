@@ -5,7 +5,7 @@ import { t, money, num, cnt } from "./i18n";
 export type Factor = { k: string; q_ar: string; q_en?: string; o: { ar: string; en?: string; m: number }[] };
 export type JobType = {
   id: number; service: string; name_ar: string; name_en?: string; desc_ar?: string; kind?: string; active: boolean;
-  market_price: number; base_fee?: number; min_charge?: number; media_required?: boolean; unit?: string; unit_ar?: string; qty_ar?: string; qty_max?: number;
+  market_price: number; base_fee?: number; min_charge?: number; quote_only?: boolean; media_required?: boolean; unit?: string; unit_ar?: string; qty_ar?: string; qty_max?: number;
   factors?: Factor[]; sort?: number;
 };
 export type Settings = { discount_pct: number; urgent_pct?: number; free_launch?: boolean; [k: string]: any };
@@ -14,7 +14,7 @@ export type Profile = { id: string; role: "customer" | "technician" | "admin"; f
 export const CORE = ["plumbing", "electrical", "ac", "appliances", "carpentry", "aluminum"];
 export const HOME_FIX = ["painting", "tiling", "gypsum", "plastering", "insulation", "demolition"];
 export const SERVICES = [...CORE, ...HOME_FIX];
-export const POPULAR = ["تسليك حوض أو بالوعة", "صيانة وتنظيف تكييف", "كشف عطل أو ماس كهربائي", "تغيير حنفية أو خلاط", "شحن فريون التكييف", "كشف وإصلاح تسريب مياه", "تغيير كالون", "تغيير مفتاح أو بريزة"];
+export const POPULAR = ["معاينة سباكة", "معاينة كهرباء", "تسليك حوض أو بالوعة", "صيانة وتنظيف تكييف", "كشف عطل أو ماس كهربائي", "تغيير حنفية أو خلاط", "شحن فريون التكييف", "كشف وإصلاح تسريب مياه", "تغيير كالون", "تغيير مفتاح أو بريزة"];
 export const SVC_WORDS: Record<string, string> = {
   demolition: "تعتيل تعتيله شيل نقل تنزيل تطليع تشوين شكاير عمال عامل يوميه رفع اسمنت رمل طوب",
   plumbing: "مياه ميه مية سباك سباكة حنفيه خلاط سيفون بالوعه حوض تسريب تسرب محبس موتور سخان مواسير صرف انسداد مسدود تسليك فلتر",
@@ -105,7 +105,9 @@ export const unitsMarket = (lines: Line[], when: string) => {
 // the catalogue holds the real market price (what the customer pays, what the technician earns);
 // the struck-through reference is that price raised by the settings percentage
 export const shownMarket = (actual: number) => Math.round(actual * (1 + Number(store.settings.discount_pct || 0) / 100) / 10) * 10;
-export const jobPrice = (j: JobType) => t("from_price", { p: money(fairMarket(j, 1, {}, "today")) });
+// inspection only: the technician sets the price after the visit and agrees it with the customer directly, outside the app
+export const isQuote = (x: any) => !!(x && x.quote_only);
+export const jobPrice = (j: JobType) => isQuote(j) ? t("q_price") : t("from_price", { p: money(fairMarket(j, 1, {}, "today")) });
 export const isMultiJob = (j: JobType) => jtFactors(j).some((f) => f.k === "HP");
 
 export const reqLines = (r: any): Line[] | null => (r && Array.isArray(r.lines) && r.lines.length ? r.lines : null);
@@ -129,7 +131,7 @@ export function searchIssues(q: string) {
   const scored = store.jobTypes.filter((j) => j.active).map((j) => {
     const name = toks(`${j.name_ar} ${j.name_en || ""}`).map(stem);
     const svc = toks(`${SVC_WORDS[j.service] || ""} ${svcName(j.service)}`).map(stem);
-    const sc = words.reduce((a, w) => a + (has(name, w) ? 3 : has(svc, w) ? 1 : 0), 0);
+    const sc = words.reduce((a, w) => a + (has(name, w) ? 3 : has(svc, w) ? (isQuote(j) ? 2 : 1) : 0), 0);
     return [sc, j] as const;
   }).filter(([sc]) => sc >= 2).sort((a, b) => b[0] - a[0]);
   const top = scored.length ? scored[0][0] : 0;

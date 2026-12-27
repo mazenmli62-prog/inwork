@@ -102,7 +102,7 @@
   const HOME_FIX = ["painting", "tiling", "gypsum", "plastering", "insulation", "demolition"];
   const GROUPS = [["grp_repairs", CORE], ["grp_home_fix", HOME_FIX]];
   // The most requested jobs, shown as one-tap shortcuts on the customer home
-  const POPULAR = ["تسليك حوض أو بالوعة", "صيانة وتنظيف تكييف", "كشف عطل أو ماس كهربائي", "تغيير حنفية أو خلاط", "شحن فريون التكييف", "كشف وإصلاح تسريب مياه", "تغيير كالون", "تغيير مفتاح أو بريزة"];
+  const POPULAR = ["معاينة سباكة", "معاينة كهرباء", "تسليك حوض أو بالوعة", "صيانة وتنظيف تكييف", "كشف عطل أو ماس كهربائي", "تغيير حنفية أو خلاط", "شحن فريون التكييف", "كشف وإصلاح تسريب مياه", "تغيير كالون", "تغيير مفتاح أو بريزة"];
   // Everyday words people use for each trade, so the search understands them
   const SVC_WORDS = {
     plumbing: "مياه ميه مية سباك سباكة حنفيه خلاط سيفون بالوعه حوض تسريب تسرب محبس موتور سخان مواسير صرف انسداد مسدود تسليك فلتر",
@@ -121,6 +121,9 @@
   const STATUS_CLS = { open: "amber", assigned: "blue", on_the_way: "blue", arrived: "blue", working: "blue", review: "violet", done: "ok", cancelled: "red" };
   const JOB_FLOW = ["assigned", "on_the_way", "arrived", "working", "review", "done"];
   const NEXT_STEP = { assigned: "arrived", on_the_way: "arrived", arrived: "working", working: "review" };
+  // inspection only (plumbing, electrical): no price in the app; the visit itself closes the request
+  const nextStep = (r) => (r.quote_only && r.status === "arrived" ? "done" : NEXT_STEP[r.status]);
+  const quoteCard = (role) => `<div class="card quote-card"><div class="quote-ic">${ic("search")}</div><div class="grow"><b>${t(role === "tech" ? "q_tech_t" : "q_card_t")}</b><div class="small">${t(role === "tech" ? "q_tech_s" : "q_card_s")}</div></div></div>`;
   const LIVE = ["assigned", "on_the_way", "arrived"];
   const CHAT_OPEN = ["assigned", "on_the_way", "arrived", "working", "review"];
   const WHENS = ["today", "now", "tomorrow"];
@@ -842,6 +845,7 @@
   const perHour = (net, min) => (min ? Math.round((net / (min / 60)) / 10) * 10 : null);
   const finishBonus = (price, fee) => Math.min(Math.round((Number(price) || 0) * Number(S.settings.finish_bonus_pct || 0) / 100), fee);
   const techEarn = (r, price, pct) => {
+    if (r.quote_only) return quoteCard("tech");
     const b = r.price_basis || {}, j = jobType(r.job_type_id), fee = Math.round(price * pct / 100), net = Math.round(price - fee);
     const perks = [];
     if (Number(b.base_fee) > 0) perks.push(["house", t("perk_visit", { n: money(b.base_fee) })]);
@@ -872,7 +876,7 @@
   const floorPrice = (ap) => Math.ceil(ap * S.settings.min_offer_pct / 100);
   const searchDeadline = (r) => new Date(r.search_started_at || r.created_at).getTime() + SEARCH_SEC * 1000;
   const offerDeadline = (o) => new Date(o.updated_at).getTime() + OFFER_SEC * 1000;
-  const guaranteeEnd = (r) => r.done_at ? new Date(new Date(r.done_at).getTime() + GUARANTEE_DAYS * 864e5) : null;
+  const guaranteeEnd = (r) => r.done_at && !r.quote_only ? new Date(new Date(r.done_at).getTime() + GUARANTEE_DAYS * 864e5) : null;
   async function profilesMap(ids) {
     ids = [...new Set(ids.filter(Boolean))];
     if (!ids.length) return {};
@@ -920,6 +924,7 @@
   const feeSuggest = (tot) => Math.min(300, Math.max(50, Math.round((tot * 0.15) / 10) * 10));
 
   function materialsCard(r, role) {
+    if (r.quote_only) return "";
     const items = matList(r), tot = partsTotal(r), fee = partsFee(r), withFee = tot + fee, open = ["assigned", "on_the_way", "arrived", "working", "review"].includes(r.status);
     // the customer sees one price per part with the trip already inside it, so the list adds up to one total
     const k = role === "customer" && tot > 0 ? withFee / tot : 1;
@@ -959,6 +964,7 @@
     return `<div class="small" style="margin-top:8px;line-height:1.9">${rows.join("<br>")}</div>${r.scope_reason ? `<div class="small" style="background:#F6F8FB;border-radius:10px;padding:10px;margin-top:6px">«${esc(r.scope_reason)}»</div>` : ""}`;
   }
   function qtyCard(r, role) {
+    if (r.quote_only) return "";
     if (r.qty_status === "rejected" || r.inspection_only) return "";
     const changedScope = Number(r.scope_mult) > 1 || (r.scope_job && Number(r.scope_job) !== Number(r.job_type_id)) || r.scope_orig_price;
     if (r.qty_status === "approved") return role === "tech" || changedScope ? `<div class="card">${qtyHead(t("scope_approved_t"), t("scope_new_price", { p: money(r.final_price) }))}${scopeSummary(r)}</div>` : "";
@@ -1056,6 +1062,7 @@
     return r.inspection_only ? `<div class="card">${qtyHead(t("insp_" + r.inspection_only), t(role === "tech" ? "insp_tech" : "insp_cust", { f: money(r.final_price) }), "check")}</div>` : "";
   }
   function agreeCard(r, role) {
+    if (r.quote_only) return "";
     if (r.inspection_only) return "";
     if (r.agreed_at) return (role === "tech" ? r.status === "arrived" : ["arrived", "working"].includes(r.status))
       ? `<div class="card" style="background:#F4FBF7">${qtyHead(t("agree_done_t"), t(role === "tech" ? "agree_done_tech" : "agree_done_cust"), "check")}</div>` : "";
@@ -1255,10 +1262,10 @@
   const guaranteeChip = () => `<a href="#/help" class="g-chip">${ic("shieldok", "xs")} ${t("guarantee")}</a>`;
   // two steps from acceptance to the end of the work: on the way → work done
   const STEP_OF = { assigned: 0, on_the_way: 0, arrived: 1, working: 1, review: 2, done: 2 };
-  const trackStepper = (status) => {
+  const trackStepper = (status, quote) => {
     const idx = STEP_OF[status] ?? -1;
     return `<div class="track t3"><div class="bar" style="width:${Math.max(0, idx) * 33.34}%"></div>
-      ${t("flow").map((s, i) => `<div class="st ${i <= idx ? "on" : ""}"><div class="dot">${i <= idx ? ic("check") : ""}</div>${s}</div>`).join("")}
+      ${t(quote ? "flow_quote" : "flow").map((s, i) => `<div class="st ${i <= idx ? "on" : ""}"><div class="dot">${i <= idx ? ic("check") : ""}</div>${s}</div>`).join("")}
     </div>`;
   };
 
@@ -1698,7 +1705,7 @@
   const nServices = (n) => LANG === "en" ? t("n_services", { n: num(n) }) : n === 1 ? "خدمة واحدة" : n === 2 ? "خدمتان" : n <= 10 ? `${num(n)} خدمات` : `${num(n)} خدمة`;
   const nJobs = (n) => { n = Number(n) || 0; return LANG === "en" ? `${num(n)} ${t("jobs")}` : n === 0 ? "لا أعمال بعد" : n === 1 ? "عمل واحد" : n === 2 ? "عملان" : n <= 10 ? `${num(n)} أعمال` : `${num(n)} عملًا`; };
   const jobHref = (j) => `#/new/${j.service}/job/${j.id}`;
-  const jobPrice = (j) => t("from_price", { p: money(fairMarket(j, 1, {}, "today").market) });
+  const jobPrice = (j) => j.quote_only ? t("q_price") : t("from_price", { p: money(fairMarket(j, 1, {}, "today").market) });
   // Everyday Egyptian words for each job, so a customer can describe the problem in their own words
   const JOB_HINTS = {
     "تركيب وتوصيل غسالة (مياه وصرف)": "تركيب توصيل وصل وصله غساله جديده خرطوم صرف دخول مياه تركيب الغساله",
@@ -1801,8 +1808,8 @@
       const svc = toks(`${SVC_WORDS[j.service] || ""} ${svcName(j.service)}`).map(stem);
       // each word counts once, by the strongest place it matches: job name > everyday words > trade
       const hh = hit(hints);
-      let sc = words.reduce((a, w) => a + (has(name, w) ? 3 : has(hints, w) ? 2 : has(svc, w) ? 1 : 0), 0);
-      if (!hh && /معاينه|other/.test(normAr(j.name_ar + " " + (j.name_en || "")))) sc -= 1.5;
+      let sc = words.reduce((a, w) => a + (has(name, w) ? 3 : has(hints, w) ? 2 : has(svc, w) ? (j.quote_only ? 2 : 1) : 0), 0);
+      if (!hh && !j.quote_only && /معاينه|other/.test(normAr(j.name_ar + " " + (j.name_en || "")))) sc -= 1.5;
       return [sc, j];
     }).filter(([sc]) => sc >= 2).sort((a, b) => b[0] - a[0]);
     const top = jobs.length ? jobs[0][0] : 0;
@@ -1816,7 +1823,7 @@
   async function viewCustomerHome() {
     const popular = POPULAR.map((n) => S.jobTypes.find((j) => j.active && j.name_ar === n)).filter(Boolean);
     const count = (k) => S.jobTypes.filter((j) => j.active && j.service === k).length;
-    const svcTile = (k) => `<a class="fx-card hue-${k}" href="#/new/${k}"><div class="fx-ic">${ic(SERVICES[k])}</div><b>${svcName(k)}</b><span>${nServices(count(k))}</span></a>`;
+    const svcTile = (k) => `<a class="fx-card hue-${k}" href="#/new/${k}"><div class="fx-ic">${ic(SERVICES[k])}</div><b>${svcName(k)}</b><span>${S.jobTypes.some((j) => j.active && j.service === k && j.quote_only) ? t("q_tile") : nServices(count(k))}</span></a>`;
     render(`
       <div id="hmap" class="map-full"></div>
       <div class="sheet floating home-sheet">
@@ -1899,7 +1906,7 @@
           <div class="grow">
             <div class="row between"><b>${esc(jobName(r))}</b>${badge(r.status)}</div>
             ${tp ? `<div class="small li-tech">${esc(tp.full_name || t("technician"))} ${verifiedTag(tp)}</div>` : ""}
-            <div class="row between"><span class="muted small">${timeAgo(r.created_at)}${qtyText(r) ? " • " + qtyText(r) : ""}</span><b>${money(r.final_price ? Number(r.final_price) - Number(r.credit_used || 0) + partsDue(r) : r.offered_price)}</b></div>
+            <div class="row between"><span class="muted small">${timeAgo(r.created_at)}${qtyText(r) ? " • " + qtyText(r) : ""}</span><b>${r.quote_only ? t("q_tag") : money(r.final_price ? Number(r.final_price) - Number(r.credit_used || 0) + partsDue(r) : r.offered_price)}</b></div>
           </div>
         </a>`; }).join("") : `<div class="empty">${ic("list")}<div>${t("no_requests")}</div><a class="btn" href="#/">${t("order_tech")}</a></div>`;
     };
@@ -1913,8 +1920,9 @@
     let jt = null, price = 0, when = todayOver() ? "tomorrow" : "today", qty = 1, useCredit = !FREE() && Number(S.profile.credit) > 0, answers = {};
     const files = [];
     const jobs = S.jobTypes.filter((j) => j.service === service && j.active);
-    const pre = jobId ? jobs.find((j) => j.id === jobId) : null;
-    const repJobs = jobs;
+    const quoteJob = jobs.find((j) => j.quote_only);
+    const pre = quoteJob || (jobId ? jobs.find((j) => j.id === jobId) : null);
+    const repJobs = quoteJob ? [quoteJob] : jobs;
     // jobs priced per device by capacity (AC): the customer can list several devices, each with its own service
     const multiJobs = jobs.filter((j) => jtFactors(j).some((f) => f.k === "HP"));
     const isMulti = (j) => multiJobs.length > 1 && multiJobs.includes(j);
@@ -1935,12 +1943,12 @@
       </div>
       <div class="sheet">
         <div class="grab"></div>
-        <div class="row" style="margin-bottom:6px">${backBtn("#/")}${svcIcon(service, "li-ic")}<h3 class="grow" style="font-size:19px">${svcName(service)}</h3>${guaranteeChip()}</div>
+        <div class="row" style="margin-bottom:6px">${backBtn("#/")}${svcIcon(service, "li-ic")}<h3 class="grow" style="font-size:19px">${svcName(service)}</h3>${quoteJob ? "" : guaranteeChip()}</div>
         ${pt ? `<div class="rebook-banner">${avatar(pt)}<div class="grow"><b>${esc(pt.full_name)}</b> ${verifiedTag(pt)}<div class="muted small">${t("rebook_with", { n: firstName(pt.full_name) })}</div></div></div>` : ""}
         ${addrs.length ? `<div class="addr-chips">${addrs.map((a) => `<button class="chip addr" data-id="${a.id}">${ic("home", "xs")} ${esc(a.label || a.address.slice(0, 18))}</button>`).join("")}</div>` : ""}
         <div class="muted small">${t("move_map")}</div>
-        <label>${t("job_type")}</label>
-        <div id="jobs">
+        ${quoteJob ? quoteCard("customer") : `<label>${t("job_type")}</label>`}
+        <div id="jobs" class="${quoteJob ? "hidden" : ""}">
           <div class="chips">${repJobs.map(chip).join("")}</div>
           <div class="job-desc hidden" id="jobDesc"></div>
         </div>
@@ -1981,8 +1989,8 @@
         <input id="addr" class="addr-details" placeholder="${t("details_ph")}" />
         <label class="switch slim" style="margin-top:10px"><span class="toggle sm"><input type="checkbox" id="saveAddr"/><i></i></span><span class="grow small">${t("save_address")}</span></label>
         <input id="addrLbl" placeholder="${t("addr_label_ph")}" style="display:none;margin-top:8px"/>
-        <div class="muted small" style="margin-top:12px">${t("parts_note")}</div>
-        <div class="sticky-cta"><button class="btn" id="send">${t("find_tech")}</button></div>
+        <div class="muted small" style="margin-top:12px">${t(quoteJob ? "q_card_n" : "parts_note")}</div>
+        <div class="sticky-cta"><button class="btn" id="send">${t(quoteJob ? "q_cta" : "find_tech")}</button></div>
       </div>`, true);
 
     const map = makeMap($("#nmap"), S.lastLoc || CAIRO, S.lastLoc ? 17 : 12, { gmaps: () => { const c = map.getCenter(); return gmPlace([c.lat, c.lng]); } });
@@ -2098,6 +2106,7 @@
     };
     const showPrice = () => {
       if (!jt) return;
+      if (jt.quote_only) { price = 0; $("#priceCard").style.display = "none"; return; }
       const ap = market(), mk = shownMarket(ap);
       price = ap;
       // unknown quantity: per-unit rule and the inspection fee, shown before booking
@@ -2176,7 +2185,7 @@
     };
     drawSlots();
     $$("#when button").forEach((b) => (b.onclick = () => { when = b.dataset.w; drawSlots(); $$("#when button").forEach((x) => x.classList.toggle("on", x === b)); if (jt) { price = 0; showPrice(); } }));
-    if (pre) { const pb = $(`#jobs .chip[data-j="${pre.id}"]`); if (pb) { pb.click(); setTimeout(() => pb.scrollIntoView({ block: "center", behavior: "smooth" }), 300); } }
+    if (pre) { const pb = $(`#jobs .chip[data-j="${pre.id}"]`); if (pb) { pb.click(); if (!quoteJob) setTimeout(() => pb.scrollIntoView({ block: "center", behavior: "smooth" }), 300); } }
     let vfile = null;
     $("#vidf").onchange = () => {
       const f = $("#vidf").files[0]; if (!f) return;
@@ -2230,7 +2239,7 @@
         if (error) throw error;
         if ($("#saveAddr").checked) await sb.from("addresses").insert({ user_id: S.profile.id, label: $("#addrLbl").value.trim(), address, lat: c.lat, lng: c.lng });
         location.hash = "#/req/" + data.id;
-      } catch (err) { btn.textContent = t("find_tech"); throw err; }
+      } catch (err) { btn.textContent = t(quoteJob ? "q_cta" : "find_tech"); throw err; }
     });
   }
 
@@ -2339,7 +2348,7 @@
           if (live.length) {
             body += `<div class="row between" style="margin:4px 0 10px">
               <h2 style="margin:0">${tc("offers_n", "offers", live.length)}</h2>
-              <span class="muted small">${t("your_fare")} <b>${money(r.offered_price)}</b></span></div>`;
+              ${r.quote_only ? "" : `<span class="muted small">${t("your_fare")} <b>${money(r.offered_price)}</b></span>`}</div>`;
             body += live.map((o, i) => {
               const tp = techs[o.technician_id] || {};
               const below = Number(r.offered_price) - Number(o.price);
@@ -2354,8 +2363,8 @@
                     ${tp.years_exp ? `<div class="muted small">${tc("years_exp", "years", tp.years_exp)}</div>` : ""}
                     <div class="muted small">${r.when_text === "now" ? `${ic("clock", "sm")} ${t("arrives_in", { n: num(o.eta_minutes), u: minW(o.eta_minutes) })}` : `${ic("calendar", "sm")} ${t("comes_at", { w: whenText(r) })}`}</div>
                   </div>
-                  <div style="text-align:end"><div class="price-lg">${money(o.price)}</div>
-                    ${below > 0 ? `<div class="save small">${t("below_yours", { n: money(below) })}</div>` : above > 0 ? `<div class="above small">${t("above_yours", { n: money(above) })}</div>` : `<div class="save small">${t("same_yours")}</div>`}
+                  <div style="text-align:end">${r.quote_only ? "" : `<div class="price-lg">${money(o.price)}</div>`}
+                    ${r.quote_only ? `<div class="save small">${t("q_offer_ok")}</div>` : below > 0 ? `<div class="save small">${t("below_yours", { n: money(below) })}</div>` : above > 0 ? `<div class="above small">${t("above_yours", { n: money(above) })}</div>` : `<div class="save small">${t("same_yours")}</div>`}
                     <div class="cd-pill">${t("offer_valid")} <span class="cd-time"></span></div></div>
                 </div>
                 <div class="actions">
@@ -2374,8 +2383,8 @@
                 <div class="muted small">${t("searching_sub")}</div>
                 <div class="divider"></div>
                 <div class="near-wrap"><div id="nearMap" class="near-map"></div><div class="near-txt" id="nearTxt">${t("near_looking")}</div><div class="near-km">${ic("radar", "xs")} ${r.city ? t("near_city", { c: esc(r.city) }) : t("near_city_any")}</div></div>
-                <div class="row between"><span class="muted">${t("service_price")}</span><span class="price brand">${money(r.offered_price)}</span></div>
-                <div class="muted xsmall" style="margin-top:10px">${t("search_rule")}</div>
+                ${r.quote_only ? "" : `<div class="row between"><span class="muted">${t("service_price")}</span><span class="price brand">${money(r.offered_price)}</span></div>`}
+                <div class="muted xsmall" style="margin-top:10px">${t(r.quote_only ? "q_search_rule" : "search_rule")}</div>
               </div>`;
           } else {
             const opts = [0];
@@ -2384,7 +2393,7 @@
                 <div class="times-up-ic">${ic("clock", "lg")}</div>
                 <h3>${t("times_up")}</h3>
                 <div class="muted small">${t("times_up_sub")}</div>
-                ${opts.map((n, i) => `<button class="btn ${i === opts.length - 1 ? "" : "light"} again" data-n="${n}">${t("search_again_same")}</button>`).join("")}
+                ${opts.map((n, i) => `<button class="btn ${i === opts.length - 1 ? "" : "light"} again" data-n="${n}">${t(r.quote_only ? "q_again" : "search_again_same")}</button>`).join("")}
                 ${r.notify_when_free ? `<div class="parts-done ok" style="text-align:start">${ic("bell", "sm")}<b class="grow">${t("notify_on")}</b></div>`
                   : `<button class="btn light" id="notifyFree">${ic("bell", "sm")} ${t("notify_free")}</button>`}
               </div>`;
@@ -2425,17 +2434,18 @@
                 <a href="#/tech/${tp.id}">${avatar(tp, "lg")}</a>
                 <div class="grow"><h3><a class="plain" href="#/tech/${tp.id}">${esc(tp.full_name || t("technician"))}</a> ${verifiedTag(tp)}</h3>
                   <div class="small">${stars(tp.rating_avg, tp.rating_count)} • ${nJobs(tp.jobs_count)}</div>
-                  ${guaranteeChip()}</div>
-                <div style="text-align:end"><div class="muted xsmall">${t(r.status === "done" ? "you_paid" : "you_pay")}</div><div class="price-lg">${money(cash)}</div>
+                  ${r.quote_only ? "" : guaranteeChip()}</div>
+                <div style="text-align:end${r.quote_only ? ";display:none" : ""}"><div class="muted xsmall">${t(r.status === "done" ? "you_paid" : "you_pay")}</div><div class="price-lg">${money(cash)}</div>
                   ${partsDue(r) ? `<div class="muted xsmall">${t("incl_parts", { n: money(partsDue(r)) })}</div>` : ""}
                   ${Number(r.credit_used) > 0 ? `<div class="muted xsmall">${t("after_credit")}</div>` : ""}</div>
               </div>
-              ${trackStepper(r.status)}
+              ${trackStepper(r.status, r.quote_only)}
               ${CHAT_OPEN.includes(r.status) ? `${!tPhone ? `<div class="lock-note">${ic("shield", "xs")} ${t("phone_locked")}</div>` : ""}<div class="row">
                 ${callBtn(tPhone, t("call_tech"))}
                 <a class="btn light small grow chat-btn" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("chat")} <span class="dot-n hidden" id="chatN"></span></a>
               </div>` : ""}
             </div>`;
+          if (r.quote_only && r.status !== "done") body += quoteCard("customer");
           body += inspectionClosedHtml(r, "customer") + qtyCard(r, "customer") + agreeCard(r, "customer");
           if (r.status === "review" || r.status === "working") {
             const items = checklist(jt);
@@ -2453,21 +2463,21 @@
           if (r.status === "done") {
             const { data: rt } = await sb.from("ratings").select("*").eq("request_id", id).maybeSingle();
             const valid = gEnd && gEnd > new Date();
-            body += `<div class="card g-card ${valid ? "" : "ended"}">
+            body += `<div class="card g-card ${r.quote_only ? "hidden" : ""} ${valid ? "" : "ended"}">
               <div class="row"><div class="g-badge sm">${ic("shieldok")}</div><div class="grow"><b>${t("guarantee")}</b><div class="muted small">${valid ? t("guarantee_until", { d: fmtDate(gEnd) }) : t("guarantee_ended")}</div></div>
               ${valid ? `<button class="btn small light" id="claim" style="width:auto;margin:0">${t("claim_guarantee")}</button>` : ""}</div>
               <div id="wclaim"></div>
             </div>
             <a class="btn" href="#/new/${r.service}/tech/${r.technician_id}">${ic("refresh", "sm")} ${t("rebook")}</a>
-            <a class="btn light" href="#/receipt/${r.id}" style="margin-bottom:12px">${ic("receipt", "sm")} ${t("view_receipt")}</a>`;
+            ${r.quote_only ? "" : `<a class="btn light" href="#/receipt/${r.id}" style="margin-bottom:12px">${ic("receipt", "sm")} ${t("view_receipt")}</a>`}`;
             body += rt
               ? `<div class="card center"><div class="stars" style="font-size:24px">${"★".repeat(rt.stars)}</div><div class="muted">${esc(rt.comment)}</div></div>`
-              : `<div class="card center"><h3>${t("how_was")}</h3>
+              : `<div class="card center"><h3>${t(r.quote_only ? "q_how_was" : "how_was")}</h3>
                   <div class="big-stars" id="st">${[1, 2, 3, 4, 5].map((n) => `<button data-n="${n}">${ic("star")}</button>`).join("")}</div>
                   <textarea id="cm" placeholder="${t("rate_ph")}"></textarea>
                   <button class="btn" id="rate">${t("send_rating")}</button></div>`;
           }
-          if (r.status !== "done") body += materialsCard(r, "customer") + (r.parts_mode === "self" ? suppliersBlock(r.service, [r.lat, r.lng]) : "");
+          if (r.status !== "done") body += materialsCard(r, "customer") + (r.parts_mode === "self" && !r.quote_only ? suppliersBlock(r.service, [r.lat, r.lng]) : "");
           else if (matList(r).length) body += materialsCard(r, "customer");
           body += `<div class="card flat row">${ic("pin", "sm")}<div class="grow small muted">${esc(r.address)}</div></div>
             ${["assigned", "on_the_way", "arrived"].includes(r.status) ? `<button class="btn link danger-link" id="cancelJob">${ic("close", "sm")} ${t("cancel_req")}</button>` : ""}
@@ -2485,7 +2495,7 @@
 
     const bind = (r) => {
       $$(".accept").forEach((b) => (b.onclick = () => run(b, async () => {
-        if (!(await confirmBox(t("accept_q", { n: b.dataset.n }), t("accept_sub", { p: money(b.dataset.p) }), t("accept_ok")))) return;
+        if (!(await confirmBox(t("accept_q", { n: b.dataset.n }), r.quote_only ? t("q_accept_sub") : t("accept_sub", { p: money(b.dataset.p) }), t("accept_ok")))) return;
         const { error } = await sb.rpc("accept_offer", { p_offer: b.dataset.id });
         if (error) throw error;
         toast(t("accepted_toast"));
@@ -2566,7 +2576,7 @@
       if ($("#report")) $("#report").onclick = (e) => run(e.currentTarget, () => report("problem", t("problem_q")));
       if ($("#cancelJob")) $("#cancelJob").onclick = (e) => run(e.currentTarget, async () => {
         const fee = Math.min(Number(r.inspection_fee ?? S.settings.inspection_fee ?? 150), Number(r.final_price) || 150);
-        if (!(await confirmBox(t("cancel_q"), r.status === "arrived" ? t("cancel_onsite_sub", { f: money(fee) }) : t("cancel_job_sub"), t("cancel_req"), true))) return;
+        if (!(await confirmBox(t("cancel_q"), r.status === "arrived" && !r.quote_only ? t("cancel_onsite_sub", { f: money(fee) }) : t("cancel_job_sub"), t("cancel_req"), true))) return;
         const { error } = await sb.rpc("cancel_assigned", { p_request: r.id });
         if (error) throw error;
         toast(t("cancelled_ok")); await draw();
@@ -2637,11 +2647,11 @@
         return `${head}<div class="tl-item">
           <div class="tl-dot svc-${r.service}">${ic(SERVICES[r.service] || "tools")}</div>
           <div class="card tl-card">
-            <div class="row between"><b>${esc(jobName(r))}</b><b>${money(r.final_price)}</b></div>
+            <div class="row between"><b>${esc(jobName(r))}</b><b>${r.quote_only ? t("q_tag") : money(r.final_price)}</b></div>
             <div class="muted small">${fmtDate(d)}${qtyText(r) ? " • " + qtyText(r) : ""}${tp.full_name ? " • " + esc(tp.full_name) : ""}</div>
-            <div style="margin-top:6px">${gOn ? `<span class="g-chip">${ic("shieldok", "xs")} ${t("guarantee_until", { d: fmtDate(g) })}</span>` : `<span class="badge">${t("guarantee_ended")}</span>`}</div>
+            <div style="margin-top:6px">${r.quote_only ? "" : gOn ? `<span class="g-chip">${ic("shieldok", "xs")} ${t("guarantee_until", { d: fmtDate(g) })}</span>` : `<span class="badge">${t("guarantee_ended")}</span>`}</div>
             <div class="tl-actions">
-              <a class="chip-btn" href="#/receipt/${r.id}">${ic("receipt", "xs")} ${t("view_receipt")}</a>
+              ${r.quote_only ? "" : `<a class="chip-btn" href="#/receipt/${r.id}">${ic("receipt", "xs")} ${t("view_receipt")}</a>`}
               ${gOn ? `<a class="chip-btn" href="#/req/${r.id}">${ic("shieldok", "xs")} ${t("claim_guarantee")}</a>` : ""}
               ${r.technician_id ? `<a class="chip-btn brand" href="#/new/${r.service}/tech/${r.technician_id}">${ic("refresh", "xs")} ${t("rebook_short")}</a>` : ""}
             </div>
@@ -2977,8 +2987,8 @@
               <div class="inc-head">${svcIcon(r.service, "li-ic")}<div class="grow"><b>${esc(jobName(r))}</b><div class="small" style="color:#AEB7C6">${r.km != null ? `${num(r.km.toFixed(1))} ${t("km")} • ` : ""}${whenText(r)}</div></div></div>
               <div class="inc-body waiting-card">
                 ${ring(offerDeadline(waiting), OFFER_SEC * 1000, t("waiting_customer"))}
-                <div class="muted">${t("your_offer")}</div>
-                <div class="price-lg" style="font-size:34px">${money(waiting.price)}</div>
+                ${r.quote_only ? `<b>${t("q_tech_t")}</b>` : `<div class="muted">${t("your_offer")}</div>
+                <div class="price-lg" style="font-size:34px">${money(waiting.price)}</div>`}
                 <button class="btn link withdraw" data-id="${waiting.id}">${t("withdraw")}</button>
               </div>
             </div>`;
@@ -3006,7 +3016,7 @@
                     <div class="grow"><b>${esc(jobName(x))}</b>
                       <div class="muted xsmall">${x.km != null ? `${num(x.km.toFixed(1))} ${t("km")} • ` : ""}${whenText(x)}${qtyDesc(x) ? " • " + qtyDesc(x) : ""}</div>
                       <div class="xsmall feed-meta">${mins ? `${ic("clock", "xs")} ${fmtDur(mins)}` : ""}${x.mine ? ` <span class="feed-tag">${t("rebook_tag")}</span>` : repeatCache.get(x.customer_id) ? ` <span class="feed-tag">${t("feed_repeat")}</span>` : ""}</div></div>
-                    <div class="feed-net"><div class="xsmall muted">${t("your_net")}</div><b>${money(net)}</b>${ph ? `<div class="xsmall ok-txt">${t("per_hour", { p: money(ph) })}</div>` : ""}
+                    <div class="feed-net">${x.quote_only ? `<b>${t("q_tag")}</b>` : `<div class="xsmall muted">${t("your_net")}</div><b>${money(net)}</b>`}${ph && !x.quote_only ? `<div class="xsmall ok-txt">${t("per_hour", { p: money(ph) })}</div>` : ""}
                       <div class="xsmall muted" data-deadline="${searchDeadline(x)}" data-total="${SEARCH_SEC * 1000}"><span class="cd-time"></span></div></div>
                   </button>`; }).join("")}</div>`;
               $$(".feed-row").forEach((b) => (b.onclick = () => { sel = b.dataset.id; reload(); }));
@@ -3027,7 +3037,7 @@
             // technicians may ask a little above the market price; what people agree on teaches the app the real price
             const base = Number(r.app_price || r.market_price || 0); const max = base ? offerCap(base) : Number(r.offered_price) + 1000; const minOffer = Math.ceil(Number(r.app_price || r.offered_price) * Number(S.settings.min_offer_pct ?? 90) / 100);
             const stepN = Number(r.offered_price) >= 1000 ? 50 : 10;
-            const quick = [1, 2, 3].map((n) => Number(r.offered_price) + n * stepN).filter((v) => v <= max);
+            const quick = r.quote_only ? [] : [1, 2, 3].map((n) => Number(r.offered_price) + n * stepN).filter((v) => v <= max);
             const fee = (Number(r.offered_price) * pctNow) / 100;
             stage.innerHTML = `
               <div class="incoming ${r.mine ? "mine" : ""}">
@@ -3045,13 +3055,13 @@
                     <div class="xsmall muted">${t("cust_since", { d: new Date(brief.member_since).toLocaleDateString(LANG === "ar" ? "ar-EG" : "en-GB", { month: "long", year: "numeric" }) })} • ${brief.late_cancels ? tc("cust_cancels", "cancels", brief.late_cancels) : t("cust_no_cancels")}</div></div></div>` : ""}
                   ${answersHtml(r)}
                   <div>${esc(r.description)}</div>
-                  ${reqLines(r) ? "" : incExcHtml(jobType(r.job_type_id))}
+                  ${reqLines(r) || r.quote_only ? "" : incExcHtml(jobType(r.job_type_id))}
                   ${r.video_path ? `<button class="btn light small vid" data-p="${esc(r.video_path)}" style="margin-top:8px">${ic("play", "sm")} ${t("video_watch")}</button>` : ""}${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
                   <div class="mini-map" id="rmap"></div>
                   ${techEarn(r, Number(r.offered_price), pctNow)}
                   ${r.when_text === "now" ? `<label style="margin-top:4px">${t("eta")}</label>
                   <div class="seg" id="eta">${[15, 30, 45, 60].map((m) => `<button data-m="${m}" class="${m === eta ? "on" : ""}">${num(m)} ${minW(m)}</button>`).join("")}</div>` : `<div class="when-note">${ic("calendar", "sm")} ${t("when_note", { w: whenText(r) })}</div>`}
-                  <button class="btn take" data-p="${r.offered_price}">${t("accept_for", { n: money(r.offered_price) })}</button>
+                  <button class="btn take" data-p="${r.offered_price}">${r.quote_only ? t("q_accept") : t("accept_for", { n: money(r.offered_price) })}</button>
                   ${quick.length ? `<div class="muted small center" style="margin-top:12px">${t("or_offer")}</div>
                     <div class="quick">${quick.map((v) => `<button class="q" data-p="${v}">${money(v)}<small>${t("net_short", { n: money(Math.round(v * (1 - pctNow / 100))) })}</small></button>`).join("")}</div>` : ""}
                   ${FREE() ? "" : `<div class="muted small center" style="margin-top:10px">${t("commission_note", { n: money(fee) })}</div>`}
@@ -3134,7 +3144,7 @@
       </div>
       <div class="kpis">
         <div class="card"><div class="num">${money(sum(done, net))}</div><div class="muted small">${t("all_time")} • ${t("net_earn")}</div></div>
-        <div class="card"><div class="num">${done.length ? money(sum(done, net) / done.length) : "—"}</div><div class="muted small">${t("avg_job")}</div></div>
+        <div class="card"><div class="num">${done.length ? money(sum(done, net) / Math.max(1, done.filter((r) => !r.quote_only).length)) : "—"}</div><div class="muted small">${t("avg_job")}</div></div>
         <div class="card"><div class="num">★ ${num(Number(S.profile.rating_avg || 0).toFixed(1))}</div><div class="muted small">${t("rating")} (${num(S.profile.rating_count || 0)})</div></div>
         <div class="card"><div class="num">${started && done.length ? num(Math.round((done.length / started) * 100)) + "%" : "—"}</div><div class="muted small">${t("completion")}</div></div>
         <div class="card"><div class="num">${money(sum(done, (r) => Number(r.final_price || 0)))}</div><div class="muted small">${t("gross")}</div></div>
@@ -3146,7 +3156,7 @@
           ${svcIcon(r.service, "li-ic")}
           <div class="grow">
             <div class="row between"><b>${esc(jobName(r))}</b>${badge(r.status)}</div>
-            <div class="row between"><span class="muted small">${timeAgo(r.created_at)}${qtyText(r) ? " • " + qtyText(r) : ""}</span><b>${money(r.final_price)}</b></div>
+            <div class="row between"><span class="muted small">${timeAgo(r.created_at)}${qtyText(r) ? " • " + qtyText(r) : ""}</span><b>${r.quote_only ? t("q_tag") : money(r.final_price)}</b></div>
           </div>
         </a>`).join("") : `<div class="empty">${ic("tools")}<div>${t("no_jobs")}</div></div>`);
   }
@@ -3164,7 +3174,7 @@
         if (disposeLive) { disposeLive(); disposeLive = null; }
         const [cpm, cPhone] = await Promise.all([profilesMap([r.customer_id]), getContact(r.id, r.status)]);
         const cust = cpm[r.customer_id] || {};
-        const next = NEXT_STEP[r.status];
+        const next = nextStep(r);
         const jt = reqJob(r);
         const live = LIVE.includes(r.status);
         if (live) startBroadcast(r.id); else if (S.track.reqId === r.id) stopBroadcast();
@@ -3186,15 +3196,15 @@
             <div class="row top">
               ${avatar(cust)}
               <div class="grow"><h3>${esc(cust.full_name || t("the_customer"))}</h3><div class="muted small">${ic("pin", "sm")} ${esc(r.address)}</div></div>
-              <div style="text-align:end"><div class="price-lg">${money(r.final_price)}</div>
+              <div style="text-align:end${r.quote_only ? ";display:none" : ""}"><div class="price-lg">${money(r.final_price)}</div>
                 ${Number(r.credit_used) > 0 ? `<div class="muted xsmall">${t("pay_cash")}: <b>${money(Number(r.final_price) - Number(r.credit_used))}</b></div>` : ""}</div>
             </div>
             ${Number(r.credit_used) > 0 ? `<div class="guide small">${ic("gift", "xs")} ${t("promo_credit_tech", { n: money(r.credit_used) })}</div>` : ""}
-            ${r.final_price && r.status !== "cancelled" ? techEarn(r, Number(r.final_price), r.commission != null && Number(r.final_price) ? Math.round(Number(r.commission) / Number(r.final_price) * 100) : Number(r.repeat_customer ? S.settings.repeat_commission_pct ?? S.settings.commission_pct : S.settings.commission_pct)) : ""}
+            ${(r.final_price || r.quote_only) && r.status !== "cancelled" ? techEarn(r, Number(r.final_price), r.commission != null && Number(r.final_price) ? Math.round(Number(r.commission) / Number(r.final_price) * 100) : Number(r.repeat_customer ? S.settings.repeat_commission_pct ?? S.settings.commission_pct : S.settings.commission_pct)) : ""}
             ${answersHtml(r)}
             <div style="margin-top:10px">${esc(r.description)}</div>
             ${r.video_path ? `<button class="btn light small vid" data-p="${esc(r.video_path)}" style="margin-top:8px">${ic("play", "sm")} ${t("video_watch")}</button>` : ""}${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
-            ${trackStepper(r.status)}
+            ${trackStepper(r.status, r.quote_only)}
             ${r.repeat_customer && !FREE() ? `<div class="repeat-note">${ic("refresh", "xs")} ${t("repeat_job", { n: num(S.settings.repeat_commission_pct) })}</div>` : ""}
             ${CHAT_OPEN.includes(r.status) ? `${!cPhone ? `<div class="lock-note">${ic("shield", "xs")} ${t("phone_locked_t")}</div>` : ""}<div class="row">
               ${callBtn(cPhone, t("call"))}
@@ -3205,7 +3215,7 @@
           ${inspectionClosedHtml(r, "tech")}${qtyCard(r, "tech")}${agreeCard(r, "tech")}
           ${r.inspection_only ? "" : next === "working" && (qtyGate(r) || !r.agreed_at) ? `<button class="btn" disabled>${t(qtyGate(r) ? "qty_gate_btn" : "agree_gate_btn")}</button>` : next === "review" && matList(r).length && !r.parts_mode
             ? `<div class="parts-done wait">${ic("clock", "sm")}<div class="grow"><b>${t("parts_waiting")}</b><div class="xsmall">${t("finish_after_parts")}</div></div></div><button class="btn ok" disabled>${finishBonus(r.final_price, Number(r.commission) || 0) > 0 ? t("next_review_bonus", { n: money(finishBonus(r.final_price, Number(r.commission) || 0)) }) : t("next_review")}</button>`
-            : next ? `<button class="btn ${next === "review" ? "ok" : ""}" id="next">${next === "review" && finishBonus(r.final_price, Number(r.commission) || 0) > 0 ? t("next_review_bonus", { n: money(finishBonus(r.final_price, Number(r.commission) || 0)) }) : t("next_" + next)}</button>` : ""}
+            : next ? `<button class="btn ${next === "review" ? "ok" : ""}" id="next">${next === "review" && finishBonus(r.final_price, Number(r.commission) || 0) > 0 ? t("next_review_bonus", { n: money(finishBonus(r.final_price, Number(r.commission) || 0)) }) : next === "done" ? t("q_done") : t("next_" + next)}</button>` : ""}
           ${r.status === "review" && r.review_hold ? `<div class="card hold-card">
               <div class="row"><div class="li-ic hold-ic">${ic("flag")}</div><div class="grow"><h3>${t("hold_tech_t")}</h3><div class="muted small">${t("hold_tech_sub")}</div></div></div>
               <a class="btn light small" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("hold_read")}</a>
@@ -3216,8 +3226,8 @@
               ${reviewEnd <= Date.now() ? `<button class="btn" id="close">${t("next_done")}</button>` : ""}
             </div>` : ""}
           ${r.status === "done" ? `<div class="card hidden" id="wclaimT" style="border:1.5px solid #F59E0B33"></div>` : ""}
-          ${r.status === "done" ? `<div class="card center">${ic("check", "lg")}<h3>${t("job_done")}</h3>${Number(r.commission) > 0 ? `<div class="muted small">${t("commission_taken", { n: money(r.commission) })}</div>` : ""}
-              <a class="btn light" href="#/receipt/${r.id}">${ic("receipt", "sm")} ${t("view_receipt")}</a></div>` : ""}
+          ${r.status === "done" ? `<div class="card center">${ic("check", "lg")}<h3>${t(r.quote_only ? "q_done" : "job_done")}</h3>${Number(r.commission) > 0 ? `<div class="muted small">${t("commission_taken", { n: money(r.commission) })}</div>` : ""}
+              ${r.quote_only ? "" : `<a class="btn light" href="#/receipt/${r.id}">${ic("receipt", "sm")} ${t("view_receipt")}</a>`}</div>` : ""}
           ${checklist(jt).length && r.status !== "done" ? `<div class="card"><div class="row"><div class="li-ic" style="background:#F1F3F6;color:#0B1526">${ic("shieldok")}</div><div class="grow"><h3>${t("inspect_title")}</h3><div class="muted small">${t("inspect_preview_sub")}</div></div></div>${checklistBlock(jt, false)}</div>` : ""}
           ${r.status !== "cancelled" && (r.status !== "done" || matList(r).length) ? materialsCard(r, "tech") : ""}
 `);
@@ -3226,6 +3236,7 @@
         if (CHAT_OPEN.includes(r.status)) chatBadge(r.id);
         if ($("#next")) $("#next").onclick = (e) => run(e.currentTarget, async () => {
           if (next === "review" && !(await confirmBox(t("review_q"), t("review_sub"), t("review_ok")))) return;
+          if (next === "done" && !(await confirmBox(t("q_done_q"), t("q_done_s"), t("q_done")))) return;
           if (next === "on_the_way") startBroadcast(r.id);
           const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: next });
           if (e2) throw e2;
@@ -3376,8 +3387,10 @@
       }, (e) => toast(t("e_gps"), true), { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
     }
     if ($("#arr")) $("#arr").onclick = (e) => run(e.currentTarget, async () => {
-      const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: "working" });
-      if (e2) throw e2;
+      if (r.status !== "arrived") {
+        const { error: e2 } = await sb.rpc("update_job_status", { p_request: r.id, p_status: "arrived" });
+        if (e2) throw e2;
+      }
       stopBroadcast(); location.hash = "#/job/" + r.id;
     });
   }
@@ -3533,7 +3546,7 @@
         <div class="grow">
           <div class="row between"><b>${esc(jobName(r))}</b>${badge(r.status)}</div>
           <div class="muted small">${ic("user", "sm")} ${esc((ppl[r.customer_id] || {}).full_name || "")} ${r.technician_id ? `• ${ic("tools", "sm")} ${esc((ppl[r.technician_id] || {}).full_name || "")}` : ""} • ${timeAgo(r.created_at)}</div>
-          <div class="small">${money(r.final_price || r.offered_price)} ${r.commission ? `• ${t("commission_n", { n: money(r.commission) })}` : ""}</div>
+          <div class="small">${r.quote_only ? t("q_tag") : money(r.final_price || r.offered_price)} ${r.commission ? `• ${t("commission_n", { n: money(r.commission) })}` : ""}</div>
         </div></div>`).join("") || `<div class="empty">${ic("list")}<div>${t("no_all")}</div></div>`;
     };
     await draw();
@@ -3599,6 +3612,7 @@
       ${Object.keys(SERVICES).map((k) => `<div class="card"><div class="row" style="margin-bottom:6px">${svcIcon(k, "li-ic")}<h3>${svcName(k)}</h3></div>
         <table>${S.jobTypes.filter((j) => j.service === k && !j.archived).map((j) => {
           const a = avg[j.id]; const m = a ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
+          if (j.quote_only) return `<tr><td colspan="3"><b>${esc(jtName(j))}</b><div class="muted small">${t("q_price")}</div></td></tr>`;
           return `<tr>
             <td>${esc(jtName(j))}${j.unit !== "job" ? ` <span class="unit-tag">/${t("u_" + j.unit)}</span>` : ""}<div class="muted small">${m ? t("real_avg", { n: money(m), c: num(a.length) }) : t("no_data")} • ${t("app_n", { n: money(shownMarket(Number(j.market_price))) })}</div></td>
             <td style="width:100px"><input type="number" class="mp" data-id="${j.id}" value="${Number(j.market_price)}" style="padding:10px" /></td>

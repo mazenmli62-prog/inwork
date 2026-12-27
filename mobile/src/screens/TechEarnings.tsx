@@ -57,7 +57,7 @@ export default function TechEarnings() {
       <View style={{ padding: 16 }}>
         <View style={st.kpis}>
           <Kpi value={money(sum(done, net))} label={`${t("all_time")} • ${t("net_earn")}`} />
-          <Kpi value={done.length ? money(sum(done, net) / done.length) : "—"} label={t("avg_job")} />
+          <Kpi value={done.length ? money(sum(done, net) / Math.max(1, done.filter((r) => !r.quote_only).length)) : "—"} label={t("avg_job")} />
           <Kpi value={"★ " + numD(Number(p.rating_avg || 0).toFixed(1))} label={`${t("rating")} (${num(p.rating_count || 0)})`} />
           <Kpi value={started && done.length ? numD(Math.round((done.length / started) * 100)) + "٪" : "—"} label={t("completion")} />
           <Kpi value={money(sum(done, (r) => Number(r.final_price || 0)))} label={t("gross")} />
@@ -70,7 +70,7 @@ export default function TechEarnings() {
             <SvcIcon k={r.service} size={42} />
             <View style={{ flex: 1, gap: 4 }}>
               <View style={st.rowB}><Text style={st.title} numberOfLines={1}>{jobName(r)}</Text><StatusBadge status={r.status} /></View>
-              <View style={st.rowB}><Text style={st.muted}>{timeAgo(r.created_at)}{qtyText(r) ? " • " + qtyText(r) : ""}</Text><Text style={st.price}>{money(r.final_price || 0)}</Text></View>
+              <View style={st.rowB}><Text style={st.muted}>{timeAgo(r.created_at)}{qtyText(r) ? " • " + qtyText(r) : ""}</Text><Text style={st.price}>{r.quote_only ? t("q_tag") : money(r.final_price || 0)}</Text></View>
             </View>
           </Pressable>
         ))}

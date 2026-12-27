@@ -6,18 +6,18 @@ import { sb } from "../supabase";
 import { store } from "../data";
 import { friendlyError, money, numD, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
-import { FLOW, MAT_SUGG, MAT_UNITS, Mat, STEP_OF, feeMax, feeSuggest, fmtQty, matList, matUnit, partsFee, partsTotal } from "../job";
+import { FLOW, FLOW_QUOTE, MAT_SUGG, MAT_UNITS, Mat, STEP_OF, feeMax, feeSuggest, fmtQty, matList, matUnit, partsFee, partsTotal } from "../job";
 import { Button, Chip, ErrorNote, Field } from "./kit";
 import { Icon } from "./svc";
 import { notice } from "./confirm";
 
 // two steps from agreement to the end of the work
-export function TrackStepper({ status }: { status: string }) {
+export function TrackStepper({ status, quote }: { status: string; quote?: boolean }) {
   const idx = STEP_OF[status] ?? -1;
   return (
     <View style={s.track}>
       <View style={s.trackLine}><View style={[s.trackFill, { width: `${Math.max(0, idx) * 50}%` }]} /></View>
-      {FLOW.map((label, i) => (
+      {(quote ? FLOW_QUOTE : FLOW).map((label, i) => (
         <View key={i} style={s.trackStep}>
           <View style={[s.trackDot, i <= idx && s.trackDotOn]}>{i <= idx && <Icon name="check" size={14} color="#fff" />}</View>
           <Text style={[s.trackText, i <= idx && { color: C.ink, fontWeight: "800" }]}>{label}</Text>
