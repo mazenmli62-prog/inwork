@@ -1,11 +1,12 @@
 import { sb } from "./supabase";
-import { jobType, reqLines, store } from "./data";
+import { jobType, reqLines, store, noGuarantee } from "./data";
 import { num, numD, t } from "./i18n";
 
 // Same rules as the web app (app.js): steps, parts, inspection, contact.
 export const NEXT_STEP: Record<string, string> = { assigned: "arrived", on_the_way: "arrived", arrived: "working", working: "review" };
 export const CHAT_OPEN = ["assigned", "on_the_way", "arrived", "working", "review"];
 export const FLOW = ["الفني في الطريق", "المعاينة", "تم العمل"];
+export const FLOW_CLEAN = ["العامل في الطريق", "وصل العامل", "تم التنظيف"];
 export const FLOW_QUOTE = ["الفني في الطريق", "المعاينة", "انتهت المعاينة"];
 // inspection-only requests end when the technician finishes the visit
 export const nextStep = (r: any): string | undefined => (r.quote_only && r.status === "arrived" ? "done" : NEXT_STEP[r.status]);
@@ -13,7 +14,7 @@ export const STEP_OF: Record<string, number> = { assigned: 0, on_the_way: 0, arr
 export const GUARANTEE_DAYS = 30;
 export const reviewSec = (r: any) => (Number(r.review_hours) || 48) * 3600;
 export const reviewEnd = (r: any) => (r.review_at ? new Date(r.review_at).getTime() + reviewSec(r) * 1000 : 0);
-export const guaranteeEnd = (r: any) => (r.done_at && !r.quote_only ? new Date(new Date(r.done_at).getTime() + GUARANTEE_DAYS * 864e5) : null);
+export const guaranteeEnd = (r: any) => (r.done_at && !noGuarantee(r) ? new Date(new Date(r.done_at).getTime() + GUARANTEE_DAYS * 864e5) : null);
 
 // inspection checklist (merged across devices for multi-device requests)
 export const checklistOf = (r: any): string[] => {

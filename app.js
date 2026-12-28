@@ -87,6 +87,7 @@
     flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
     house: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/>',
+    broom: '<path d="M19 3l-7 8"/><path d="M8.5 9.5l5.5 4.8-2 3.2c-2 2.6-5.5 3.5-9 3 2.300-1.600 2.800-3.200 3-5.500.2-2.300.8-4 2.500-5.500z"/><path d="M8 20l1.500-3"/>',
     sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
     washer: '<rect x="4" y="2" width="16" height="20" rx="2"/><circle cx="12" cy="13" r="5"/><path d="M8 6h.01M11 6h.01"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
@@ -96,11 +97,13 @@
   // ---------------- constants ----------------
   const SERVICES = {
     plumbing: "drop", electrical: "bolt", ac: "snow", appliances: "washer", carpentry: "saw", aluminum: "window",
-    painting: "roller", tiling: "grid", gypsum: "ceiling", plastering: "trowel", insulation: "umbrella", demolition: "box",
+    painting: "roller", tiling: "grid", gypsum: "ceiling", plastering: "trowel", insulation: "umbrella", demolition: "box", cleaning: "broom",
   };
   const CORE = ["plumbing", "electrical", "ac", "appliances", "carpentry", "aluminum"];
   const HOME_FIX = ["painting", "tiling", "gypsum", "plastering", "insulation", "demolition"];
-  const GROUPS = [["grp_repairs", CORE], ["grp_home_fix", HOME_FIX]];
+  const GROUPS = [["grp_repairs", CORE], ["grp_home_fix", HOME_FIX], ["grp_clean", ["cleaning"]]];
+  // inspections are priced outside the app, and cleaning has no defect to come back for: neither carries the 30-day guarantee
+  const noGuarantee = (r) => r.quote_only || r.service === "cleaning";
   // The most requested jobs, shown as one-tap shortcuts on the customer home
   const POPULAR = ["معاينة سباكة", "معاينة كهرباء", "معاينة نجارة", "تسليك حوض أو بالوعة", "صيانة وتنظيف تكييف", "كشف عطل أو ماس كهربائي", "تغيير حنفية أو خلاط", "شحن فريون التكييف", "كشف وإصلاح تسريب مياه", "تغيير كالون", "تغيير مفتاح أو بريزة"];
   // Everyday words people use for each trade, so the search understands them
@@ -117,6 +120,7 @@
     plastering: "محاره لياسه حائط شرخ",
     insulation: "عزل سطح تسريب رشح نش مياه سقف",
     demolition: "تعتيل تعتيله شيل نقل تنزيل تطليع تشوين شكاير عمال عامل يوميه رفع اسمنت رمل طوب",
+    cleaning: "نظافه تنضيف تنظيف منظف غسيل مسح كنس تلميع شقه شقق فيلا فلل عامله نظافه",
   };
   const STATUS_CLS = { open: "amber", assigned: "blue", on_the_way: "blue", arrived: "blue", working: "blue", review: "violet", done: "ok", cancelled: "red" };
   const JOB_FLOW = ["assigned", "on_the_way", "arrived", "working", "review", "done"];
@@ -876,7 +880,7 @@
   const floorPrice = (ap) => Math.ceil(ap * S.settings.min_offer_pct / 100);
   const searchDeadline = (r) => new Date(r.search_started_at || r.created_at).getTime() + SEARCH_SEC * 1000;
   const offerDeadline = (o) => new Date(o.updated_at).getTime() + OFFER_SEC * 1000;
-  const guaranteeEnd = (r) => r.done_at && !r.quote_only ? new Date(new Date(r.done_at).getTime() + GUARANTEE_DAYS * 864e5) : null;
+  const guaranteeEnd = (r) => r.done_at && !noGuarantee(r) ? new Date(new Date(r.done_at).getTime() + GUARANTEE_DAYS * 864e5) : null;
   async function profilesMap(ids) {
     ids = [...new Set(ids.filter(Boolean))];
     if (!ids.length) return {};
@@ -924,7 +928,7 @@
   const feeSuggest = (tot) => Math.min(300, Math.max(50, Math.round((tot * 0.15) / 10) * 10));
 
   function materialsCard(r, role) {
-    if (r.quote_only) return "";
+    if (noGuarantee(r)) return "";
     const items = matList(r), tot = partsTotal(r), fee = partsFee(r), withFee = tot + fee, open = ["assigned", "on_the_way", "arrived", "working", "review"].includes(r.status);
     // the customer sees one price per part with the trip already inside it, so the list adds up to one total
     const k = role === "customer" && tot > 0 ? withFee / tot : 1;
@@ -1055,11 +1059,11 @@
     if (!lines && unitOf(j) !== "job") rows.push([t("agree_qty"), `${num(Number(r.quantity))} ${esc(uLabel(j))}`]);
     rows.push([t("agree_price"), money(r.final_price)]);
     if (mats.length) rows.push([t("agree_parts"), `${num(mats.length)} • ${money(partsTotal(r))}`]);
-    rows.push([t("agree_guarantee"), t("agree_guarantee_v")]);
+    if (!noGuarantee(r)) rows.push([t("agree_guarantee"), t("agree_guarantee_v")]);
     return `<div style="margin-top:10px">${rows.map(([k, v]) => `<div class="row between" style="padding:7px 0;border-bottom:1px solid #F1F4F8"><span class="muted small">${k}</span><b class="small">${v}</b></div>`).join("")}</div>${lines ? "" : incExcHtml(j)}`;
   }
   function inspectionClosedHtml(r, role) {
-    return r.inspection_only ? `<div class="card">${qtyHead(t("insp_" + r.inspection_only), t(role === "tech" ? "insp_tech" : "insp_cust", { f: money(r.final_price) }), "check")}</div>` : "";
+    return r.inspection_only ? `<div class="card">${qtyHead(t("insp_" + r.inspection_only), t((role === "tech" ? "insp_tech" : "insp_cust") + (r.service === "cleaning" ? "_cl" : ""), { f: money(r.final_price) }), "check")}</div>` : "";
   }
   function agreeCard(r, role) {
     if (r.quote_only) return "";
@@ -1262,10 +1266,10 @@
   const guaranteeChip = () => `<a href="#/help" class="g-chip">${ic("shieldok", "xs")} ${t("guarantee")}</a>`;
   // two steps from acceptance to the end of the work: on the way → work done
   const STEP_OF = { assigned: 0, on_the_way: 0, arrived: 1, working: 1, review: 2, done: 2 };
-  const trackStepper = (status, quote) => {
+  const trackStepper = (status, quote, service) => {
     const idx = STEP_OF[status] ?? -1;
     return `<div class="track t3"><div class="bar" style="width:${Math.max(0, idx) * 33.34}%"></div>
-      ${t(quote ? "flow_quote" : "flow").map((s, i) => `<div class="st ${i <= idx ? "on" : ""}"><div class="dot">${i <= idx ? ic("check") : ""}</div>${s}</div>`).join("")}
+      ${t(quote ? "flow_quote" : service === "cleaning" ? "flow_clean" : "flow").map((s, i) => `<div class="st ${i <= idx ? "on" : ""}"><div class="dot">${i <= idx ? ic("check") : ""}</div>${s}</div>`).join("")}
     </div>`;
   };
 
@@ -1842,6 +1846,8 @@
           <div class="fx-grid">
             ${CORE.map(svcTile).join("")}
           </div>
+          ${count("cleaning") ? `<div class="sec-h"><span>${t("grp_clean")}</span></div>
+          <a class="wide-card hue-cleaning" href="#/new/cleaning"><div class="fx-ic">${ic("broom")}</div><div class="grow"><b>${t("clean_t")}</b><span>${t("from_price", { p: money(Math.min(...S.jobTypes.filter((j) => j.active && j.service === "cleaning" && !j.quote_only).map(fromPrice))) })}</span></div>${ic("chev", "sm")}</a>` : ""}
           <div class="sec-h"><span>${t("grp_home_fix")}</span></div>
           <div class="fx-grid small">${HOME_FIX.map(svcTile).join("")}</div>
           ${popular.length ? `<div class="sec-h"><span>${t("popular")}</span><span class="muted xsmall">${t("one_tap")}</span></div>
@@ -1923,6 +1929,7 @@
     const files = [];
     const jobs = S.jobTypes.filter((j) => j.service === service && j.active);
     const quoteJob = jobs.find((j) => j.quote_only);
+    const bigCards = !!quoteJob || service === "cleaning";
     const pre = (jobId ? jobs.find((j) => j.id === jobId) : null) || (quoteJob && jobs.length === 1 ? quoteJob : null);
     const repJobs = jobs;
     // jobs priced per device by capacity (AC): the customer can list several devices, each with its own service
@@ -1930,7 +1937,7 @@
     const isMulti = (j) => multiJobs.length > 1 && multiJobs.includes(j);
     let units = null;
     // plumbing, electrical, carpentry: an inspection (one fixed fee) or a technician's day (priced by area)
-    const chip = (j) => quoteJob ? `<button class="chip opt" data-j="${j.id}"><span class="opt-ic">${ic(j.quote_only ? "search" : "calendar")}</span><span class="grow"><b>${esc(jtName(j))}</b><small>${t(j.quote_only ? "q_opt_s" : "day_opt_s")}</small></span><span class="opt-p">${j.quote_only ? "" : `<small>${t("from_lbl")}</small>`}<b>${money(j.quote_only ? j.market_price : fromPrice(j))}</b></span></button>` : `<button class="chip" data-j="${j.id}">${esc(jtName(j))}</button>`;
+    const chip = (j) => bigCards ? `<button class="chip opt" data-j="${j.id}"><span class="opt-ic">${ic(j.quote_only ? "search" : unitOf(j) === "day" ? "calendar" : "home")}</span><span class="grow"><b>${esc(jtName(j))}</b><small>${t(j.quote_only ? "q_opt_s" : unitOf(j) === "day" ? "day_opt_s" : "size_opt_s")}</small></span><span class="opt-p">${j.quote_only ? "" : `<small>${t("from_lbl")}</small>`}<b>${money(j.quote_only ? j.market_price : fromPrice(j))}</b></span></button>` : `<button class="chip" data-j="${j.id}">${esc(jtName(j))}</button>`;
     const [addrRes, techMap] = await Promise.all([
       sb.from("addresses").select("*").eq("user_id", S.profile.id).order("created_at", { ascending: false }),
       prefTech ? profilesMap([prefTech]) : Promise.resolve({}),
@@ -1946,13 +1953,13 @@
       </div>
       <div class="sheet">
         <div class="grab"></div>
-        <div class="row" style="margin-bottom:6px">${backBtn("#/")}${svcIcon(service, "li-ic")}<h3 class="grow" style="font-size:19px">${svcName(service)}</h3>${quoteJob ? `<span class="hidden" id="gChip">${guaranteeChip()}</span>` : guaranteeChip()}</div>
+        <div class="row" style="margin-bottom:6px">${backBtn("#/")}${svcIcon(service, "li-ic")}<h3 class="grow" style="font-size:19px">${svcName(service)}</h3>${quoteJob ? `<span class="hidden" id="gChip">${guaranteeChip()}</span>` : service === "cleaning" ? "" : guaranteeChip()}</div>
         ${pt ? `<div class="rebook-banner">${avatar(pt)}<div class="grow"><b>${esc(pt.full_name)}</b> ${verifiedTag(pt)}<div class="muted small">${t("rebook_with", { n: firstName(pt.full_name) })}</div></div></div>` : ""}
         ${addrs.length ? `<div class="addr-chips">${addrs.map((a) => `<button class="chip addr" data-id="${a.id}">${ic("home", "xs")} ${esc(a.label || a.address.slice(0, 18))}</button>`).join("")}</div>` : ""}
         <div class="muted small">${t("move_map")}</div>
-        <label>${t(quoteJob ? "q_pick" : "job_type")}</label>
+        <label>${t(bigCards ? "q_pick" : "job_type")}</label>
         <div id="jobs">
-          <div class="chips ${quoteJob ? "opts" : ""}">${repJobs.map(chip).join("")}</div>
+          <div class="chips ${bigCards ? "opts" : ""}">${repJobs.map(chip).join("")}</div>
           <div class="job-desc hidden" id="jobDesc"></div>
         </div>
         ${quoteJob ? `<div id="quoteBox" class="hidden">${quoteCard("customer", quoteJob.market_price)}</div>` : ""}
@@ -1972,8 +1979,8 @@
           <div class="center" style="margin-top:8px"><div class="muted small" id="priceLbl">${t("service_price")}</div></div>
           <div class="price-one" id="pv"></div>
           <div class="center" style="margin-top:6px"><span class="save" id="sv"></span></div>
-          <div class="muted small center" style="margin-top:6px">${t("price_one_note")}</div>
-          <div class="muted xsmall center" id="scopeNote" style="margin-top:4px">${t("price_scope_note")}</div>
+          <div class="muted small center" style="margin-top:6px">${t(service === "cleaning" ? "clean_price" : "price_one_note")}</div>
+          <div class="muted xsmall center ${service === "cleaning" ? "hidden" : ""}" id="scopeNote" style="margin-top:4px">${t("price_scope_note")}</div>
           <div id="incExc"></div>
           ${!FREE() && Number(S.profile.credit) > 0 ? `<label class="switch slim" style="margin-top:12px"><span class="toggle sm"><input type="checkbox" id="uc" checked/><i></i></span><span class="grow small">${ic("gift", "xs")} ${t("use_credit", { n: money(S.profile.credit) })}</span></label>` : ""}
         </div>
@@ -1982,18 +1989,18 @@
         <label>${t("describe")}</label>
         <textarea id="desc" placeholder="${t("ph_" + service) !== "ph_" + service ? t("ph_" + service) : t("describe_ph")}"></textarea>
         <div id="sugg"></div>
-        <label>${t("media_t_req")}</label>
-        <div class="muted small" style="margin-bottom:6px">${t("media_sub")}</div>
+        <label>${t(service === "cleaning" ? "media_opt" : "media_t_req")}</label>
+        <div class="muted small" style="margin-bottom:6px">${t(service === "cleaning" ? "media_sub_cl" : "media_sub")}</div>
         <div class="photos"><label class="photo-add wide" for="vidf" style="margin:0" id="vidLbl">${ic("play")}<span id="vidTxt">${t("video_add")}</span></label></div>
         <input id="vidf" type="file" accept="video/*" class="hidden" />
-        <div class="photos" id="prev"><label class="photo-add wide" for="phf" style="margin:0">${ic("camera")}<span>${t("add_photo")}</span></label></div>
+        <div class="photos" id="prev"><label class="photo-add wide" for="phf" style="margin:0">${ic("camera")}<span>${t(service === "cleaning" ? "add_photo_cl" : "add_photo")}</span></label></div>
         <input id="phf" type="file" accept="image/*" multiple class="hidden" />
         <label>${t("address")}</label>
         <div class="street-box">${ic("pin", "sm")}<input id="street" placeholder="${t("street_ph")}" /><span class="street-spin hidden" id="streetSpin"></span></div>
         <input id="addr" class="addr-details" placeholder="${t("details_ph")}" />
         <label class="switch slim" style="margin-top:10px"><span class="toggle sm"><input type="checkbox" id="saveAddr"/><i></i></span><span class="grow small">${t("save_address")}</span></label>
         <input id="addrLbl" placeholder="${t("addr_label_ph")}" style="display:none;margin-top:8px"/>
-        <div class="muted small" id="partsNote" style="margin-top:12px">${t("parts_note")}</div>
+        <div class="muted small" id="partsNote" style="margin-top:12px">${t(service === "cleaning" ? "clean_note" : "parts_note")}</div>
         <div class="sticky-cta"><button class="btn" id="send">${t("find_tech")}</button></div>
       </div>`, true);
 
@@ -2444,12 +2451,12 @@
                 <a href="#/tech/${tp.id}">${avatar(tp, "lg")}</a>
                 <div class="grow"><h3><a class="plain" href="#/tech/${tp.id}">${esc(tp.full_name || t("technician"))}</a> ${verifiedTag(tp)}</h3>
                   <div class="small">${stars(tp.rating_avg, tp.rating_count)} • ${nJobs(tp.jobs_count)}</div>
-                  ${r.quote_only ? "" : guaranteeChip()}</div>
+                  ${noGuarantee(r) ? "" : guaranteeChip()}</div>
                 <div style="text-align:end"><div class="muted xsmall">${t(r.status === "done" ? "you_paid" : "you_pay")}</div><div class="price-lg">${money(cash)}</div>
                   ${partsDue(r) ? `<div class="muted xsmall">${t("incl_parts", { n: money(partsDue(r)) })}</div>` : ""}
                   ${Number(r.credit_used) > 0 ? `<div class="muted xsmall">${t("after_credit")}</div>` : ""}</div>
               </div>
-              ${trackStepper(r.status, r.quote_only)}
+              ${trackStepper(r.status, r.quote_only, r.service)}
               ${CHAT_OPEN.includes(r.status) ? `${!tPhone ? `<div class="lock-note">${ic("shield", "xs")} ${t("phone_locked")}</div>` : ""}<div class="row">
                 ${callBtn(tPhone, t("call_tech"))}
                 <a class="btn light small grow chat-btn" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("chat")} <span class="dot-n hidden" id="chatN"></span></a>
@@ -2473,7 +2480,7 @@
           if (r.status === "done") {
             const { data: rt } = await sb.from("ratings").select("*").eq("request_id", id).maybeSingle();
             const valid = gEnd && gEnd > new Date();
-            body += `<div class="card g-card ${r.quote_only ? "hidden" : ""} ${valid ? "" : "ended"}">
+            body += `<div class="card g-card ${noGuarantee(r) ? "hidden" : ""} ${valid ? "" : "ended"}">
               <div class="row"><div class="g-badge sm">${ic("shieldok")}</div><div class="grow"><b>${t("guarantee")}</b><div class="muted small">${valid ? t("guarantee_until", { d: fmtDate(gEnd) }) : t("guarantee_ended")}</div></div>
               ${valid ? `<button class="btn small light" id="claim" style="width:auto;margin:0">${t("claim_guarantee")}</button>` : ""}</div>
               <div id="wclaim"></div>
@@ -2487,7 +2494,7 @@
                   <textarea id="cm" placeholder="${t("rate_ph")}"></textarea>
                   <button class="btn" id="rate">${t("send_rating")}</button></div>`;
           }
-          if (r.status !== "done") body += materialsCard(r, "customer") + (r.parts_mode === "self" && !r.quote_only ? suppliersBlock(r.service, [r.lat, r.lng]) : "");
+          if (r.status !== "done") body += materialsCard(r, "customer") + (r.parts_mode === "self" && !noGuarantee(r) ? suppliersBlock(r.service, [r.lat, r.lng]) : "");
           else if (matList(r).length) body += materialsCard(r, "customer");
           body += `<div class="card flat row">${ic("pin", "sm")}<div class="grow small muted">${esc(r.address)}</div></div>
             ${["assigned", "on_the_way", "arrived"].includes(r.status) ? `<button class="btn link danger-link" id="cancelJob">${ic("close", "sm")} ${t("cancel_req")}</button>` : ""}
@@ -2586,7 +2593,7 @@
       if ($("#report")) $("#report").onclick = (e) => run(e.currentTarget, () => report("problem", t("problem_q")));
       if ($("#cancelJob")) $("#cancelJob").onclick = (e) => run(e.currentTarget, async () => {
         const fee = Math.min(Number(r.inspection_fee ?? S.settings.inspection_fee ?? 150), Number(r.final_price) || 150);
-        if (!(await confirmBox(t("cancel_q"), r.status === "arrived" ? t("cancel_onsite_sub", { f: money(fee) }) : t("cancel_job_sub"), t("cancel_req"), true))) return;
+        if (!(await confirmBox(t("cancel_q"), r.status === "arrived" ? t(r.service === "cleaning" ? "cancel_onsite_sub_cl" : "cancel_onsite_sub", { f: money(fee) }) : t("cancel_job_sub"), t("cancel_req"), true))) return;
         const { error } = await sb.rpc("cancel_assigned", { p_request: r.id });
         if (error) throw error;
         toast(t("cancelled_ok")); await draw();
@@ -2659,7 +2666,7 @@
           <div class="card tl-card">
             <div class="row between"><b>${esc(jobName(r))}</b><b>${money(r.final_price)}</b></div>
             <div class="muted small">${fmtDate(d)}${qtyText(r) ? " • " + qtyText(r) : ""}${tp.full_name ? " • " + esc(tp.full_name) : ""}</div>
-            <div style="margin-top:6px">${r.quote_only ? "" : gOn ? `<span class="g-chip">${ic("shieldok", "xs")} ${t("guarantee_until", { d: fmtDate(g) })}</span>` : `<span class="badge">${t("guarantee_ended")}</span>`}</div>
+            <div style="margin-top:6px">${noGuarantee(r) ? "" : gOn ? `<span class="g-chip">${ic("shieldok", "xs")} ${t("guarantee_until", { d: fmtDate(g) })}</span>` : `<span class="badge">${t("guarantee_ended")}</span>`}</div>
             <div class="tl-actions">
               <a class="chip-btn" href="#/receipt/${r.id}">${ic("receipt", "xs")} ${t("view_receipt")}</a>
               ${gOn ? `<a class="chip-btn" href="#/req/${r.id}">${ic("shieldok", "xs")} ${t("claim_guarantee")}</a>` : ""}
@@ -2708,7 +2715,7 @@
       <div class="tp-hero">
         ${avatar(tp, "xxl")}
         <h1>${esc(tp.full_name)}</h1>
-        <div>${verifiedTag(tp)} ${guaranteeChip()}</div>
+        <div>${verifiedTag(tp)} ${(tp.services || []).includes("cleaning") ? "" : guaranteeChip()}</div>
         ${tp.area ? `<div class="muted small">${ic("pin", "xs")} ${esc(tp.area)}</div>` : ""}
       </div>
       <div class="kpis three">
@@ -3214,7 +3221,7 @@
             ${answersHtml(r)}
             <div style="margin-top:10px">${esc(r.description)}</div>
             ${r.video_path ? `<button class="btn light small vid" data-p="${esc(r.video_path)}" style="margin-top:8px">${ic("play", "sm")} ${t("video_watch")}</button>` : ""}${r.photos.length ? `<div class="photos">${r.photos.map((u) => `<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" /></a>`).join("")}</div>` : ""}
-            ${trackStepper(r.status, r.quote_only)}
+            ${trackStepper(r.status, r.quote_only, r.service)}
             ${r.repeat_customer && !FREE() ? `<div class="repeat-note">${ic("refresh", "xs")} ${t("repeat_job", { n: num(S.settings.repeat_commission_pct) })}</div>` : ""}
             ${CHAT_OPEN.includes(r.status) ? `${!cPhone ? `<div class="lock-note">${ic("shield", "xs")} ${t("phone_locked_t")}</div>` : ""}<div class="row">
               ${callBtn(cPhone, t("call"))}
@@ -3225,7 +3232,7 @@
           ${inspectionClosedHtml(r, "tech")}${qtyCard(r, "tech")}${agreeCard(r, "tech")}
           ${r.inspection_only ? "" : next === "working" && (qtyGate(r) || !r.agreed_at) ? `<button class="btn" disabled>${t(qtyGate(r) ? "qty_gate_btn" : "agree_gate_btn")}</button>` : next === "review" && matList(r).length && !r.parts_mode
             ? `<div class="parts-done wait">${ic("clock", "sm")}<div class="grow"><b>${t("parts_waiting")}</b><div class="xsmall">${t("finish_after_parts")}</div></div></div><button class="btn ok" disabled>${finishBonus(r.final_price, Number(r.commission) || 0) > 0 ? t("next_review_bonus", { n: money(finishBonus(r.final_price, Number(r.commission) || 0)) }) : t("next_review")}</button>`
-            : next ? `<button class="btn ${next === "review" ? "ok" : ""}" id="next">${next === "review" && finishBonus(r.final_price, Number(r.commission) || 0) > 0 ? t("next_review_bonus", { n: money(finishBonus(r.final_price, Number(r.commission) || 0)) }) : next === "done" ? t("q_done") : t("next_" + next)}</button>` : ""}
+            : next ? `<button class="btn ${next === "review" ? "ok" : ""}" id="next">${next === "review" && finishBonus(r.final_price, Number(r.commission) || 0) > 0 ? t("next_review_bonus", { n: money(finishBonus(r.final_price, Number(r.commission) || 0)) }) : next === "done" ? t("q_done") : t("next_" + next + (next === "arrived" && r.service === "cleaning" ? "_cl" : ""))}</button>` : ""}
           ${r.status === "review" && r.review_hold ? `<div class="card hold-card">
               <div class="row"><div class="li-ic hold-ic">${ic("flag")}</div><div class="grow"><h3>${t("hold_tech_t")}</h3><div class="muted small">${t("hold_tech_sub")}</div></div></div>
               <a class="btn light small" href="#/chat/${r.id}">${ic("chat", "sm")} ${t("hold_read")}</a>

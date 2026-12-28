@@ -333,6 +333,7 @@ a.plain { color: inherit; }
 .svc-gypsum { background: #94A3B8; }
 .svc-insulation { background: #0E7490; }
 .svc-demolition { background: #BE185D; }
+.svc-cleaning { background: #0369A1; }
 
 /* home sheet */
 .home-sheet { max-height: 62vh; overflow-y: auto; }
@@ -850,6 +851,7 @@ h2, h3 { font-weight: 600; }
 .hue-plastering  { --h: #92703F; --hs: #F6F0E6; }
 .hue-insulation  { --h: #0F766E; --hs: #E4F4F2; }
 .hue-demolition  { --h: #BE185D; --hs: #FCE8F1; }
+.hue-cleaning    { --h: #0369A1; --hs: #E3F2FB; }
 .fx-card[class*="hue-"] .fx-ic, .pop-ic[class*="hue-"] { background: var(--hs); color: var(--h); }
 .fx-card[class*="hue-"]:hover { border-color: var(--h); }
 .pop-row { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 6px; margin: 0 -2px; scroll-snap-type: x mandatory; scrollbar-width: none; }
@@ -1086,3 +1088,9 @@ html[dir="ltr"] .track.t3 .bar { right: auto; left: 16.67%; }
 .chip.opt.on .opt-ic { background: #fff; color: #0A7F58; }
 .opt-p { flex: none; }
 .opt-p b { white-space: nowrap; }
+
+/* cleaning: one wide card on the home page */
+.wide-card { display: flex; align-items: center; gap: 12px; padding: 14px; background: #fff; border: 1px solid var(--edge); border-radius: 14px; color: var(--ink); text-decoration: none; }
+.wide-card .fx-ic { flex: none; background: var(--hs); color: var(--h); }
+.wide-card b { display: block; font-size: 15.5px; font-weight: 800; }
+.wide-card span { font-size: 12.5px; color: var(--muted); }

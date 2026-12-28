@@ -29,7 +29,7 @@ export default function TechProfile() {
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         <View style={st.tags}>
           {tp.status === "approved" && <View style={st.tag}><Icon name="check-decagram" size={14} color={C.brandDark} /><Text style={st.tagT}>{t("verified")}</Text></View>}
-          <View style={st.tag}><Icon name="shield-check" size={14} color={C.brandDark} /><Text style={st.tagT}>{t("guarantee")}</Text></View>
+          {!(tp.services || []).includes("cleaning") && <View style={st.tag}><Icon name="shield-check" size={14} color={C.brandDark} /><Text style={st.tagT}>{t("guarantee")}</Text></View>}
         </View>
         <View style={st.kpis}>
           <Kpi value={"★ " + numD(Number(tp.rating_avg || 0).toFixed(1))} label={t("rating")} style={{ width: undefined, flex: 1 }} />

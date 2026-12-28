@@ -13,9 +13,13 @@ export type Profile = { id: string; role: "customer" | "technician" | "admin"; f
 
 export const CORE = ["plumbing", "electrical", "ac", "appliances", "carpentry", "aluminum"];
 export const HOME_FIX = ["painting", "tiling", "gypsum", "plastering", "insulation", "demolition"];
-export const SERVICES = [...CORE, ...HOME_FIX];
+export const CLEANING = ["cleaning"];
+export const SERVICES = [...CORE, ...HOME_FIX, ...CLEANING];
+// inspections are priced outside the app, and cleaning has no defect to come back for: neither carries the 30-day guarantee
+export const noGuarantee = (r: any) => !!r && (r.quote_only || r.service === "cleaning");
 export const POPULAR = ["معاينة سباكة", "معاينة كهرباء", "معاينة نجارة", "تسليك حوض أو بالوعة", "صيانة وتنظيف تكييف", "كشف عطل أو ماس كهربائي", "تغيير حنفية أو خلاط", "شحن فريون التكييف", "كشف وإصلاح تسريب مياه", "تغيير كالون", "تغيير مفتاح أو بريزة"];
 export const SVC_WORDS: Record<string, string> = {
+  cleaning: "نظافه تنضيف تنظيف منظف غسيل مسح كنس تلميع شقه شقق فيلا فلل عامله نظافه",
   demolition: "تعتيل تعتيله شيل نقل تنزيل تطليع تشوين شكاير عمال عامل يوميه رفع اسمنت رمل طوب",
   plumbing: "مياه ميه مية سباك سباكة حنفيه خلاط سيفون بالوعه حوض تسريب تسرب محبس موتور سخان مواسير صرف انسداد مسدود تسليك فلتر",
   electrical: "كهرباء كهربا كهربائي نور لمبه اضاءه نجفه فيشه بريزه مفتاح قاطع لوحه ماس شفاط سلك فصل",

@@ -4,8 +4,8 @@ import { Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Tex
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sb } from "../supabase";
-import { ACTIVE, CORE, HOME_FIX, POPULAR, JobType, jobName, isQuote, jobPrice, searchIssues, store, svcName } from "../data";
-import { nServices, num, t } from "../i18n";
+import { ACTIVE, CORE, HOME_FIX, POPULAR, JobType, jobName, isQuote, fromPrice, jobPrice, searchIssues, store, svcName } from "../data";
+import { money, nServices, num, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
 import { Wordmark } from "../ui/kit";
 import { Icon, SvcIcon } from "../ui/svc";
@@ -128,6 +128,20 @@ export default function CustomerHome() {
             <Text style={st.sec}>{t("grp_repairs")}</Text>
             <View style={st.grid}>{CORE.map((k) => <Tile key={k} k={k} />)}</View>
 
+            {count("cleaning") > 0 && (
+              <>
+                <Text style={st.sec}>{t("grp_clean")}</Text>
+                <Pressable onPress={() => openSvc("cleaning")} style={({ pressed }) => [st.wide, pressed && { transform: [{ scale: 0.98 }] }]} accessibilityRole="button">
+                  <SvcIcon k="cleaning" size={46} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={st.wideT}>{t("clean_t")}</Text>
+                    <Text style={st.rowSub}>{t("from_price", { p: money(Math.min(...jobs.filter((j) => j.service === "cleaning" && !isQuote(j)).map(fromPrice))) })}</Text>
+                  </View>
+                  <Icon name="chevron-left" size={22} color="#94A3B8" />
+                </Pressable>
+              </>
+            )}
+
             <Text style={st.sec}>{t("grp_home_fix")}</Text>
             <View style={st.grid}>{HOME_FIX.map((k) => <Tile key={k} k={k} small />)}</View>
 
@@ -184,6 +198,8 @@ const st = StyleSheet.create({
   secRow: { flexDirection: row, alignItems: "baseline", justifyContent: "space-between", marginTop: 22, marginBottom: 12 },
   secHint: { color: C.muted, fontSize: 12 },
   grid: { flexDirection: row, flexWrap: "wrap", gap: 10 },
+  wide: { flexDirection: row, alignItems: "center", gap: 12, backgroundColor: "#fff", borderRadius: R.lg, padding: 14, borderWidth: 1, borderColor: "#EDF1F5", marginHorizontal: 0 },
+  wideT: { ...rtl, fontSize: 16, fontWeight: "800", color: C.ink },
   tile: { width: "31%", backgroundColor: "#fff", borderRadius: R.lg, paddingVertical: 16, paddingHorizontal: 8, alignItems: "center", gap: 8, borderWidth: 1, borderColor: "#EDF1F5" },
   tileSm: { paddingVertical: 12 },
   tileName: { fontSize: 14, fontWeight: "700", color: C.text, textAlign: "center" },

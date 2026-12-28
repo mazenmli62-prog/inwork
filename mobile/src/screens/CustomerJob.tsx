@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { sb } from "../supabase";
-import { LIVE, profilesMap, store } from "../data";
+import { LIVE, profilesMap, store, noGuarantee } from "../data";
 import { friendlyError, minW, money, nJobs, num, numD, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
 import { CHAT_OPEN, LL, Route, checklistOf, dKm, fetchRoute, fmtDist, getContact, guaranteeEnd, matList, partsDue, reportIssue, reviewEnd, reviewSec } from "../job";
@@ -108,7 +108,7 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
           <View style={{ flex: 1, gap: 4 }}>
             <View style={st.nameRow}><Text style={st.name} numberOfLines={1}>{tech?.full_name || t("technician")}</Text>{tech?.status === "approved" && <Icon name="check-decagram" size={16} color={C.brand} />}</View>
             <View style={st.metaRow}><Stars avg={tech?.rating_avg} count={tech?.rating_count} /><Text style={st.muted}>• {nJobs(tech?.jobs_count)}</Text></View>
-            {!r.quote_only && <View style={st.gChip}><Icon name="shield-check" size={13} color={C.brandDark} /><Text style={st.gChipT}>{t("guarantee")}</Text></View>}
+            {!noGuarantee(r) && <View style={st.gChip}><Icon name="shield-check" size={13} color={C.brandDark} /><Text style={st.gChipT}>{t("guarantee")}</Text></View>}
           </View>
           <View style={{ alignItems: "flex-start" }}>
             <Text style={st.muted}>{t(r.status === "done" ? "you_paid" : "you_pay")}</Text>
@@ -116,7 +116,7 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
             {partsDue(r) > 0 && <Text style={st.muted}>{t("incl_parts", { n: money(partsDue(r)) })}</Text>}
           </View>
         </View>
-        <TrackStepper status={r.status} quote={r.quote_only} />
+        <TrackStepper status={r.status} quote={r.quote_only} service={r.service} />
         {CHAT_OPEN.includes(r.status) && (
           <ContactRow phone={phone} label={t("call_tech")} locked={t("phone_locked")} chatTo={() => router.push({ pathname: "/chat/[id]", params: { id: r.id } })} />
         )}
@@ -164,7 +164,7 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
 
       {r.status === "done" && (
         <>
-          {!r.quote_only && <View style={[st.card, st.gCard, !gValid && { opacity: 0.7 }]}>
+          {!noGuarantee(r) && <View style={[st.card, st.gCard, !gValid && { opacity: 0.7 }]}>
             <View style={st.head}>
               <View style={[st.icBox, { backgroundColor: C.brandSoft }]}><Icon name="shield-check" size={22} color={C.brandDark} /></View>
               <View style={{ flex: 1 }}><Text style={st.h}>{t("guarantee")}</Text><Text style={st.muted}>{gValid && gEnd ? t("guarantee_until", { d: fmtDate(gEnd) }) : t("guarantee_ended")}</Text></View>
@@ -200,13 +200,13 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
         </>
       )}
 
-      {!r.quote_only && (r.status !== "done" || matList(r).length > 0) && <MaterialsCard r={r} role="customer" onChanged={reload} />}
+      {!noGuarantee(r) && (r.status !== "done" || matList(r).length > 0) && <MaterialsCard r={r} role="customer" onChanged={reload} />}
 
       {["assigned", "on_the_way", "arrived"].includes(r.status) && (
         <Button kind="link" title={t("cancel_req")} loading={busy === "cancel"} onPress={() => act("cancel", async () => {
           const onSite = r.status === "arrived";
           const fee = Math.min(Number(r.inspection_fee ?? store.settings.inspection_fee ?? 150), Number(r.final_price) || 150);
-          if (!(await confirmBox(t("cancel_q"), onSite ? t("cancel_onsite_sub", { f: money(fee) }) : t("cancel_job_sub"), t("cancel_req"), "رجوع", true))) return;
+          if (!(await confirmBox(t("cancel_q"), onSite ? t(r.service === "cleaning" ? "cancel_onsite_sub_cl" : "cancel_onsite_sub", { f: money(fee) }) : t("cancel_job_sub"), t("cancel_req"), "رجوع", true))) return;
           const { error } = await sb.rpc("cancel_assigned", { p_request: r.id });
           if (error) throw error;
           notice(t("cancelled_ok"));

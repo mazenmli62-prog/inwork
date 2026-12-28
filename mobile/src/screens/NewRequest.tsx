@@ -40,6 +40,8 @@ export default function NewRequest() {
   // plumbing, electrical, carpentry: the customer picks an inspection (one fixed fee) or a technician's day (priced by area)
   const quoteJob = jobs.find(isQuote);
   const quoteSvc = isQuote(jt);
+  // few items: shown as large cards with their price
+  const bigCards = !!quoteJob || service === "cleaning";
   // trades priced by area (compound / residential): asked once at the top, applied to every item
   const areaSvc = useMemo(() => jobs.some(hasArea), [jobs]);
   const [area, setArea] = useState<number | null>(null);
@@ -279,7 +281,7 @@ export default function NewRequest() {
         <View style={st.head}>
           <SvcIcon k={service} size={42} />
           <Text style={st.title}>{svcName(service)}</Text>
-          {(!quoteJob || (!!jt && !quoteSvc)) && <View style={st.guar}><Icon name="shield-check" size={14} color={C.brandDark} /><Text style={st.guarText}>{t("guarantee")}</Text></View>}
+          {service !== "cleaning" && (!quoteJob || (!!jt && !quoteSvc)) && <View style={st.guar}><Icon name="shield-check" size={14} color={C.brandDark} /><Text style={st.guarText}>{t("guarantee")}</Text></View>}
         </View>
         {prefTech && (
           <View style={st.rebook}>
@@ -304,28 +306,29 @@ export default function NewRequest() {
         )}
         <Text style={st.hint}>{t("move_map")}</Text>
 
-        {!quoteJob ? areaBlock : (
+        {!bigCards ? areaBlock : (
           <>
+            {!quoteJob && areaBlock}
             <Text style={st.label}>{t("q_pick")}</Text>
             <View style={{ gap: 10, marginTop: 8 }}>
               {jobs.map((j) => {
                 const on = jt?.id === j.id, q = isQuote(j);
                 return (
                   <Pressable key={j.id} onPress={() => pick(j)} style={[st.opt, on && st.cardOn]} accessibilityRole="radio" accessibilityState={{ checked: on }}>
-                    <View style={[st.optIc, on && { backgroundColor: "#fff" }]}><Icon name={q ? "clipboard-search-outline" : "calendar-clock"} size={24} color={on ? C.brandDark : C.muted} /></View>
+                    <View style={[st.optIc, on && { backgroundColor: "#fff" }]}><Icon name={(q ? "clipboard-search-outline" : unitOf(j) === "day" ? "calendar-clock" : /فيلا/.test(j.name_ar) ? "home-city-outline" : "home-outline") as any} size={24} color={on ? C.brandDark : C.muted} /></View>
                     <View style={{ flex: 1 }}>
                       <Text style={[st.optT, on && { color: C.brandDark }]}>{j.name_ar}</Text>
-                      <Text style={st.cardS}>{t(q ? "q_opt_s" : "day_opt_s")}</Text>
+                      <Text style={st.cardS}>{t(q ? "q_opt_s" : unitOf(j) === "day" ? "day_opt_s" : "size_opt_s")}</Text>
                     </View>
                     <View style={{ alignItems: "flex-start" }}>
-                      {!q && area == null && <Text style={st.cardS}>{t("from_lbl")}</Text>}
+                      {!q && (area == null || !hasArea(j)) && <Text style={st.cardS}>{t("from_lbl")}</Text>}
                       <Text style={st.optP}>{money(q ? j.market_price : area == null ? fromPrice(j) : fairMarket(j, 1, { AREA: area }, "today"))}</Text>
                     </View>
                   </Pressable>
                 );
               })}
             </View>
-            {!!jt && !quoteSvc && areaBlock}
+            {!!quoteJob && !!jt && !quoteSvc && areaBlock}
           </>
         )}
 
@@ -345,8 +348,8 @@ export default function NewRequest() {
           </View>
         )}
 
-        {quoteJob ? null : <Text style={st.label}>{basket.length ? t("items_next") : t("job_type")}</Text>}
-        {quoteJob ? (quoteSvc ? <QuoteCard role="customer" fee={Number(jt!.market_price)} /> : null) : areaSvc ? (
+        {bigCards ? null : <Text style={st.label}>{basket.length ? t("items_next") : t("job_type")}</Text>}
+        {bigCards ? (quoteSvc ? <QuoteCard role="customer" fee={Number(jt!.market_price)} /> : null) : areaSvc ? (
           <View style={st.cards}>
             {jobs.map((j) => {
               const on = jt?.id === j.id, uu = unitOf(j), off = areaOff(j);
@@ -488,8 +491,8 @@ export default function NewRequest() {
             {market > price && (
               <View style={st.save}><Icon name="check-circle" size={15} color={C.brandDark} /><Text style={st.saveText}>{t("you_save", { n: money(market - price) })}</Text></View>
             )}
-            <Text style={st.priceNote}>{t("price_one_note")}</Text>
-            {!measured && <Text style={st.priceNote}>{t("price_scope_note")}</Text>}
+            <Text style={st.priceNote}>{t(service === "cleaning" ? "clean_price" : "price_one_note")}</Text>
+            {!measured && service !== "cleaning" && <Text style={st.priceNote}>{t("price_scope_note")}</Text>}
             {allLines.length > 1 && <Text style={st.priceNote}>{t("items_one_visit")}</Text>}
             {jt && !units && <IncExc j={jt} />}
           </View>
@@ -526,8 +529,8 @@ export default function NewRequest() {
             <Text style={st.suggNote}>{t("sugg_note")}</Text>
           </View>
         )}
-        <Text style={st.label}>{t(needMedia ? "media_t_req" : "media_t")}</Text>
-        <Text style={st.note}>{t("media_sub")}</Text>
+        <Text style={st.label}>{t(needMedia ? "media_t_req" : (service === "cleaning" ? "media_t_cl" : "media_t"))}</Text>
+        <Text style={st.note}>{t(service === "cleaning" ? "media_sub_cl" : "media_sub")}</Text>
         {video ? (
           <View style={st.videoRow}>
             <Icon name="video" size={22} color={C.brandDark} />
@@ -550,7 +553,7 @@ export default function NewRequest() {
           {photos.length < 3 && (
             <Pressable onPress={addPhoto} style={[st.photoAdd, photos.length === 0 && { flex: 1, flexDirection: row, gap: 8 }]}>
               <Icon name="camera" size={22} color={C.muted} />
-              {photos.length === 0 && <Text style={st.note}>{t("add_photo")}</Text>}
+              {photos.length === 0 && <Text style={st.note}>{t(service === "cleaning" ? "add_photo_cl" : "add_photo")}</Text>}
             </Pressable>
           )}
         </View>
@@ -568,7 +571,7 @@ export default function NewRequest() {
         </View>
         {saveAddr && <Field value={addrLabel} onChangeText={setAddrLabel} placeholder={t("addr_label_ph")} />}
 
-        <Text style={[st.note, { marginTop: 16 }]}>{t(quoteSvc ? "q_card_n" : "parts_note")}</Text>
+        <Text style={[st.note, { marginTop: 16 }]}>{t(quoteSvc ? "q_card_n" : service === "cleaning" ? "clean_note" : "parts_note")}</Text>
         <ErrorNote text={err} />
       </ScrollView>
 

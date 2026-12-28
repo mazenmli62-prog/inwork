@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { sb } from "../supabase";
-import { jobName, jobType, lineSpec, reqLines, store, uLabel, unitOf } from "../data";
+import { jobName, jobType, lineSpec, reqLines, store, uLabel, unitOf, noGuarantee } from "../data";
 import { matList, partsTotal } from "../job";
 import { friendlyError, money, numD, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
@@ -33,7 +33,7 @@ function Summary({ r }: { r: any }) {
   if (lines) (reqLines(r) || []).filter((l) => l.q != null).forEach((l, i) => rows.push([`${numD(i + 1)}.`, lineSpec(l)]));
   rows.push([t("agree_price"), money(r.final_price)]);
   if (mats.length) rows.push([t("agree_parts"), `${numD(mats.length)} • ${money(partsTotal(r))}`]);
-  rows.push([t("agree_guarantee"), t("agree_guarantee_v")]);
+  if (!noGuarantee(r)) rows.push([t("agree_guarantee"), t("agree_guarantee_v")]);
   return (
     <View style={{ marginTop: 10 }}>
       {rows.map(([k, v]) => (
@@ -58,7 +58,7 @@ export function InspectionClosed({ r, role }: { r: any; role: "tech" | "customer
   if (!r.inspection_only) return null;
   return (
     <View style={st.card}>
-      <Head icon="clipboard-check-outline" title={t("insp_" + r.inspection_only)} sub={t(role === "tech" ? "insp_tech" : "insp_cust", { f: money(r.final_price) })} />
+      <Head icon="clipboard-check-outline" title={t("insp_" + r.inspection_only)} sub={t((role === "tech" ? "insp_tech" : "insp_cust") + (r.service === "cleaning" ? "_cl" : ""), { f: money(r.final_price) })} />
     </View>
   );
 }

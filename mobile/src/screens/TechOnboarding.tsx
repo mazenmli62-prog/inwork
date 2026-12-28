@@ -3,7 +3,7 @@ import { signOut } from "../push";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as ImageManipulator from "expo-image-manipulator";
 import { sb } from "../supabase";
-import { CORE, HOME_FIX, store, svcName } from "../data";
+import { CLEANING, CORE, HOME_FIX, store, svcName } from "../data";
 import { friendlyError, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
 import { Button, ErrorNote, Field, Label } from "../ui/kit";
@@ -80,6 +80,7 @@ export default function TechOnboarding({ onDone }: { onDone: () => void }) {
           <Text style={st.muted}>{t("one_trade_note")}</Text>
           <Group title={t("grp_repairs")} list={CORE} />
           <Group title={t("grp_home_fix")} list={HOME_FIX} />
+          <Group title={t("grp_clean")} list={CLEANING} />
           <Label>{t("work_area")}</Label>
           <Field value={area} onChangeText={setArea} placeholder={t("area_ph")} />
           <Label>{t("years")}</Label>

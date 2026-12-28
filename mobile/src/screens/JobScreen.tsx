@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sb } from "../supabase";
 import { VideoButton } from "../ui/video";
 import { TechClaimCard } from "../ui/warranty";
-import { FREE, LIVE, estMinutes, finishBonus, jobName, jobType, jtFactors, lineSpec, optIdx, profilesMap, qtyDesc, reqLines, store, whenText } from "../data";
+import { FREE, LIVE, estMinutes, finishBonus, jobName, jobType, jtFactors, lineSpec, optIdx, profilesMap, qtyDesc, reqLines, store, whenText, noGuarantee } from "../data";
 import { friendlyError, minW, money, num, numD, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
 import { CHAT_OPEN, LL, nextStep, Route, checklistOf, dKm, fetchRoute, fmtDist, getContact, matList, reviewEnd, reviewSec } from "../job";
@@ -145,7 +145,7 @@ export default function JobScreen() {
           <VideoButton path={r.video_path} />
           {Array.isArray(r.photos) && r.photos.length > 0 && <View style={st.photos}>{r.photos.map((u: string) => <Pressable key={u} onPress={() => Linking.openURL(u)}><Image source={{ uri: u }} style={st.photo} /></Pressable>)}</View>}
 
-          <TrackStepper status={r.status} quote={r.quote_only} />
+          <TrackStepper status={r.status} quote={r.quote_only} service={r.service} />
           {CHAT_OPEN.includes(r.status) && (
             <ContactRow phone={phone} label={t("call")} locked={t("phone_locked_t")} chatTo={() => router.push({ pathname: "/chat/[id]", params: { id: r.id } })} />
           )}
@@ -169,7 +169,7 @@ export default function JobScreen() {
           </>
         ) : (
           <Button kind={next === "review" || next === "done" ? "brand" : "dark"} loading={busy === "next"} onPress={step}
-            title={next === "review" && fb > 0 ? t("next_review_bonus", { n: money(fb) }) : next === "done" ? t("q_done") : t("next_" + next)} />
+            title={next === "review" && fb > 0 ? t("next_review_bonus", { n: money(fb) }) : next === "done" ? t("q_done") : t("next_" + next + (next === "arrived" && r.service === "cleaning" ? "_cl" : ""))} />
         ))}
 
         {r.status === "review" && r.review_hold ? (
@@ -213,7 +213,7 @@ export default function JobScreen() {
           </View>
         )}
 
-        {r.status !== "cancelled" && !r.quote_only && (r.status !== "done" || matList(r).length > 0) && <MaterialsCard r={r} role="tech" onChanged={load} />}
+        {r.status !== "cancelled" && !noGuarantee(r) && (r.status !== "done" || matList(r).length > 0) && <MaterialsCard r={r} role="tech" onChanged={load} />}
       </ScrollView>
     </View>
   );

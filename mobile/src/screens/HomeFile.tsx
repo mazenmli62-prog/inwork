@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { sb } from "../supabase";
-import { jobName, jobType, jtName, profilesMap, qtyText, store } from "../data";
+import { jobName, jobType, jtName, profilesMap, qtyText, store, noGuarantee } from "../data";
 import { cnt, fmtDate, money, monthYear, num, t } from "../i18n";
 import { C, R, rtl, row } from "../theme";
 import { guaranteeEnd } from "../job";
@@ -97,7 +97,7 @@ export default function HomeFile({ goHome }: { goHome: () => void }) {
                 <View style={[st.card, { flex: 1, marginTop: 0 }]}>
                   <View style={st.rowB}><Text style={[st.bold, { flex: 1 }]}>{jobName(r)}</Text><Text style={st.price}>{money(r.final_price)}</Text></View>
                   <Text style={st.muted}>{fmtDate(d)}{qtyText(r) ? " • " + qtyText(r) : ""}{tp.full_name ? " • " + tp.full_name : ""}</Text>
-                  {!r.quote_only && <View style={[st.gTag, !gOn && { backgroundColor: C.bg }]}>
+                  {!noGuarantee(r) && <View style={[st.gTag, !gOn && { backgroundColor: C.bg }]}>
                     <Icon name="shield-check" size={13} color={gOn ? C.brandDark : C.muted} />
                     <Text style={[st.gTagT, !gOn && { color: C.muted }]}>{gOn && g ? t("guarantee_until", { d: fmtDate(g) }) : t("guarantee_ended")}</Text>
                   </View>}
