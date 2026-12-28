@@ -44,7 +44,7 @@ export default function MyRequests({ goHome }: { goHome: () => void }) {
               <View style={{ flex: 1, gap: 4 }}>
                 <View style={st.rowB}><Text style={st.title} numberOfLines={1}>{jobName(r)}</Text><StatusBadge status={r.status} /></View>
                 {tp && <Text style={st.tech} numberOfLines={1}>{tp.full_name}</Text>}
-                <View style={st.rowB}><Text style={st.muted}>{timeAgo(r.created_at)}{qtyText(r) ? " • " + qtyText(r) : ""}</Text><Text style={st.price}>{r.quote_only ? t("q_tag") : money(price)}</Text></View>
+                <View style={st.rowB}><Text style={st.muted}>{timeAgo(r.created_at)}{qtyText(r) ? " • " + qtyText(r) : ""}</Text><Text style={st.price}>{money(price)}</Text></View>
               </View>
             </Pressable>
           );

@@ -152,10 +152,8 @@ function TechFeed() {
               <Text style={[st.muted, { textAlign: "center", marginTop: 14 }]}>{t("waiting_customer")}</Text>
               <TimeLeft deadline={offerDeadline(waiting)} style={{ fontSize: 28, textAlign: "center", marginTop: 4 }} />
               <TimeBar deadline={offerDeadline(waiting)} total={OFFER_SEC * 1000} />
-              {r.quote_only ? <Text style={[st.muted, { textAlign: "center", marginTop: 14 }]}>{t("q_tech_t")}</Text> : <>
-                <Text style={[st.muted, { textAlign: "center", marginTop: 14 }]}>{t("your_offer")}</Text>
-                <Text style={st.bigPrice}>{money(waiting.price)}</Text>
-              </>}
+              <Text style={[st.muted, { textAlign: "center", marginTop: 14 }]}>{t(r.quote_only ? "q_fee" : "your_offer")}</Text>
+              <Text style={st.bigPrice}>{money(waiting.price)}</Text>
               <Button kind="link" title={t("withdraw")} loading={busy === "w-" + waiting.id} onPress={() => withdraw(waiting)} />
             </View>
           );
@@ -187,10 +185,8 @@ function TechFeed() {
                     </View>
                   </View>
                   <View style={{ alignItems: "flex-start" }}>
-                    {r.quote_only ? <Text style={[st.netLbl, { fontWeight: "800", color: C.brandDark }]}>{t("q_tag")}</Text> : <>
-                      <Text style={st.netLbl}>{t("your_net")}</Text>
-                      <Text style={st.net}>{money(net)}</Text>
-                    </>}
+                    <Text style={st.netLbl}>{t(r.quote_only ? "q_fee" : "your_net")}</Text>
+                    <Text style={st.net}>{money(net)}</Text>
                     {!!ph && !r.quote_only && <Text style={st.ph}>{t("per_hour", { p: money(ph) })}</Text>}
                     <TimeLeft deadline={searchDeadline(r)} style={{ fontSize: 12, color: C.muted, fontWeight: "600" }} />
                   </View>

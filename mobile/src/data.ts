@@ -105,9 +105,9 @@ export const unitsMarket = (lines: Line[], when: string) => {
 // the catalogue holds the real market price (what the customer pays, what the technician earns);
 // the struck-through reference is that price raised by the settings percentage
 export const shownMarket = (actual: number) => Math.round(actual * (1 + Number(store.settings.discount_pct || 0) / 100) / 10) * 10;
-// inspection only: the technician sets the price after the visit and agrees it with the customer directly, outside the app
+// inspection only, at a fixed fee: the technician sets the repair price after the visit and agrees it with the customer directly, outside the app
 export const isQuote = (x: any) => !!(x && x.quote_only);
-export const jobPrice = (j: JobType) => isQuote(j) ? t("q_price") : t("from_price", { p: money(fairMarket(j, 1, {}, "today")) });
+export const jobPrice = (j: JobType) => isQuote(j) ? t("q_price", { p: money(j.market_price) }) : t("from_price", { p: money(fairMarket(j, 1, {}, "today")) });
 export const isMultiJob = (j: JobType) => jtFactors(j).some((f) => f.k === "HP");
 
 export const reqLines = (r: any): Line[] | null => (r && Array.isArray(r.lines) && r.lines.length ? r.lines : null);

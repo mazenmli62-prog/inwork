@@ -72,7 +72,7 @@ export default function RequestScreen() {
 
   const accept = (o: any) => act("acc-" + o.id, async () => {
     const tp = techs[o.technician_id] || {};
-    if (!(await confirmBox(t("accept_q", { n: tp.full_name || t("technician") }), r.quote_only ? t("q_accept_sub") : t("accept_sub", { p: money(o.price) }), t("accept_ok")))) return;
+    if (!(await confirmBox(t("accept_q", { n: tp.full_name || t("technician") }), t(r.quote_only ? "q_accept_sub" : "accept_sub", { p: money(o.price) }), t("accept_ok")))) return;
     const { error } = await sb.rpc("accept_offer", { p_offer: o.id });
     if (error) throw error;
   });
@@ -120,7 +120,7 @@ export default function RequestScreen() {
           <>
             <View style={st.offersHead}>
               <Text style={st.h2}>{t("offers_n", { c: cnt("offers", live.length) })}</Text>
-              {!r.quote_only && <Text style={st.muted}>{t("your_fare")} <Text style={st.bold}>{money(r.offered_price)}</Text></Text>}
+              <Text style={st.muted}>{t(r.quote_only ? "q_fee" : "your_fare")} <Text style={st.bold}>{money(r.offered_price)}</Text></Text>
             </View>
             {live.map((o, i) => {
               const tp = techs[o.technician_id] || {};
@@ -143,7 +143,7 @@ export default function RequestScreen() {
                       </View>
                     </View>
                     <View style={{ alignItems: "flex-start" }}>
-                      {!r.quote_only && <Text style={st.offerPrice}>{money(o.price)}</Text>}
+                      <Text style={st.offerPrice}>{money(o.price)}</Text>
                       <Text style={[st.diff, above > 0 && { color: C.warn }]}>
                         {r.quote_only ? t("q_offer_ok") : below > 0 ? t("below_yours", { n: money(below) }) : above > 0 ? t("above_yours", { n: money(above) }) : t("same_yours")}
                       </Text>
@@ -181,7 +181,7 @@ export default function RequestScreen() {
             </View>
             {!!near && near.length > 0 && <Text style={[st.mutedC, { fontSize: 12 }]}>{t("near_approx")}</Text>}
             <Text style={st.mutedC}>{r.city ? t("near_city", { c: r.city }) : t("near_city_any")}</Text>
-            {r.quote_only ? null : <View style={st.priceLine}><Text style={st.muted}>{t("service_price")}</Text><Text style={st.priceBrand}>{money(r.offered_price)}</Text></View>}
+            <View style={st.priceLine}><Text style={st.muted}>{t(r.quote_only ? "q_fee" : "service_price")}</Text><Text style={st.priceBrand}>{money(r.offered_price)}</Text></View>
             <Text style={[st.mutedC, { fontSize: 12 }]}>{t(r.quote_only ? "q_search_rule" : "search_rule")}</Text>
           </View>
         )}

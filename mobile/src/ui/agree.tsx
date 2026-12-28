@@ -129,20 +129,27 @@ const st = StyleSheet.create({
   ieT: { ...rtl, flex: 1, fontSize: 13, lineHeight: 19, color: C.text },
 });
 
-// inspection-only requests (plumbing, electrical): no price in the app, for the customer or the technician
-export function QuoteCard({ role }: { role: "customer" | "tech" }) {
+// inspection-only requests (plumbing, electrical): a fixed inspection fee; the repair price is agreed outside the app
+export function QuoteCard({ role, fee }: { role: "customer" | "tech"; fee: number }) {
   return (
     <View style={qc.card}>
+      <View style={qc.top}>
       <View style={qc.ic}><Icon name="clipboard-search-outline" size={24} color={C.brandDark} /></View>
       <View style={{ flex: 1 }}>
         <Text style={qc.t}>{t(role === "tech" ? "q_tech_t" : "q_card_t")}</Text>
         <Text style={qc.s}>{t(role === "tech" ? "q_tech_s" : "q_card_s")}</Text>
       </View>
+      </View>
+      <View style={qc.fee}><Text style={qc.feeL}>{t("q_fee")}</Text><Text style={qc.feeV}>{money(fee)}</Text></View>
     </View>
   );
 }
 const qc = StyleSheet.create({
-  card: { flexDirection: row, alignItems: "center", gap: 12, backgroundColor: C.brandSoft, borderRadius: R.lg, padding: 16, marginTop: 14 },
+  card: { backgroundColor: C.brandSoft, borderRadius: R.lg, padding: 16, marginTop: 14 },
+  top: { flexDirection: row, alignItems: "center", gap: 12 },
+  fee: { flexDirection: row, alignItems: "center", justifyContent: "space-between", backgroundColor: "#fff", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, marginTop: 12 },
+  feeL: { ...rtl, fontSize: 14, fontWeight: "700", color: C.text },
+  feeV: { fontSize: 20, fontWeight: "800", color: C.brandDark },
   ic: { width: 46, height: 46, borderRadius: 14, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
   t: { ...rtl, fontSize: 16, fontWeight: "800", color: C.text },
   s: { ...rtl, fontSize: 13.5, color: C.text, lineHeight: 21, marginTop: 3 },

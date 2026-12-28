@@ -40,11 +40,12 @@ export default function CustomerHome() {
     ]);
   };
 
+  const quoteOf = (k: string) => jobs.find((j) => j.service === k && isQuote(j));
   const Tile = ({ k, small }: { k: string; small?: boolean }) => (
     <Pressable onPress={() => openSvc(k)} style={({ pressed }) => [st.tile, small && st.tileSm, pressed && { transform: [{ scale: 0.97 }] }]}>
       <SvcIcon k={k} size={small ? 38 : 46} />
       <Text style={st.tileName} numberOfLines={1}>{svcName(k)}</Text>
-      {!small && <Text style={st.tileSub}>{jobs.some((j) => j.service === k && isQuote(j)) ? t("q_tile") : nServices(count(k))}</Text>}
+      {!small && <Text style={st.tileSub}>{quoteOf(k) ? jobPrice(quoteOf(k)!) : nServices(count(k))}</Text>}
     </Pressable>
   );
 

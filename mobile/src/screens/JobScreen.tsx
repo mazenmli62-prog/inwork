@@ -132,7 +132,7 @@ export default function JobScreen() {
             </View>}
           </View>
 
-          {r.quote_only ? <View style={{ marginBottom: 12 }}><QuoteCard role="tech" /></View> : <View style={st.earn}>
+          {r.quote_only ? <View style={{ marginBottom: 12 }}><QuoteCard role="tech" fee={Number(r.final_price)} /></View> : <View style={st.earn}>
             <View style={{ flex: 1 }}><Text style={st.earnL}>{t("your_net")}</Text><Text style={st.earnN}>{money(net)}</Text></View>
             {FREE() || !pct ? <View style={st.free}><Text style={st.freeT}>{t("free_launch_tag")}</Text></View>
               : <Text style={st.earnL}>{t("app_fee", { n: num(pct) })} {money(Number(r.commission))}</Text>}

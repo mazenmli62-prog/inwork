@@ -223,7 +223,7 @@ export default function NewRequest() {
         quantity: allLines.length ? allLines.length : units ? units.length : qty, answers: allLines.length ? allLines[0].a : units ? units[0].a : answers,
         lines: allLines.length ? allLines.map((l) => ({ j: l.j, a: l.a, q: l.q })) : units ? units.map((u) => ({ j: u.j, a: u.a })) : null,
         lat: center.lat, lng: center.lng, address, when_text: when, time_slot: when === "now" ? null : slot,
-        offered_price: quoteSvc ? 0 : price, use_credit: false, qty_unsure: measured, in_compound: area === 0, video_path: videoPath, ...(prefTech ? { preferred_tech: prefTech.id } : {}),
+        offered_price: quoteJob ? Number(quoteJob.market_price) : price, use_credit: false, qty_unsure: measured, in_compound: area === 0, video_path: videoPath, ...(prefTech ? { preferred_tech: prefTech.id } : {}),
       };
       const { data, error } = await sb.from("requests").insert(rowData).select().single();
       if (error) throw error;
@@ -317,7 +317,7 @@ export default function NewRequest() {
           </View>
         )}
 
-        {quoteSvc ? <QuoteCard role="customer" /> : <Text style={st.label}>{basket.length ? t("items_next") : t("job_type")}</Text>}
+        {quoteJob ? <QuoteCard role="customer" fee={Number(quoteJob.market_price)} /> : <Text style={st.label}>{basket.length ? t("items_next") : t("job_type")}</Text>}
         {quoteSvc ? null : areaSvc ? (
           <View style={st.cards}>
             {jobs.map((j) => {
@@ -545,10 +545,10 @@ export default function NewRequest() {
       </ScrollView>
 
       <View style={[st.cta, { paddingBottom: insets.bottom + 12 }]}>
-        {hasSel && !needArea && !quoteSvc && (
+        {(quoteSvc || (hasSel && !needArea)) && (
           <View style={st.ctaPrice}>
-            <Text style={st.ctaPriceLbl}>{t(measured ? "price_from_lbl" : "service_price")}</Text>
-            <Text style={st.ctaPriceVal}>{money(price)}</Text>
+            <Text style={st.ctaPriceLbl}>{t(quoteSvc ? "q_fee" : measured ? "price_from_lbl" : "service_price")}</Text>
+            <Text style={st.ctaPriceVal}>{money(quoteJob ? Number(quoteJob.market_price) : price)}</Text>
           </View>
         )}
         <View style={{ flex: 1 }}>

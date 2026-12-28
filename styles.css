@@ -1068,7 +1068,10 @@ html[dir="ltr"] .track.t3 .bar { right: auto; left: 16.67%; }
 .near-pill .ic { color: #0EA371; flex: none; }
 
 /* inspection-only requests (plumbing, electrical) */
-.quote-card { display: flex; align-items: center; gap: 12px; background: #E7F6EF; border-color: transparent; margin-top: 14px; }
+.quote-card { background: #E7F6EF; border-color: transparent; margin-top: 14px; }
+.quote-top { display: flex; align-items: center; gap: 12px; }
+.quote-fee { display: flex; align-items: center; justify-content: space-between; background: #fff; border-radius: 12px; padding: 10px 14px; margin-top: 12px; font-size: 14px; font-weight: 700; }
+.quote-card .quote-fee b { font-size: 20px; color: #0A7F58; }
 .quote-card b { font-size: 16px; }
 .quote-card .small { line-height: 1.7; margin-top: 2px; }
 .quote-ic { flex: none; width: 46px; height: 46px; border-radius: 14px; background: #fff; color: #0A7F58; display: grid; place-items: center; }

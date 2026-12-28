@@ -110,11 +110,11 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
             <View style={st.metaRow}><Stars avg={tech?.rating_avg} count={tech?.rating_count} /><Text style={st.muted}>• {nJobs(tech?.jobs_count)}</Text></View>
             {!r.quote_only && <View style={st.gChip}><Icon name="shield-check" size={13} color={C.brandDark} /><Text style={st.gChipT}>{t("guarantee")}</Text></View>}
           </View>
-          {!r.quote_only && <View style={{ alignItems: "flex-start" }}>
+          <View style={{ alignItems: "flex-start" }}>
             <Text style={st.muted}>{t(r.status === "done" ? "you_paid" : "you_pay")}</Text>
             <Text style={st.price}>{money(cash)}</Text>
             {partsDue(r) > 0 && <Text style={st.muted}>{t("incl_parts", { n: money(partsDue(r)) })}</Text>}
-          </View>}
+          </View>
         </View>
         <TrackStepper status={r.status} quote={r.quote_only} />
         {CHAT_OPEN.includes(r.status) && (
@@ -122,7 +122,7 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
         )}
       </View>
 
-      {r.quote_only && r.status !== "done" && <QuoteCard role="customer" />}
+      {r.quote_only && r.status !== "done" && <QuoteCard role="customer" fee={Number(r.final_price)} />}
       <InspectionClosed r={r} role="customer" />
       {!r.inspection_only && !r.quote_only && <CustomerQtyCard r={r} onDone={reload} />}
       <CustomerAgreement r={r} onDone={reload} />
@@ -204,7 +204,7 @@ export default function CustomerJob({ r, tech, reload }: { r: any; tech: any; re
 
       {["assigned", "on_the_way", "arrived"].includes(r.status) && (
         <Button kind="link" title={t("cancel_req")} loading={busy === "cancel"} onPress={() => act("cancel", async () => {
-          const onSite = r.status === "arrived" && !r.quote_only;
+          const onSite = r.status === "arrived";
           const fee = Math.min(Number(r.inspection_fee ?? store.settings.inspection_fee ?? 150), Number(r.final_price) || 150);
           if (!(await confirmBox(t("cancel_q"), onSite ? t("cancel_onsite_sub", { f: money(fee) }) : t("cancel_job_sub"), t("cancel_req"), "رجوع", true))) return;
           const { error } = await sb.rpc("cancel_assigned", { p_request: r.id });

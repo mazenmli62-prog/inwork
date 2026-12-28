@@ -45,7 +45,7 @@ export default function Receipt() {
         rowH(t("the_customer"), cp.full_name || ""), rowH(svcName(r.service), jobName(r)), qtyText(r) ? rowH(t("qty"), qtyText(r)) : "",
       ].join("");
       const money2 = [
-        r.market_price ? rowH(t("market_ref"), money(r.market_price), "strike") : "", rowH(t("labour"), money(r.final_price)),
+        r.market_price ? rowH(t("market_ref"), money(r.market_price), "strike") : "", rowH(t(r.quote_only ? "q_fee" : "labour"), money(r.final_price)),
         saved > 0 ? rowH(t("you_saved"), money(saved), "green") : "", partsDue(r) > 0 ? rowH(t("parts_line"), money(partsDue(r))) : "",
         Number(r.credit_used) > 0 ? rowH(t("credit_used"), "− " + money(r.credit_used), "green") : "",
       ].join("");
@@ -121,7 +121,7 @@ export default function Receipt() {
           {!!qtyText(r) && <Line k={t("qty")} v={qtyText(r)} />}
           <View style={st.sep} />
           {!!r.market_price && <Line k={t("market_ref")} v={money(r.market_price)} strike />}
-          <Line k={t("labour")} v={money(r.final_price)} />
+          <Line k={t(r.quote_only ? "q_fee" : "labour")} v={money(r.final_price)} />
           {saved > 0 && <Line k={t("you_saved")} v={money(saved)} tone={C.brandDark} />}
           {partsDue(r) > 0 && <Line k={t("parts_line")} v={money(partsDue(r))} />}
           {Number(r.credit_used) > 0 && <Line k={t("credit_used")} v={"− " + money(r.credit_used)} tone={C.brandDark} />}
