@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { sb } from "../supabase";
 import { profilesMap, store, svcName } from "../data";
@@ -42,6 +42,14 @@ export default function TechProfile() {
           <View style={[st.tags, { marginTop: 8 }]}>{(tp.services || []).map((k: string) => <View key={k} style={st.tag}><Text style={st.tagT}>{svcName(k)}</Text></View>)}</View>
           {!!tp.created_at && <Text style={[st.muted, { marginTop: 10 }]}>{t("member_since", { d: fmtDate(tp.created_at) })}</Text>}
         </View>
+        {(tp.work_photos || []).length > 0 && (
+          <>
+            <Text style={st.h2}>{t("work_t")}</Text>
+            <View style={[st.tags, { marginTop: 10 }]}>
+              {tp.work_photos.map((u: string) => <Pressable key={u} onPress={() => Linking.openURL(u)} style={st.work} accessibilityRole="imagebutton"><Image source={{ uri: u }} style={st.workI} /></Pressable>)}
+            </View>
+          </>
+        )}
         <Text style={st.h2}>{t("reviews")}</Text>
         {rts.length ? (
           <>
@@ -72,6 +80,8 @@ const st = StyleSheet.create({
   tagT: { fontSize: 12.5, fontWeight: "700", color: C.brandDark },
   kpis: { flexDirection: row, gap: 8, marginTop: 14 },
   card: { backgroundColor: "#fff", borderRadius: R.lg, padding: 14, marginTop: 10, borderWidth: 1, borderColor: "#EDF1F5" },
+  work: { width: "31.5%", aspectRatio: 1 },
+  workI: { width: "100%", height: "100%", borderRadius: 14, backgroundColor: "#E8EDF2" },
   body: { ...rtl, fontSize: 14.5, color: C.text, lineHeight: 22 },
   muted: { ...rtl, fontSize: 12.5, color: C.muted },
   h2: { ...rtl, fontSize: 18, fontWeight: "800", color: C.text, marginTop: 20 },

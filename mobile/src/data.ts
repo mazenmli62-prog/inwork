@@ -14,6 +14,10 @@ export type Profile = { id: string; role: "customer" | "technician" | "admin"; f
 export const CORE = ["plumbing", "electrical", "ac", "appliances", "carpentry", "aluminum"];
 export const HOME_FIX = ["painting", "tiling", "gypsum", "plastering", "insulation", "demolition"];
 export const CLEANING = ["cleaning"];
+// one trade each, except that a plumber may also take insulation and leaks
+const PAIR = ["plumbing", "insulation"];
+export const toggleTrade = (cur: string[], k: string) => cur.includes(k) ? cur.filter((x) => x !== k) : cur.length && [...cur, k].every((x) => PAIR.includes(x)) ? PAIR : [k];
+export const MIN_WORK = 3, MAX_WORK = 8;
 export const SERVICES = [...CORE, ...HOME_FIX, ...CLEANING];
 // inspections are priced outside the app, and cleaning has no defect to come back for: neither carries the 30-day guarantee
 export const noGuarantee = (r: any) => !!r && (r.quote_only || r.service === "cleaning");
@@ -204,7 +208,7 @@ export function distanceKm(a1?: number | null, o1?: number | null, a2?: number |
 export async function profilesMap(ids: string[]) {
   ids = [...new Set(ids.filter(Boolean))];
   if (!ids.length) return {} as Record<string, any>;
-  const { data } = await sb.from("profiles").select("id,role,status,full_name,rating_avg,rating_count,jobs_count,lat,lng,avatar_url,years_exp,area,services,created_at").in("id", ids);
+  const { data } = await sb.from("profiles").select("id,role,status,full_name,rating_avg,rating_count,jobs_count,lat,lng,avatar_url,years_exp,area,services,bio,work_photos,created_at").in("id", ids);
   const map: Record<string, any> = {};
   (data || []).forEach((p: any) => (map[p.id] = p));
   return map;

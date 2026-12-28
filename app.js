@@ -309,6 +309,7 @@
     if (/AREA_UNAVAILABLE/.test(m)) return t("e_area_na");
     if (/WARRANTY_OPEN|reports_one_open_warranty/.test(m)) return t("e_w_open");
     if (/WARRANTY_ENDED/.test(m)) return t("e_w_ended");
+    if (/WORK_PHOTOS/.test(m)) return t("e_work", { n: num(3) });
     if ((x = m.match(/PRICE_TOO_LOW:(\d+)/))) return t("e_low", { n: money(x[1]) });
     if ((x = m.match(/PRICE_ABOVE_MARKET:(\d+)/))) return t("e_high", { n: money(x[1]) });
     if (/TECH_BALANCE/.test(m)) return t("e_tech_bal");
@@ -884,7 +885,7 @@
   async function profilesMap(ids) {
     ids = [...new Set(ids.filter(Boolean))];
     if (!ids.length) return {};
-    const { data } = await sb.from("profiles").select("id,role,status,full_name,rating_avg,rating_count,jobs_count,lat,lng,avatar_url,years_exp,area,services,bio,created_at").in("id", ids);
+    const { data } = await sb.from("profiles").select("id,role,status,full_name,rating_avg,rating_count,jobs_count,lat,lng,avatar_url,years_exp,area,services,bio,work_photos,created_at").in("id", ids);
     const map = {};
     (data || []).forEach((p) => (map[p.id] = p));
     return map;
@@ -2728,6 +2729,7 @@
         <div class="chips">${(tp.services || []).map((k) => `<span class="chip on">${ic(SERVICES[k] || "tools", "xs")} ${svcName(k)}</span>`).join("")}</div>
         <div class="muted xsmall" style="margin-top:10px">${t("member_since", { d: fmtDate(tp.created_at) })}</div>
       </div>
+      ${(tp.work_photos || []).length ? `<h2>${t("work_t")}</h2><div class="photos">${tp.work_photos.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${t("work_t")}"/></a>`).join("")}</div>` : ""}
       <h2>${t("reviews")}</h2>
       ${(rts || []).length ? `<div class="card">
           ${dist.map(([s, n]) => `<div class="dist"><span>${num(s)} ★</span><div class="dist-bar"><i style="width:${(n / total) * 100}%"></i></div><span class="muted small">${num(n)}</span></div>`).join("")}
@@ -2859,27 +2861,59 @@
       <div class="card">
         <label style="margin-top:0">${t("your_trade")}</label><div class="muted xsmall" style="margin:-4px 0 6px">${t("one_trade_note")}</div>
         ${GROUPS.map(([g, list]) => `<div class="grp-h">${t(g)}</div><div class="tiles" id="svcs-${g}">${list.map((k) => `<div class="tile pick ${chosen.has(k) ? "on" : ""}" data-s="${k}">${svcIcon(k, "tile-ic")}<span>${svcName(k)}</span></div>`).join("")}</div>`).join("")}
+        <button type="button" class="add-trade hidden" id="addInsul">${svcIcon("insulation", "tile-ic")}<b class="grow">${t("add_insul")}</b>${ic("plus", "sm")}</button>
         <label>${t("work_area")}</label><input id="area" placeholder="${t("area_ph")}" value="${esc(p.area)}" />
         <label>${t("years")}</label><input id="yrs" type="number" inputmode="numeric" min="0" max="60" value="${p.years_exp ?? ""}" />
+        <div id="workBox" class="hidden">
+          <label>${t("work_t")}</label>
+          <div class="muted small" style="margin-bottom:8px">${t("work_sub", { n: num(3) })}</div>
+          <div class="photos" id="workPrev"></div>
+          <input id="workf" type="file" accept="image/*" multiple class="hidden" />
+          <div class="muted small" id="workN" style="margin-top:6px"></div>
+          <label>${t("work_bio")}</label><textarea id="workBio" rows="2" maxlength="300" placeholder="${t("work_bio_ph")}">${esc(p.bio || "")}</textarea>
+        </div>
         <label>${t("id_photos")}</label>
         ${photoTile("idf", t("id_front"))}
         ${photoTile("idb", t("id_back"))}
         <div class="card flat row" style="margin-top:12px">${ic("shield")}<div class="muted small">${t("id_note")}</div></div>
         <button class="btn" id="go">${t("submit_review")}</button>
       </div>`);
-    // one trade per pro
-    $$(".tile.pick").forEach((b) => (b.onclick = () => {
-      chosen.clear(); chosen.add(b.dataset.s);
-      $$(".tile.pick").forEach((x) => x.classList.toggle("on", x === b));
-    }));
+    // one trade each, except that a plumber may also take insulation and leaks; every trade but cleaning shows earlier work
+    const PAIR = ["plumbing", "insulation"], MAX_WORK = 8;
+    let works = [];
+    const needWork = () => chosen.size > 0 && !chosen.has("cleaning");
+    const paintTrades = () => {
+      $$(".tile.pick").forEach((x) => x.classList.toggle("on", chosen.has(x.dataset.s)));
+      $("#addInsul").classList.toggle("hidden", !(chosen.size === 1 && chosen.has("plumbing")));
+      $("#workBox").classList.toggle("hidden", !needWork());
+    };
+    const toggle = (k) => {
+      if (chosen.has(k)) chosen.delete(k);
+      else { if (!(chosen.size && [...chosen, k].every((x) => PAIR.includes(x)))) chosen.clear(); chosen.add(k); }
+      paintTrades();
+    };
+    $$(".tile.pick").forEach((b) => (b.onclick = () => toggle(b.dataset.s)));
+    $("#addInsul").onclick = () => toggle("insulation");
+    const paintWorks = () => {
+      $("#workPrev").innerHTML = works.map((w, i) => `<div class="work-ph"><img src="${w.url}" alt=""/><button type="button" data-i="${i}" aria-label="${t("cancel")}">${ic("close", "xs")}</button></div>`).join("")
+        + (works.length < MAX_WORK ? `<label class="photo-add" for="workf" style="margin:0">${ic("camera")}<span class="xsmall">${t("work_add")}</span></label>` : "");
+      $("#workN").textContent = t("work_count", { a: num(works.length), b: num(3) });
+      $("#workN").classList.toggle("ok-txt", works.length >= 3);
+      $$("#workPrev button").forEach((b) => (b.onclick = () => { works.splice(Number(b.dataset.i), 1); paintWorks(); }));
+    };
+    $("#workf").onchange = () => { works = works.concat([...$("#workf").files].map((f) => ({ f, url: URL.createObjectURL(f) }))).slice(0, MAX_WORK); $("#workf").value = ""; paintWorks(); };
+    paintTrades(); paintWorks();
     bindPhotoTile("idf"); bindPhotoTile("idb");
     $("#go").onclick = (e) => run(e.currentTarget, async () => {
       if (!chosen.size) throw new Error(t("e_trade"));
       if (!$("#area").value.trim()) throw new Error(t("e_area"));
+      if (needWork() && works.length < 3) throw new Error(t("e_work", { n: num(3) }));
       if (!$("#idf").files[0] || !$("#idb").files[0]) throw new Error(t("e_ids"));
       const f = await upload("private", $("#idf").files[0], "id_front");
       const b = await upload("private", $("#idb").files[0], "id_back");
-      const upd = { services: [...chosen], area: $("#area").value.trim(), id_front_path: f, id_back_path: b };
+      const work_photos = [];
+      if (needWork()) for (let i = 0; i < works.length; i++) work_photos.push(publicUrl(await upload("photos", works[i].f, "work" + i)));
+      const upd = { services: [...chosen], work_photos, bio: needWork() ? $("#workBio").value.trim() : "", area: $("#area").value.trim(), id_front_path: f, id_back_path: b };
       if ($("#yrs").value !== "") upd.years_exp = Math.max(0, Math.min(60, Number($("#yrs").value)));
       const { error } = await sb.from("profiles").update(upd).eq("id", p.id);
       if (error) throw error;
@@ -3510,6 +3544,8 @@
         </div>
         <div class="small" style="margin-top:6px">${stars(x.rating_avg, x.rating_count)} • ${nJobs(x.jobs_count)} • ${t("balance_n", { n: money(x.wallet_balance) })} ${flagged ? `<span class="badge red">${t("low_rating")}</span>` : ""}</div>
         ${so.up ? `<div class="small ${manyUps ? "" : "muted"}" style="margin-top:4px">${t("scope_ups", { a: num(so.up), b: num(so.n) })} ${manyUps ? `<span class="badge amber">${t("scope_ups_flag")}</span>` : ""}</div>` : ""}
+        ${x.bio ? `<div class="muted small" style="margin-top:6px">${esc(x.bio)}</div>` : ""}
+        ${(x.work_photos || []).length ? `<div class="small" style="margin-top:10px"><b>${t("work_t")}</b></div><div class="photos">${x.work_photos.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}"/></a>`).join("")}</div><div class="small" style="margin-top:10px"><b>${t("id_photos")}</b></div>` : ""}
         <div class="photos">${f ? `<a href="${f}" target="_blank"><img src="${f}"/></a>` : ""}${b ? `<a href="${b}" target="_blank"><img src="${b}"/></a>` : ""}</div>
         <div class="row" style="margin-top:10px">
           ${x.status !== "approved" ? `<button class="btn ok small grow st" data-id="${x.id}" data-s="approved">${t("activate")}</button>` : ""}

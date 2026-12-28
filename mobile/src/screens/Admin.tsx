@@ -74,6 +74,16 @@ export function AdminTechs() {
               {x.sc.n >= 5 && x.sc.up / x.sc.n > 0.4 && <View style={[st.badge, { backgroundColor: C.warnSoft }]}><Text style={[st.badgeT, { color: C.warn }]}>{t("scope_ups_flag")}</Text></View>}
             </View>
           )}
+          {!!x.bio && <Text style={[st.muted, { marginTop: 8 }]}>{x.bio}</Text>}
+          {(x.work_photos || []).length > 0 && (
+            <>
+              <Text style={[st.small, { marginTop: 10 }]}>{t("work_t")}</Text>
+              <View style={[st.rowC, { marginTop: 6, flexWrap: "wrap" }]}>
+                {x.work_photos.map((u: string) => <Pressable key={u} onPress={() => Linking.openURL(u)}><Image source={{ uri: u }} style={st.id} /></Pressable>)}
+              </View>
+              <Text style={[st.small, { marginTop: 10 }]}>{t("id_photos")}</Text>
+            </>
+          )}
           {(x.f || x.b) && (
             <View style={[st.rowC, { marginTop: 10 }]}>
               {[x.f, x.b].filter(Boolean).map((u: string) => <Pressable key={u} onPress={() => Linking.openURL(u)}><Image source={{ uri: u }} style={st.id} /></Pressable>)}
