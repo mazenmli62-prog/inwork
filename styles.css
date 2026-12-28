@@ -1075,3 +1075,14 @@ html[dir="ltr"] .track.t3 .bar { right: auto; left: 16.67%; }
 .quote-card b { font-size: 16px; }
 .quote-card .small { line-height: 1.7; margin-top: 2px; }
 .quote-ic { flex: none; width: 46px; height: 46px; border-radius: 14px; background: #fff; color: #0A7F58; display: grid; place-items: center; }
+
+/* inspection or day rate: two large choices */
+.chips.opts { flex-direction: column; gap: 10px; }
+.chip.opt { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px; border-radius: 18px; text-align: start; background: #fff; color: var(--ink); }
+.chip.opt.on { background: #E7F6EF; border-color: var(--brand); color: var(--ink); box-shadow: inset 0 0 0 1px var(--brand); }
+.chip.opt b { display: block; font-size: 16px; font-weight: 800; }
+.chip.opt small { display: block; font-size: 12px; color: #64748B; margin-top: 2px; font-weight: 500; }
+.opt-ic { flex: none; width: 46px; height: 46px; border-radius: 14px; background: #F1F3F6; display: grid; place-items: center; }
+.chip.opt.on .opt-ic { background: #fff; color: #0A7F58; }
+.opt-p { flex: none; }
+.opt-p b { white-space: nowrap; }

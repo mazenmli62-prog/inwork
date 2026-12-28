@@ -14,7 +14,7 @@ export type Profile = { id: string; role: "customer" | "technician" | "admin"; f
 export const CORE = ["plumbing", "electrical", "ac", "appliances", "carpentry", "aluminum"];
 export const HOME_FIX = ["painting", "tiling", "gypsum", "plastering", "insulation", "demolition"];
 export const SERVICES = [...CORE, ...HOME_FIX];
-export const POPULAR = ["معاينة سباكة", "معاينة كهرباء", "تسليك حوض أو بالوعة", "صيانة وتنظيف تكييف", "كشف عطل أو ماس كهربائي", "تغيير حنفية أو خلاط", "شحن فريون التكييف", "كشف وإصلاح تسريب مياه", "تغيير كالون", "تغيير مفتاح أو بريزة"];
+export const POPULAR = ["معاينة سباكة", "معاينة كهرباء", "معاينة نجارة", "تسليك حوض أو بالوعة", "صيانة وتنظيف تكييف", "كشف عطل أو ماس كهربائي", "تغيير حنفية أو خلاط", "شحن فريون التكييف", "كشف وإصلاح تسريب مياه", "تغيير كالون", "تغيير مفتاح أو بريزة"];
 export const SVC_WORDS: Record<string, string> = {
   demolition: "تعتيل تعتيله شيل نقل تنزيل تطليع تشوين شكاير عمال عامل يوميه رفع اسمنت رمل طوب",
   plumbing: "مياه ميه مية سباك سباكة حنفيه خلاط سيفون بالوعه حوض تسريب تسرب محبس موتور سخان مواسير صرف انسداد مسدود تسليك فلتر",
@@ -107,7 +107,9 @@ export const unitsMarket = (lines: Line[], when: string) => {
 export const shownMarket = (actual: number) => Math.round(actual * (1 + Number(store.settings.discount_pct || 0) / 100) / 10) * 10;
 // inspection only, at a fixed fee: the technician sets the repair price after the visit and agrees it with the customer directly, outside the app
 export const isQuote = (x: any) => !!(x && x.quote_only);
-export const jobPrice = (j: JobType) => isQuote(j) ? t("q_price", { p: money(j.market_price) }) : t("from_price", { p: money(fairMarket(j, 1, {}, "today")) });
+// lowest price of one unit across the areas the item is priced for
+export const fromPrice = (j: JobType) => { const f = jtFactors(j).find((x) => x.k === "AREA"); return Math.min(...(f ? f.o.map((_, i) => fairMarket(j, 1, { AREA: i }, "today")) : [fairMarket(j, 1, {}, "today")])); };
+export const jobPrice = (j: JobType) => isQuote(j) ? t("q_price", { p: money(j.market_price) }) : t("from_price", { p: money(fromPrice(j)) });
 export const isMultiJob = (j: JobType) => jtFactors(j).some((f) => f.k === "HP");
 
 export const reqLines = (r: any): Line[] | null => (r && Array.isArray(r.lines) && r.lines.length ? r.lines : null);

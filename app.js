@@ -102,7 +102,7 @@
   const HOME_FIX = ["painting", "tiling", "gypsum", "plastering", "insulation", "demolition"];
   const GROUPS = [["grp_repairs", CORE], ["grp_home_fix", HOME_FIX]];
   // The most requested jobs, shown as one-tap shortcuts on the customer home
-  const POPULAR = ["معاينة سباكة", "معاينة كهرباء", "تسليك حوض أو بالوعة", "صيانة وتنظيف تكييف", "كشف عطل أو ماس كهربائي", "تغيير حنفية أو خلاط", "شحن فريون التكييف", "كشف وإصلاح تسريب مياه", "تغيير كالون", "تغيير مفتاح أو بريزة"];
+  const POPULAR = ["معاينة سباكة", "معاينة كهرباء", "معاينة نجارة", "تسليك حوض أو بالوعة", "صيانة وتنظيف تكييف", "كشف عطل أو ماس كهربائي", "تغيير حنفية أو خلاط", "شحن فريون التكييف", "كشف وإصلاح تسريب مياه", "تغيير كالون", "تغيير مفتاح أو بريزة"];
   // Everyday words people use for each trade, so the search understands them
   const SVC_WORDS = {
     plumbing: "مياه ميه مية سباك سباكة حنفيه خلاط سيفون بالوعه حوض تسريب تسرب محبس موتور سخان مواسير صرف انسداد مسدود تسليك فلتر",
@@ -1705,7 +1705,9 @@
   const nServices = (n) => LANG === "en" ? t("n_services", { n: num(n) }) : n === 1 ? "خدمة واحدة" : n === 2 ? "خدمتان" : n <= 10 ? `${num(n)} خدمات` : `${num(n)} خدمة`;
   const nJobs = (n) => { n = Number(n) || 0; return LANG === "en" ? `${num(n)} ${t("jobs")}` : n === 0 ? "لا أعمال بعد" : n === 1 ? "عمل واحد" : n === 2 ? "عملان" : n <= 10 ? `${num(n)} أعمال` : `${num(n)} عملًا`; };
   const jobHref = (j) => `#/new/${j.service}/job/${j.id}`;
-  const jobPrice = (j) => j.quote_only ? t("q_price", { p: money(j.market_price) }) : t("from_price", { p: money(fairMarket(j, 1, {}, "today").market) });
+  // lowest price of one unit across the areas the item is priced for
+  const fromPrice = (j) => { const f = jtFactors(j).find((x) => x.k === "AREA"); return Math.min(...(f ? f.o.map((_, i) => fairMarket(j, 1, { AREA: i }, "today").market) : [fairMarket(j, 1, {}, "today").market])); };
+  const jobPrice = (j) => j.quote_only ? t("q_price", { p: money(j.market_price) }) : t("from_price", { p: money(fromPrice(j)) });
   // Everyday Egyptian words for each job, so a customer can describe the problem in their own words
   const JOB_HINTS = {
     "تركيب وتوصيل غسالة (مياه وصرف)": "تركيب توصيل وصل وصله غساله جديده خرطوم صرف دخول مياه تركيب الغساله",
@@ -1823,7 +1825,7 @@
   async function viewCustomerHome() {
     const popular = POPULAR.map((n) => S.jobTypes.find((j) => j.active && j.name_ar === n)).filter(Boolean);
     const count = (k) => S.jobTypes.filter((j) => j.active && j.service === k).length;
-    const svcTile = (k) => `<a class="fx-card hue-${k}" href="#/new/${k}"><div class="fx-ic">${ic(SERVICES[k])}</div><b>${svcName(k)}</b><span>${((q) => q ? jobPrice(q) : nServices(count(k)))(S.jobTypes.find((j) => j.active && j.service === k && j.quote_only))}</span></a>`;
+    const svcTile = (k) => `<a class="fx-card hue-${k}" href="#/new/${k}"><div class="fx-ic">${ic(SERVICES[k])}</div><b>${svcName(k)}</b><span>${S.jobTypes.some((j) => j.active && j.service === k && j.quote_only) ? t("q_tile") : nServices(count(k))}</span></a>`;
     render(`
       <div id="hmap" class="map-full"></div>
       <div class="sheet floating home-sheet">
@@ -1921,13 +1923,14 @@
     const files = [];
     const jobs = S.jobTypes.filter((j) => j.service === service && j.active);
     const quoteJob = jobs.find((j) => j.quote_only);
-    const pre = quoteJob || (jobId ? jobs.find((j) => j.id === jobId) : null);
-    const repJobs = quoteJob ? [quoteJob] : jobs;
+    const pre = (jobId ? jobs.find((j) => j.id === jobId) : null) || (quoteJob && jobs.length === 1 ? quoteJob : null);
+    const repJobs = jobs;
     // jobs priced per device by capacity (AC): the customer can list several devices, each with its own service
     const multiJobs = jobs.filter((j) => jtFactors(j).some((f) => f.k === "HP"));
     const isMulti = (j) => multiJobs.length > 1 && multiJobs.includes(j);
     let units = null;
-    const chip = (j) => `<button class="chip" data-j="${j.id}">${esc(jtName(j))}</button>`;
+    // plumbing, electrical, carpentry: an inspection (one fixed fee) or a technician's day (priced by area)
+    const chip = (j) => quoteJob ? `<button class="chip opt" data-j="${j.id}"><span class="opt-ic">${ic(j.quote_only ? "search" : "calendar")}</span><span class="grow"><b>${esc(jtName(j))}</b><small>${t(j.quote_only ? "q_opt_s" : "day_opt_s")}</small></span><span class="opt-p">${j.quote_only ? "" : `<small>${t("from_lbl")}</small>`}<b>${money(j.quote_only ? j.market_price : fromPrice(j))}</b></span></button>` : `<button class="chip" data-j="${j.id}">${esc(jtName(j))}</button>`;
     const [addrRes, techMap] = await Promise.all([
       sb.from("addresses").select("*").eq("user_id", S.profile.id).order("created_at", { ascending: false }),
       prefTech ? profilesMap([prefTech]) : Promise.resolve({}),
@@ -1943,15 +1946,16 @@
       </div>
       <div class="sheet">
         <div class="grab"></div>
-        <div class="row" style="margin-bottom:6px">${backBtn("#/")}${svcIcon(service, "li-ic")}<h3 class="grow" style="font-size:19px">${svcName(service)}</h3>${quoteJob ? "" : guaranteeChip()}</div>
+        <div class="row" style="margin-bottom:6px">${backBtn("#/")}${svcIcon(service, "li-ic")}<h3 class="grow" style="font-size:19px">${svcName(service)}</h3>${quoteJob ? `<span class="hidden" id="gChip">${guaranteeChip()}</span>` : guaranteeChip()}</div>
         ${pt ? `<div class="rebook-banner">${avatar(pt)}<div class="grow"><b>${esc(pt.full_name)}</b> ${verifiedTag(pt)}<div class="muted small">${t("rebook_with", { n: firstName(pt.full_name) })}</div></div></div>` : ""}
         ${addrs.length ? `<div class="addr-chips">${addrs.map((a) => `<button class="chip addr" data-id="${a.id}">${ic("home", "xs")} ${esc(a.label || a.address.slice(0, 18))}</button>`).join("")}</div>` : ""}
         <div class="muted small">${t("move_map")}</div>
-        ${quoteJob ? quoteCard("customer", quoteJob.market_price) : `<label>${t("job_type")}</label>`}
-        <div id="jobs" class="${quoteJob ? "hidden" : ""}">
-          <div class="chips">${repJobs.map(chip).join("")}</div>
+        <label>${t(quoteJob ? "q_pick" : "job_type")}</label>
+        <div id="jobs">
+          <div class="chips ${quoteJob ? "opts" : ""}">${repJobs.map(chip).join("")}</div>
           <div class="job-desc hidden" id="jobDesc"></div>
         </div>
+        ${quoteJob ? `<div id="quoteBox" class="hidden">${quoteCard("customer", quoteJob.market_price)}</div>` : ""}
         <div id="qtyBox" style="display:none">
           <label id="qtyLbl"></label>
           <div class="stepper qty"><button id="qm">−</button><input id="qty" type="number" inputmode="numeric" min="1" value="1"/><button id="qp">+</button></div>
@@ -1989,8 +1993,8 @@
         <input id="addr" class="addr-details" placeholder="${t("details_ph")}" />
         <label class="switch slim" style="margin-top:10px"><span class="toggle sm"><input type="checkbox" id="saveAddr"/><i></i></span><span class="grow small">${t("save_address")}</span></label>
         <input id="addrLbl" placeholder="${t("addr_label_ph")}" style="display:none;margin-top:8px"/>
-        <div class="muted small" style="margin-top:12px">${t(quoteJob ? "q_card_n" : "parts_note")}</div>
-        <div class="sticky-cta"><button class="btn" id="send">${t(quoteJob ? "q_cta" : "find_tech")}</button></div>
+        <div class="muted small" id="partsNote" style="margin-top:12px">${t("parts_note")}</div>
+        <div class="sticky-cta"><button class="btn" id="send">${t("find_tech")}</button></div>
       </div>`, true);
 
     const map = makeMap($("#nmap"), S.lastLoc || CAIRO, S.lastLoc ? 17 : 12, { gmaps: () => { const c = map.getCenter(); return gmPlace([c.lat, c.lng]); } });
@@ -2106,6 +2110,11 @@
     };
     const showPrice = () => {
       if (!jt) return;
+      if (quoteJob) {
+        const q = !!jt.quote_only;
+        $("#quoteBox").classList.toggle("hidden", !q); $("#gChip").classList.toggle("hidden", q);
+        $("#partsNote").textContent = t(q ? "q_card_n" : "parts_note"); $("#send").textContent = t(q ? "q_cta" : "find_tech");
+      }
       if (jt.quote_only) { price = Number(jt.market_price); $("#priceCard").style.display = "none"; return; }
       const ap = market(), mk = shownMarket(ap);
       price = ap;
@@ -2185,7 +2194,7 @@
     };
     drawSlots();
     $$("#when button").forEach((b) => (b.onclick = () => { when = b.dataset.w; drawSlots(); $$("#when button").forEach((x) => x.classList.toggle("on", x === b)); if (jt) { price = 0; showPrice(); } }));
-    if (pre) { const pb = $(`#jobs .chip[data-j="${pre.id}"]`); if (pb) { pb.click(); if (!quoteJob) setTimeout(() => pb.scrollIntoView({ block: "center", behavior: "smooth" }), 300); } }
+    if (pre) { const pb = $(`#jobs .chip[data-j="${pre.id}"]`); if (pb) { pb.click(); setTimeout(() => pb.scrollIntoView({ block: "center", behavior: "smooth" }), 300); } }
     let vfile = null;
     $("#vidf").onchange = () => {
       const f = $("#vidf").files[0]; if (!f) return;
@@ -2234,12 +2243,13 @@
           lat: c.lat, lng: c.lng, address, when_text: when, time_slot: when === "now" ? null : slot, offered_price: price, use_credit: useCredit && Number(S.profile.credit) > 0,
           qty_unsure: !!(unsure && !units && jt && unitOf(jt) !== "job"),
         };
+        if (!units && jtFactors(jt).some((f) => f.k === "AREA")) row.in_compound = Number(answers.AREA || 0) === 0;
         if (prefTech) row.preferred_tech = prefTech;
         const { data, error } = await sb.from("requests").insert(row).select().single();
         if (error) throw error;
         if ($("#saveAddr").checked) await sb.from("addresses").insert({ user_id: S.profile.id, label: $("#addrLbl").value.trim(), address, lat: c.lat, lng: c.lng });
         location.hash = "#/req/" + data.id;
-      } catch (err) { btn.textContent = t(quoteJob ? "q_cta" : "find_tech"); throw err; }
+      } catch (err) { btn.textContent = t(jt && jt.quote_only ? "q_cta" : "find_tech"); throw err; }
     });
   }
 

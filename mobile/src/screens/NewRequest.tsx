@@ -9,7 +9,7 @@ import * as ImageManipulator from "expo-image-manipulator";
 import { sb } from "../supabase";
 import {
   JobType, Line, SLOTS, WHENS, factorMult, suggestFromText, fairMarket, uLabel, shownMarket, isCount, isMultiJob, jobType, jtFactors, optIdx, qLabel, slotOpen,
-  store, svcName, todayOver, unitOf, unitsMarket, unitRate as unitRateOf, hasArea, shortName, itemsMarket, lineSpec, profilesMap, isQuote,
+  store, svcName, todayOver, unitOf, unitsMarket, unitRate as unitRateOf, hasArea, shortName, itemsMarket, lineSpec, profilesMap, isQuote, fromPrice,
 } from "../data";
 import { cnt, friendlyError, money, numD, t } from "../i18n";
 import type { NearPro } from "../ui/NearMap";
@@ -36,10 +36,10 @@ export default function NewRequest() {
   const multiJobs = useMemo(() => jobs.filter(isMultiJob), [jobs]);
   const isMulti = (j?: JobType) => !!j && multiJobs.length > 1 && multiJobs.includes(j);
 
-  // plumbing and electrical: one item, inspection only, no price anywhere
-  const quoteJob = jobs.find(isQuote);
-  const quoteSvc = !!quoteJob;
   const [jt, setJt] = useState<JobType | undefined>();
+  // plumbing, electrical, carpentry: the customer picks an inspection (one fixed fee) or a technician's day (priced by area)
+  const quoteJob = jobs.find(isQuote);
+  const quoteSvc = isQuote(jt);
   // trades priced by area (compound / residential): asked once at the top, applied to every item
   const areaSvc = useMemo(() => jobs.some(hasArea), [jobs]);
   const [area, setArea] = useState<number | null>(null);
@@ -102,7 +102,7 @@ export default function NewRequest() {
   // items suggested from the description (free, rule-based); the customer taps one to apply it
   const sugg = useMemo(() => suggestFromText(desc, service).filter((x) => !(jt?.id === x.j.id && (units ? true : qty === x.qty))), [desc, service, jt?.id, qty, units]);
   const applySugg = (x: { j: JobType; qty: number }) => { pick(x.j); if (!isMulti(x.j)) setQty(x.qty); };
-  useEffect(() => { const pre = quoteJob || (job ? jobs.find((j) => j.id === Number(job)) : undefined); if (pre) pick(pre); }, []);
+  useEffect(() => { const pre = (job ? jobs.find((j) => j.id === Number(job)) : undefined) || (quoteJob && jobs.length === 1 ? quoteJob : undefined); if (pre) pick(pre); }, []);
 
   // location: ask once, then the customer fine-tunes by moving the map
   const locate = async (silent: boolean) => {
@@ -142,7 +142,7 @@ export default function NewRequest() {
   const hasSel = !!jt || basket.length > 0;
   // a photo or a video is required unless every chosen item has nothing to film (e.g. a day labourer)
   const needMedia = (allLines.length ? allLines.map((l) => jobType(l.j)) : jt ? [jt] : []).some((j) => j && j.media_required !== false) || !hasSel;
-  const needArea = areaSvc && area == null;
+  const needArea = areaSvc && area == null && !quoteSvc;
   const price = allLines.length ? itemsMarket(allLines, when) : jt ? (units ? unitsMarket(units, when) : fairMarket(jt, qty, answers, when)) : 0;
   const setAnswer = (k: string, i: number) => { setAnswers((a) => ({ ...a, [k]: i })); const f = jtFactors(jt).find((x) => x.k === k); if (f) lastPick.current[k] = f.o[i].ar; };
   // an item priced for one area only (e.g. compound prices set, residential not yet) can't be ordered in the other
@@ -201,8 +201,8 @@ export default function NewRequest() {
   const send = async () => {
     setErr(null);
     try {
-      if (area == null) throw new Error(t("e_area"));
       if (!jt && !basket.length) throw new Error(t("e_job"));
+      if (area == null && !quoteSvc) throw new Error(t("e_area"));
       if (needMedia && !photos.length && !video) throw new Error(t("e_media"));
       if (!located && !fromSaved) throw new Error(t("e_loc"));
       if (when !== "now" && !slot) throw new Error(t("e_slot"));
@@ -223,7 +223,7 @@ export default function NewRequest() {
         quantity: allLines.length ? allLines.length : units ? units.length : qty, answers: allLines.length ? allLines[0].a : units ? units[0].a : answers,
         lines: allLines.length ? allLines.map((l) => ({ j: l.j, a: l.a, q: l.q })) : units ? units.map((u) => ({ j: u.j, a: u.a })) : null,
         lat: center.lat, lng: center.lng, address, when_text: when, time_slot: when === "now" ? null : slot,
-        offered_price: quoteJob ? Number(quoteJob.market_price) : price, use_credit: false, qty_unsure: measured, in_compound: area === 0, video_path: videoPath, ...(prefTech ? { preferred_tech: prefTech.id } : {}),
+        offered_price: quoteSvc ? Number(jt!.market_price) : price, use_credit: false, qty_unsure: measured, in_compound: quoteSvc ? null : area === 0, video_path: videoPath, ...(prefTech ? { preferred_tech: prefTech.id } : {}),
       };
       const { data, error } = await sb.from("requests").insert(rowData).select().single();
       if (error) throw error;
@@ -237,6 +237,14 @@ export default function NewRequest() {
 
   const u = unitOf(jt);
   const jobDesc = jt?.desc_ar || "";
+  // the first question for every priced item: index 0 = inside a compound, 1 = residential area (same order as the AREA price option)
+  const areaBlock = (
+    <>
+      <Text style={st.label}>{t("area_q")}</Text>
+      <Segmented value={area == null ? "" : String(area)} onChange={(v) => chooseArea(Number(v))}
+        options={[{ value: "1", label: t("area_res") }, { value: "0", label: t("area_cmp") }]} />
+    </>
+  );
   const setUnit = (i: number, patch: Partial<Line>) => setUnits((us) => {
     if (!us) return us;
     return us.map((x, k) => (k === i ? { ...x, ...patch, a: patch.a ? { ...x.a, ...patch.a } : patch.j ? {} : x.a } : x));
@@ -271,7 +279,7 @@ export default function NewRequest() {
         <View style={st.head}>
           <SvcIcon k={service} size={42} />
           <Text style={st.title}>{svcName(service)}</Text>
-          {!quoteSvc && <View style={st.guar}><Icon name="shield-check" size={14} color={C.brandDark} /><Text style={st.guarText}>{t("guarantee")}</Text></View>}
+          {(!quoteJob || (!!jt && !quoteSvc)) && <View style={st.guar}><Icon name="shield-check" size={14} color={C.brandDark} /><Text style={st.guarText}>{t("guarantee")}</Text></View>}
         </View>
         {prefTech && (
           <View style={st.rebook}>
@@ -296,10 +304,30 @@ export default function NewRequest() {
         )}
         <Text style={st.hint}>{t("move_map")}</Text>
 
-        {/* asked first in every request: index 0 = inside a compound, 1 = residential area (the same order as the AREA price option) */}
-        <Text style={st.label}>{t("area_q")}</Text>
-        <Segmented value={area == null ? "" : String(area)} onChange={(v) => chooseArea(Number(v))}
-          options={[{ value: "1", label: t("area_res") }, { value: "0", label: t("area_cmp") }]} />
+        {!quoteJob ? areaBlock : (
+          <>
+            <Text style={st.label}>{t("q_pick")}</Text>
+            <View style={{ gap: 10, marginTop: 8 }}>
+              {jobs.map((j) => {
+                const on = jt?.id === j.id, q = isQuote(j);
+                return (
+                  <Pressable key={j.id} onPress={() => pick(j)} style={[st.opt, on && st.cardOn]} accessibilityRole="radio" accessibilityState={{ checked: on }}>
+                    <View style={[st.optIc, on && { backgroundColor: "#fff" }]}><Icon name={q ? "clipboard-search-outline" : "calendar-clock"} size={24} color={on ? C.brandDark : C.muted} /></View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[st.optT, on && { color: C.brandDark }]}>{j.name_ar}</Text>
+                      <Text style={st.cardS}>{t(q ? "q_opt_s" : "day_opt_s")}</Text>
+                    </View>
+                    <View style={{ alignItems: "flex-start" }}>
+                      {!q && area == null && <Text style={st.cardS}>{t("from_lbl")}</Text>}
+                      <Text style={st.optP}>{money(q ? j.market_price : area == null ? fromPrice(j) : fairMarket(j, 1, { AREA: area }, "today"))}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {!!jt && !quoteSvc && areaBlock}
+          </>
+        )}
 
         {basket.length > 0 && (
           <View style={st.box}>
@@ -317,8 +345,8 @@ export default function NewRequest() {
           </View>
         )}
 
-        {quoteJob ? <QuoteCard role="customer" fee={Number(quoteJob.market_price)} /> : <Text style={st.label}>{basket.length ? t("items_next") : t("job_type")}</Text>}
-        {quoteSvc ? null : areaSvc ? (
+        {quoteJob ? null : <Text style={st.label}>{basket.length ? t("items_next") : t("job_type")}</Text>}
+        {quoteJob ? (quoteSvc ? <QuoteCard role="customer" fee={Number(jt!.market_price)} /> : null) : areaSvc ? (
           <View style={st.cards}>
             {jobs.map((j) => {
               const on = jt?.id === j.id, uu = unitOf(j), off = areaOff(j);
@@ -388,7 +416,7 @@ export default function NewRequest() {
           </View>
         )}
 
-        {areaSvc && jt && !units && !unsure && (
+        {areaSvc && !quoteJob && jt && !units && !unsure && (
           <Pressable style={st.addDev} onPress={addItem}>
             <Icon name="plus" size={18} color={C.brandDark} />
             <Text style={st.addDevText}>{t("items_add")}</Text>
@@ -548,7 +576,7 @@ export default function NewRequest() {
         {(quoteSvc || (hasSel && !needArea)) && (
           <View style={st.ctaPrice}>
             <Text style={st.ctaPriceLbl}>{t(quoteSvc ? "q_fee" : measured ? "price_from_lbl" : "service_price")}</Text>
-            <Text style={st.ctaPriceVal}>{money(quoteJob ? Number(quoteJob.market_price) : price)}</Text>
+            <Text style={st.ctaPriceVal}>{money(quoteSvc ? Number(jt!.market_price) : price)}</Text>
           </View>
         )}
         <View style={{ flex: 1 }}>
@@ -571,6 +599,10 @@ const st = StyleSheet.create({
   mediaBtn: { flex: 1, flexDirection: row, alignItems: "center", justifyContent: "center", gap: 6, borderWidth: 1, borderColor: C.brand, borderStyle: "dashed", borderRadius: R.md, paddingVertical: 12 },
   mediaBtnT: { fontSize: 13.5, fontWeight: "700", color: C.brandDark },
   cardJ: { width: "48.5%", flexDirection: row, alignItems: "center", gap: 8, borderWidth: 1, borderColor: C.line, backgroundColor: "#fff", borderRadius: R.md, padding: 10, minHeight: 58 },
+  opt: { flexDirection: row, alignItems: "center", gap: 12, borderWidth: 1, borderColor: C.line, backgroundColor: "#fff", borderRadius: R.lg, padding: 14 },
+  optIc: { width: 46, height: 46, borderRadius: 14, backgroundColor: C.bg, alignItems: "center", justifyContent: "center" },
+  optT: { ...rtl, fontSize: 16, fontWeight: "800", color: C.ink },
+  optP: { fontSize: 17, fontWeight: "800", color: C.ink },
   cardOn: { borderColor: C.brand, borderWidth: 2, backgroundColor: C.brandSoft },
   cardT: { ...rtl, fontSize: 14, fontWeight: "700", color: C.ink },
   cardS: { ...rtl, fontSize: 12, color: C.muted, marginTop: 2 },
