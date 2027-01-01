@@ -65,8 +65,8 @@ export const cnt = (key: string, n: number) => {
   return w.replace("{n}", num(n));
 };
 const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
-export const fmtDate = (d: Date | string) => { const x = new Date(d); return `${num(x.getDate())} ${MONTHS[x.getMonth()]} ${num(x.getFullYear())}`; };
-export const monthYear = (d: Date | string) => { const x = new Date(d); return `${MONTHS[x.getMonth()]} ${num(x.getFullYear())}`; };
+export const fmtDate = (d: Date | string) => { const x = new Date(d); return `${num(x.getDate())} ${MONTHS[x.getMonth()]} ${numD(x.getFullYear())}`; };
+export const monthYear = (d: Date | string) => { const x = new Date(d); return `${MONTHS[x.getMonth()]} ${numD(x.getFullYear())}`; };
 export const timeAgo = (iso: string) => {
   const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
   if (m < 1) return "الآن";
