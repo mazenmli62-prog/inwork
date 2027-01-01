@@ -135,7 +135,7 @@ export function AdminReports() {
   const [ppl, setPpl] = useState<Record<string, any>>({});
   const load = useCallback(async () => {
     const { data } = await sb.from("reports").select("*").order("created_at", { ascending: false }).limit(50);
-    const pm = await profilesMap((data || []).map((r: any) => r.reporter_id));
+    const pm = await profilesMap((data || []).flatMap((r: any) => [r.reporter_id, r.reported_id].filter(Boolean)));
     await Promise.all(Object.keys(pm).map(async (uid) => { const { data: ph } = await sb.rpc("admin_phone", { p_user: uid }); pm[uid].phone = ph || ""; }));
     setPpl(pm); setList(data || []);
   }, []);
@@ -156,6 +156,7 @@ export function AdminReports() {
               {r.kind === "warranty" && <View style={[st.badge, { backgroundColor: "#F0ECFD" }]}><Text style={[st.badgeT, { color: "#6D4FD1" }]}>{t("k_warranty")}</Text></View>}
               <View style={[st.badge, { backgroundColor: r.status !== "closed" ? C.warnSoft : C.brandSoft }]}><Text style={[st.badgeT, { color: r.status !== "closed" ? C.warn : C.brandDark }]}>{r.kind === "warranty" ? t("w_" + r.status) : t(r.status === "open" ? "r_open" : "r_closed")}</Text></View>
             </View>
+            {r.kind === "user" && <Text style={[st.small, { marginTop: 6, color: C.danger, fontWeight: "700" }]}>{t("k_user")} • {t("rep_on", { n: [(ppl[r.reported_id] || {}).full_name, (ppl[r.reported_id] || {}).phone].filter(Boolean).join(" • ") })}</Text>}
             <Text style={[st.body, { marginTop: 6 }]}>{r.body}</Text>
             {Array.isArray(r.photos) && r.photos.length > 0 && <View style={[st.rowC, { marginTop: 8 }]}>{r.photos.map((u: string) => <Pressable key={u} onPress={() => Linking.openURL(u)}><Image source={{ uri: u }} style={st.id} /></Pressable>)}</View>}
             <Text style={[st.muted, { marginTop: 6 }]}>{who.phone ? who.phone + " • " : ""}{timeAgo(r.created_at)}</Text>

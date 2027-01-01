@@ -84,6 +84,7 @@
     plus: '<path d="M12 5v14M5 12h14"/>',
     wa: '<path d="M20.5 3.5A11 11 0 0 0 3.2 17.3L2 22l4.8-1.3A11 11 0 0 0 20.5 3.5z"/><path d="M8.5 7.5c.3-.6.6-.6 1-.6h.6c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .6l-.6.8c-.1.2-.2.3 0 .6a8 8 0 0 0 3.6 3.2c.3.1.4.1.6-.1l.8-.9c.2-.2.4-.2.6-.1l1.9.9c.3.1.4.2.4.4 0 .6-.2 1.4-.9 1.8-.7.4-1.6.6-3.6-.2a11.6 11.6 0 0 1-5.2-4.6c-.8-1.3-.9-2.5-.2-3.9z"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+    dots: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>',
     flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
     house: '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/>',
@@ -309,6 +310,8 @@
     if (/AREA_UNAVAILABLE/.test(m)) return t("e_area_na");
     if (/WARRANTY_OPEN|reports_one_open_warranty/.test(m)) return t("e_w_open");
     if (/WARRANTY_ENDED/.test(m)) return t("e_w_ended");
+    if (/NO_ACCOUNT/.test(m)) return t("rst_none");
+    if (/TOO_MANY/.test(m)) return t("e_too_many");
     if (/WORK_PHOTOS/.test(m)) return t("e_work", { n: num(3) });
     if ((x = m.match(/PRICE_TOO_LOW:(\d+)/))) return t("e_low", { n: money(x[1]) });
     if ((x = m.match(/PRICE_ABOVE_MARKET:(\d+)/))) return t("e_high", { n: money(x[1]) });
@@ -1475,8 +1478,12 @@
           <label>${t("password")}</label>
           <input id="pw" type="password" autocomplete="current-password" />
           <button class="btn dark" id="go">${t("login")}</button>
+          ${CFG.SUPPORT_WHATSAPP ? `<button class="btn link" id="forgot">${t("forgot")}</button>` : ""}
         </div>`);
       $("#pw").focus();
+      if ($("#forgot")) $("#forgot").onclick = () => openModal(`<h3>${t("forgot_t")}</h3><div class="muted" style="margin-top:6px">${t("forgot_sub")}</div>
+        <a class="btn ok" target="_blank" rel="noopener" href="https://wa.me/${CFG.SUPPORT_WHATSAPP}?text=${encodeURIComponent(t("forgot_msg", { p: phone }))}">${t("contact_support_wa")}</a>
+        <button class="btn link" id="m-no">${t("cancel")}</button>`, (m) => { $("#m-no", m).onclick = closeModal; });
       $("#back").onclick = stepPhone;
       const go = () => run($("#go"), async () => {
         const { error } = await sb.auth.signInWithPassword({ email: phoneToEmail(phone), password: $("#pw").value });
@@ -1601,6 +1608,8 @@
       </div>
       <div class="card menu">
         ${CFG.SUPPORT_WHATSAPP ? `<a href="#" id="chPhone">${ic("phone")}<span class="grow">${t("change_phone_acc")}<div class="muted xsmall">${esc(p.phone || "")}</div></span>${ic("chev", "rtl-flip sm")}</a>` : ""}
+        <a href="#" id="cpw">${ic("shield")}<span class="grow">${t("cpw")}</span>${ic("chev", "rtl-flip sm")}</a>
+        ${p.role === "admin" ? `<a href="#" id="rst">${ic("user")}<span class="grow">${t("rst")}</span>${ic("chev", "rtl-flip sm")}</a><a href="#" id="adel">${ic("close")}<span class="grow">${t("adel")}</span>${ic("chev", "rtl-flip sm")}</a>` : `<a href="#" id="blkL">${ic("user")}<span class="grow">${t("blk_list")}</span>${ic("chev", "rtl-flip sm")}</a>`}
         <a href="#" id="delAcc" class="danger-link">${ic("close")}<span class="grow">${t("delete_acc")}</span>${ic("chev", "rtl-flip sm")}</a>
       </div>
       <div class="card flat row">${ic("shield")}<div class="muted small">${t("privacy")}</div></div>
@@ -1609,6 +1618,10 @@
       e.preventDefault();
       window.open(`https://wa.me/${CFG.SUPPORT_WHATSAPP}?text=${encodeURIComponent(t("change_phone_msg", { n: p.full_name || "", o: p.phone || "" }))}`, "_blank", "noopener");
     };
+    $("#cpw").onclick = (e) => { e.preventDefault(); changePassword(); };
+    if ($("#rst")) $("#rst").onclick = (e) => { e.preventDefault(); resetPassword(); };
+    if ($("#adel")) $("#adel").onclick = (e) => { e.preventDefault(); adminDelete(); };
+    if ($("#blkL")) $("#blkL").onclick = (e) => { e.preventDefault(); run(null, blockedList); };
     $("#delAcc").onclick = (e) => { e.preventDefault(); run(null, async () => {
       if (!(await confirmBox(t("delete_q"), t(isT ? "delete_sub_t" : "delete_sub"), t("delete_ok"), true))) return;
       const word = await askText(t("delete_type"), "", t("delete_ok"));
@@ -2794,6 +2807,78 @@
   }
 
   // ======================= CHAT =======================
+  function reportUser(id) {
+    const keys = ["rr_abuse", "rr_harass", "rr_fraud", "rr_content", "rr_other"];
+    openModal(`<h3>${t("rep_user")}</h3><div class="muted small" style="margin:6px 0 12px">${t("rep_user_sub")}</div>
+      ${keys.map((k) => `<label class="rep-opt"><input type="radio" name="why" value="${k}"/><span>${t(k)}</span></label>`).join("")}
+      <textarea id="m-more" rows="2" maxlength="1000" placeholder="${t("rep_details")}"></textarea>
+      <button class="btn" id="m-ok">${t("send")}</button><button class="btn link" id="m-no">${t("cancel")}</button>`, (m) => {
+      $("#m-no", m).onclick = closeModal;
+      $("#m-ok", m).onclick = (e) => run(e.currentTarget, async () => {
+        const c = $("input[name=why]:checked", m);
+        if (!c) throw new Error(t("rep_pick"));
+        const { error } = await sb.rpc("report_user", { p_request: id, p_reason: t(c.value), p_details: $("#m-more", m).value });
+        if (error) throw error;
+        closeModal(); toast(t("rep_sent"));
+      });
+    });
+  }
+  function changePassword() {
+    openModal(`<h3>${t("cpw")}</h3><label>${t("cpw_old")}</label><input id="m-old" type="password" autocomplete="current-password"/>
+      <label>${t("cpw_new")}</label><input id="m-new" type="password" autocomplete="new-password"/>
+      <button class="btn" id="m-ok">${t("save")}</button><button class="btn link" id="m-no">${t("cancel")}</button>`, (m) => {
+      $("#m-no", m).onclick = closeModal;
+      $("#m-ok", m).onclick = (e) => run(e.currentTarget, async () => {
+        const pw = $("#m-new", m).value;
+        if (pw.length < 6) throw new Error(t("e_pw"));
+        const { error: bad } = await sb.auth.signInWithPassword({ email: S.session.user.email, password: $("#m-old", m).value });
+        if (bad) throw /Invalid login/i.test(bad.message) ? new Error(t("cpw_bad")) : bad;
+        const { error } = await sb.auth.updateUser({ password: pw });
+        if (error) throw error;
+        closeModal(); toast(t("cpw_done"));
+      });
+    });
+  }
+  async function blockedList() {
+    const { data, error } = await sb.rpc("my_blocks");
+    if (error) throw error;
+    openModal(`<h3>${t("blk_list")}</h3>${(data || []).map((x) => `<div class="row between" style="padding:10px 0"><b>${esc(x.full_name)}</b><button class="btn light small" data-u="${x.id}" style="width:auto;margin:0">${t("unblk")}</button></div>`).join("") || `<div class="muted" style="margin-top:8px">${t("blk_none")}</div>`}
+      <button class="btn link" id="m-no">${t("cancel")}</button>`, (m) => {
+      $("#m-no", m).onclick = closeModal;
+      $$("[data-u]", m).forEach((b) => (b.onclick = () => run(b, async () => { const { error: ue } = await sb.rpc("unblock_user", { p_user: b.dataset.u }); if (ue) throw ue; await blockedList(); })));
+    });
+  }
+  // admin: carries out a deletion request that came from the registered number
+  function adminDelete() {
+    openModal(`<h3>${t("adel")}</h3><div class="muted small" style="margin:6px 0 12px">${t("adel_sub")}</div><input id="m-ph" type="tel" inputmode="numeric" placeholder="01012345678" style="direction:ltr"/>
+      <button class="btn red" id="m-ok">${t("adel_ok")}</button><button class="btn link" id="m-no">${t("cancel")}</button>`, (m) => {
+      $("#m-no", m).onclick = closeModal;
+      $("#m-ok", m).onclick = (e) => run(e.currentTarget, async () => {
+        const ph = normPhone($("#m-ph", m).value);
+        if (!/^01\d{9}$/.test(ph)) throw new Error(t("e_phone"));
+        if (!(await confirmBox(t("adel_ok"), ph, t("adel_ok"), true))) return;
+        const { error } = await sb.rpc("admin_delete_account", { p_phone: ph });
+        if (error) throw error;
+        toast(t("adel_done"));
+      });
+    });
+  }
+  // admin: a temporary password, sent only to the registered number
+  function resetPassword() {
+    openModal(`<h3>${t("rst")}</h3><div class="muted small" style="margin:6px 0 12px">${t("rst_sub")}</div><input id="m-ph" type="tel" inputmode="numeric" placeholder="01012345678" style="direction:ltr"/>
+      <button class="btn" id="m-ok">${t("rst_go")}</button><button class="btn link" id="m-no">${t("cancel")}</button>`, (m) => {
+      $("#m-no", m).onclick = closeModal;
+      $("#m-ok", m).onclick = (e) => run(e.currentTarget, async () => {
+        const ph = normPhone($("#m-ph", m).value);
+        if (!/^01\d{9}$/.test(ph)) throw new Error(t("e_phone"));
+        const { data, error } = await sb.rpc("admin_reset_password", { p_phone: ph });
+        if (error) throw error;
+        openModal(`<h3>${esc(t("rst_ready", { n: data.name || "" }))}</h3><div class="muted small" style="margin-top:6px">${t("rst_once")}</div><div class="tmp-pw">${esc(data.password)}</div>
+          <a class="btn ok" target="_blank" rel="noopener" href="https://wa.me/2${ph}?text=${encodeURIComponent(t("rst_msg", { n: data.name || "", w: data.password }))}">${t("rst_send")}</a>
+          <button class="btn link" id="m-no">${t("cancel")}</button>`, (m2) => { $("#m-no", m2).onclick = closeModal; });
+      });
+    });
+  }
   async function viewChat(id) {
     render(`<div class="loading"><div class="spinner"></div></div>`);
     const { data: r, error } = await sb.from("requests").select("*").eq("id", id).single();
@@ -2801,17 +2886,32 @@
     const otherId = r.customer_id === S.profile.id ? r.technician_id : r.customer_id;
     const [opm, oPhone] = await Promise.all([profilesMap([otherId]), getContact(id, r.status)]);
     const other = opm[otherId] || {};
-    const open = CHAT_OPEN.includes(r.status);
+    const [{ data: anyBlk }, { data: mineL }] = otherId ? await Promise.all([sb.rpc("blocked_with", { p_other: otherId }), sb.rpc("my_blocks")]) : [{}, {}];
+    const mineBlk = (mineL || []).some((x) => x.id === otherId);
+    const open = CHAT_OPEN.includes(r.status) && !anyBlk;
     const backTo = S.profile.role === "customer" ? "#/req/" + id : "#/job/" + id;
     render(`
       <div class="chat">
         <div class="chat-head">${backBtn(backTo)}${avatar(other)}<div class="grow"><b>${esc(other.full_name || "")}</b> ${verifiedTag(other)}<div class="muted xsmall">${esc(jobName(r))}</div></div>
-          ${oPhone ? `<a class="icon-btn" href="tel:${esc(oPhone)}">${ic("phone", "sm")}</a>` : ""}</div>
+          ${oPhone ? `<a class="icon-btn" href="tel:${esc(oPhone)}">${ic("phone", "sm")}</a>` : ""}${otherId ? `<button class="icon-btn" id="cmenu" aria-label="${t("chat_menu")}">${ic("dots", "sm")}</button>` : ""}</div>
         <div class="chat-guard">${ic("shieldok", "xs")} ${t("chat_guard")}</div>
         <div class="chat-body" id="cb"><div class="loading"><div class="spinner"></div></div></div>
         ${open ? `<form class="chat-input" id="cf"><label class="cam-btn" for="cph" aria-label="${t("send_photo")}">${ic("camera", "sm")}</label><input id="cph" type="file" accept="image/*" class="hidden"/><input id="ci" autocomplete="off" placeholder="${t("type_msg")}" maxlength="1000"/><button class="send-btn" type="submit">${ic("send", "rtl-flip")}</button></form>`
-          : `<div class="chat-closed muted small">${t("chat_closed")}</div>`}
+          : `<div class="chat-closed muted small">${t(anyBlk ? "blk_closed" : "chat_closed")}</div>`}
       </div>`, true);
+    if ($("#cmenu")) $("#cmenu").onclick = () => openModal(`<h3>${esc(other.full_name || "")}</h3>
+      <button class="btn light" id="m-rep">${ic("flag", "sm")} ${t("rep_user")}</button>
+      <button class="btn ${mineBlk ? "light" : "red"}" id="m-blk">${t(mineBlk ? "unblk" : "blk")}</button>
+      <button class="btn link" id="m-no">${t("cancel")}</button>`, (m) => {
+      $("#m-no", m).onclick = closeModal;
+      $("#m-rep", m).onclick = () => reportUser(id);
+      $("#m-blk", m).onclick = () => { closeModal(); run(null, async () => {
+        if (!mineBlk && !(await confirmBox(t("blk_q", { n: other.full_name || "" }), t("blk_sub"), t("blk_ok"), true))) return;
+        const { error: be } = mineBlk ? await sb.rpc("unblock_user", { p_user: otherId }) : await sb.rpc("block_user", { p_request: id });
+        if (be) throw be;
+        toast(t(mineBlk ? "unblk_done" : "blk_done")); router();
+      }); };
+    });
     const msgs = [];
     const bubble = (m) => `<div class="msg ${m.sender_id === S.profile.id ? "me" : ""}"><div class="b">${m.photo ? `<a href="${esc(m.photo)}" target="_blank" rel="noopener"><img class="msg-img" src="${esc(m.photo)}" alt=""/></a>` : ""}${m.photo && m.body === t("photo_msg") ? "" : esc(m.body)}</div><span class="tm">${fmtTime(m.created_at)}</span></div>`;
     const paint = () => {
@@ -3610,11 +3710,12 @@
     render(`<h1>${t("reports")}</h1><div id="list"><div class="loading"><div class="spinner"></div></div></div>`);
     const { data, error } = await sb.from("reports").select("*").order("created_at", { ascending: false }).limit(50);
     if (error) throw error;
-    const ppl = await profilesMap(data.map((r) => r.reporter_id));
+    const ppl = await profilesMap(data.flatMap((r) => [r.reporter_id, r.reported_id].filter(Boolean)));
     await Promise.all(Object.keys(ppl).map(async (uid) => { const { data: ph } = await sb.rpc("admin_phone", { p_user: uid }); ppl[uid].phone = ph || ""; }));
     $("#list").innerHTML = data.map((r) => `<div class="card">
       <div class="row between"><h3>${esc((ppl[r.reporter_id] || {}).full_name || "")}</h3><span>${r.kind === "warranty" ? `<span class="badge violet">${t("k_warranty")}</span> ` : ""}<span class="badge ${r.status !== "closed" ? "amber" : "ok"}">${r.kind === "warranty" ? t("w_" + r.status) : t(r.status === "open" ? "r_open" : "r_closed")}</span></span></div>
-      <div>${esc(r.body)}</div>
+      ${r.kind === "user" ? `<div class="small" style="color:#C0392B;font-weight:700">${t("k_user")} • ${esc(t("rep_on", { n: [(ppl[r.reported_id] || {}).full_name, (ppl[r.reported_id] || {}).phone].filter(Boolean).join(" • ") }))}</div>` : ""}
+      <div style="white-space:pre-line">${esc(r.body)}</div>
       <div class="muted small" style="direction:ltr;text-align:start">${esc((ppl[r.reporter_id] || {}).phone || "")} • ${timeAgo(r.created_at)}</div>
       ${r.status !== "closed" ? `<button class="btn light small close-r" data-id="${r.id}" style="margin-top:10px">${t("close_report")}</button>` : ""}
     </div>`).join("") || `<div class="empty">${ic("check")}<div>${t("no_reports")}</div></div>`;

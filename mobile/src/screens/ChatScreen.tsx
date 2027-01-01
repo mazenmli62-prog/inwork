@@ -11,6 +11,7 @@ import { CHAT_OPEN, getContact, hasPhone } from "../job";
 import { Icon } from "../ui/svc";
 import { Avatar } from "../ui/live";
 import { confirmBox, notice } from "../ui/confirm";
+import { ReportUser } from "../ui/safety";
 import { Loading, pickPhotos, uploadPhoto } from "../ui/jobbits";
 
 const hhmm = (iso: string) => { const d = new Date(iso); return numD(`${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`); };
@@ -26,7 +27,24 @@ export default function ChatScreen() {
   const [msgs, setMsgs] = useState<any[]>([]);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [report, setReport] = useState(false);
+  // mine: I blocked them (I can undo it); any: either side did
+  const [blk, setBlk] = useState({ mine: false, any: false });
   const list = useRef<FlatList>(null);
+
+  const loadBlock = async (otherId: string) => {
+    const [{ data: any }, { data: l }] = await Promise.all([sb.rpc("blocked_with", { p_other: otherId }), sb.rpc("my_blocks")]);
+    setBlk({ any: !!any, mine: (l || []).some((x: any) => x.id === otherId) });
+  };
+  const toggleBlock = async () => {
+    setMenu(false);
+    if (!blk.mine && !(await confirmBox(t("blk_q", { n: other.full_name || "" }), t("blk_sub"), t("blk_ok"), "رجوع", true))) return;
+    const { error } = blk.mine ? await sb.rpc("unblock_user", { p_user: other.id }) : await sb.rpc("block_user", { p_request: id });
+    if (error) { notice(friendlyError(error)); return; }
+    notice(t(blk.mine ? "unblk_done" : "blk_done"));
+    await loadBlock(other.id); setPhone(await getContact(id, r.status));
+  };
 
   useEffect(() => {
     (async () => {
@@ -35,7 +53,8 @@ export default function ChatScreen() {
       setR(req);
       const otherId = req.customer_id === me ? req.technician_id : req.customer_id;
       const [pm, ph, { data }] = await Promise.all([profilesMap([otherId]), getContact(id, req.status), sb.from("messages").select("*").eq("request_id", id).order("created_at").limit(300)]);
-      setOther(pm[otherId] || {}); setPhone(ph); setMsgs(data || []);
+      setOther(pm[otherId] || { id: otherId }); setPhone(ph); setMsgs(data || []);
+      if (otherId) loadBlock(otherId);
     })();
     const ch = sb.channel("chat-" + id)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `request_id=eq.${id}` }, (x: any) => setMsgs((m) => (m.find((y) => y.id === x.new.id) ? m : [...m, x.new])))
@@ -77,7 +96,15 @@ export default function ChatScreen() {
         <Avatar p={other} size={40} />
         <View style={{ flex: 1 }}><Text style={st.name} numberOfLines={1}>{other.full_name || ""}</Text><Text style={st.sub} numberOfLines={1}>{jobName(r)}</Text></View>
         {phone && <Pressable onPress={() => Linking.openURL(`tel:${phone}`)} style={st.call} hitSlop={6}><Icon name="phone" size={20} color="#fff" /></Pressable>}
+        {!!other.id && <Pressable onPress={() => setMenu(!menu)} style={st.back} hitSlop={6} accessibilityLabel={t("chat_menu")}><Icon name="dots-vertical" size={22} color={C.ink} /></Pressable>}
       </View>
+      {menu && (
+        <View style={st.menu}>
+          <Pressable style={st.mi} onPress={() => { setMenu(false); setReport(true); }}><Icon name="flag-outline" size={20} color={C.ink} /><Text style={st.miT}>{t("rep_user")}</Text></Pressable>
+          <Pressable style={st.mi} onPress={toggleBlock}><Icon name={blk.mine ? "account-check-outline" : "account-cancel-outline"} size={20} color={blk.mine ? C.ink : C.danger} /><Text style={[st.miT, !blk.mine && { color: C.danger }]}>{t(blk.mine ? "unblk" : "blk")}</Text></Pressable>
+        </View>
+      )}
+      <ReportUser visible={report} requestId={id} onClose={() => setReport(false)} />
       <View style={st.guard}><Icon name="shield-check-outline" size={14} color={C.brandDark} /><Text style={st.guardT}>{t("chat_guard")}</Text></View>
       <FlatList
         ref={list}
@@ -98,7 +125,7 @@ export default function ChatScreen() {
           );
         }}
       />
-      {open ? (
+      {open && !blk.any ? (
         <View style={[st.input, { paddingBottom: insets.bottom + 10 }]}>
           <Pressable onPress={sendPhoto} style={st.cam} hitSlop={6} accessibilityLabel={t("send_photo")}><Icon name="camera" size={22} color={C.muted} /></Pressable>
           <TextInput value={text} onChangeText={setText} placeholder={t("type_msg")} placeholderTextColor="#94A3B8" style={st.field} multiline maxLength={1000} />
@@ -107,7 +134,7 @@ export default function ChatScreen() {
           </Pressable>
         </View>
       ) : (
-        <Text style={[st.closed, { paddingBottom: insets.bottom + 14 }]}>{t("chat_closed")}</Text>
+        <Text style={[st.closed, { paddingBottom: insets.bottom + 14 }]}>{t(blk.any ? "blk_closed" : "chat_closed")}</Text>
       )}
     </KeyboardAvoidingView>
   );
@@ -119,6 +146,9 @@ const st = StyleSheet.create({
   name: { ...rtl, fontSize: 16, fontWeight: "800", color: C.text },
   sub: { ...rtl, fontSize: 12.5, color: C.muted, marginTop: 2 },
   call: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.brand, alignItems: "center", justifyContent: "center" },
+  menu: { backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: C.line, paddingHorizontal: 14, paddingBottom: 6 },
+  mi: { flexDirection: row, alignItems: "center", gap: 10, paddingVertical: 13 },
+  miT: { ...rtl, fontSize: 15, fontWeight: "700", color: C.text },
   guard: { flexDirection: row, alignItems: "center", gap: 6, backgroundColor: C.brandSoft, paddingHorizontal: 14, paddingVertical: 8 },
   guardT: { ...rtl, flex: 1, fontSize: 12, color: C.brandDark },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8 },

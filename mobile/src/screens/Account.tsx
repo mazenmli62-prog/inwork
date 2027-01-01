@@ -15,6 +15,7 @@ import { Kpi } from "../ui/tabs";
 import { confirmBox, notice } from "../ui/confirm";
 import { pickPhotos, uploadPhoto } from "../ui/jobbits";
 import { MenuItem, SITE } from "./Help";
+import { BlockedList, ChangePassword, DeleteForUser, ResetPassword } from "../ui/safety";
 import { goOffline } from "../techState";
 
 export default function Account() {
@@ -31,6 +32,7 @@ export default function Account() {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [delOpen, setDelOpen] = useState(false);
+  const [sheet, setSheet] = useState<"pw" | "blk" | "rst" | "del" | null>(null);
   const [word, setWord] = useState("");
   const reward = Number(store.settings.referral_reward || 0);
 
@@ -157,6 +159,8 @@ export default function Account() {
         </View>
         <View style={[st.card, { paddingVertical: 4 }]}>
           <MenuItem icon="cellphone" label={t("change_phone_acc")} sub={p.phone} onPress={() => Linking.openURL(`https://wa.me/${SUPPORT_WA}?text=${encodeURIComponent(t("change_phone_msg", { n: p.full_name || "", o: p.phone || "" }))}`)} />
+          <MenuItem icon="lock-outline" label={t("cpw")} onPress={() => setSheet("pw")} />
+          {p.role === "admin" ? <><MenuItem icon="lock-reset" label={t("rst")} onPress={() => setSheet("rst")} /><MenuItem icon="account-off-outline" label={t("adel")} onPress={() => setSheet("del")} /></> : <MenuItem icon="account-cancel-outline" label={t("blk_list")} onPress={() => setSheet("blk")} />}
           <MenuItem icon="account-remove-outline" label={t("delete_acc")} danger onPress={async () => {
             if (await confirmBox(t("delete_q"), t(isT ? "delete_sub_t" : "delete_sub"), t("delete_ok"), "رجوع", true)) { setWord(""); setDelOpen(true); }
           }} />
@@ -164,6 +168,11 @@ export default function Account() {
         <View style={[st.card, st.rowB, { gap: 10 }]}><Icon name="shield-check-outline" size={20} color={C.muted} /><Text style={[st.muted, { flex: 1 }]}>{t("privacy")}</Text></View>
         <Button kind="outline" title={t("logout")} onPress={logout} />
       </View>
+
+      <ChangePassword visible={sheet === "pw"} onClose={() => setSheet(null)} />
+      <BlockedList visible={sheet === "blk"} onClose={() => setSheet(null)} />
+      <DeleteForUser visible={sheet === "del"} onClose={() => setSheet(null)} />
+      <ResetPassword visible={sheet === "rst"} onClose={() => setSheet(null)} />
 
       <Modal visible={delOpen} transparent animationType="fade" onRequestClose={() => setDelOpen(false)}>
         <View style={st.backdrop}>

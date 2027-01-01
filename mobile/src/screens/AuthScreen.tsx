@@ -5,7 +5,7 @@ import { sb, normPhone, phoneToEmail } from "../supabase";
 import { T, friendlyError } from "../i18n";
 import { C, R, rtl, row } from "../theme";
 import { Button, Card, ErrorNote, Field, Label, Segmented, Wordmark } from "../ui/kit";
-import { TERMS_URL } from "../config";
+import { SUPPORT_WA, TERMS_URL } from "../config";
 
 type Role = "customer" | "technician";
 type Step = "phone" | "login" | "register";
@@ -22,6 +22,7 @@ export default function AuthScreen() {
   const [ref, setRef] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [forgot, setForgot] = useState(false);
   const [wrongType, setWrongType] = useState<Role | null>(null);
 
   const run = async (fn: () => Promise<void>) => {
@@ -60,7 +61,7 @@ export default function AuthScreen() {
     if (!data.session) throw new Error(T.e_activate);
   });
 
-  const back = () => { setErr(null); setStep("phone"); };
+  const back = () => { setErr(null); setForgot(false); setStep("phone"); };
   const isC = role === "customer";
   const heroTitle = step === "login" ? T.welcome_back : step === "register" ? T.first_time : isC ? T.hero_c : T.hero_t;
   const heroSub = step === "login" ? phone : step === "register" ? T.one_step : isC ? T.hero_c_sub : T.hero_t_sub;
@@ -118,6 +119,14 @@ export default function AuthScreen() {
                 <Field value={pw} onChangeText={setPw} secureTextEntry autoComplete="current-password" textContentType="password" onSubmitEditing={goLogin} autoFocus />
                 <ErrorNote text={err} />
                 <Button title={T.login} onPress={goLogin} loading={busy} />
+                <Button kind="link" title={T.forgot} onPress={() => setForgot(!forgot)} />
+                {forgot && (
+                  <View style={st.forgot}>
+                    <Text style={st.forgotT}>{T.forgot_t}</Text>
+                    <Text style={st.muted}>{T.forgot_sub}</Text>
+                    <Button kind="outline" title={T.contact_support_wa} onPress={() => Linking.openURL(`https://wa.me/${SUPPORT_WA}?text=${encodeURIComponent(T.forgot_msg.replace("{p}", phone))}`)} />
+                  </View>
+                )}
               </>
             )}
 
@@ -179,6 +188,8 @@ export default function AuthScreen() {
 }
 
 const st = StyleSheet.create({
+  forgot: { backgroundColor: C.bg, borderRadius: R.md, padding: 14, marginTop: 6 },
+  forgotT: { ...rtl, fontSize: 15, fontWeight: "800", color: C.text, marginBottom: 4 },
   hero: { backgroundColor: C.ink, paddingHorizontal: 24, paddingBottom: 64, borderBottomLeftRadius: 32, borderBottomRightRadius: 32 },
   brandRow: { flexDirection: row, alignItems: "center", gap: 10, marginBottom: 28 },
   mark: { width: 34, height: 34, borderRadius: 9 },

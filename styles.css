@@ -1100,3 +1100,9 @@ html[dir="ltr"] .track.t3 .bar { right: auto; left: 16.67%; }
 .add-trade.hidden { display: none; }
 .work-ph { position: relative; }
 .work-ph button { position: absolute; top: 4px; inset-inline-end: 4px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: rgba(12,21,38,.75); color: #fff; display: grid; place-items: center; padding: 0; cursor: pointer; }
+
+/* report, block and password sheets */
+.rep-opt { display: flex; align-items: center; gap: 10px; padding: 11px 12px; margin: 0 0 7px; border: 1px solid #E3E7ED; border-radius: 14px; font-weight: 500; cursor: pointer; }
+.rep-opt input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: #0EA371; }
+.rep-opt:has(input:checked) { border-color: #0EA371; background: #E7F6EF; }
+.tmp-pw { font: 800 30px/1 Inter, sans-serif; letter-spacing: 4px; text-align: center; background: #F3F5F8; border-radius: 14px; padding: 18px; margin: 14px 0; direction: ltr; user-select: all; }

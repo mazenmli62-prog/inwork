@@ -102,6 +102,8 @@ export function friendlyError(e: any): string {
   if (/AREA_UNAVAILABLE/.test(m)) return t("e_area_na");
   if (/WARRANTY_OPEN|reports_one_open_warranty/.test(m)) return t("e_w_open");
   if (/WARRANTY_ENDED/.test(m)) return t("e_w_ended");
+  if (/NO_ACCOUNT/.test(m)) return t("rst_none");
+  if (/TOO_MANY/.test(m)) return t("e_too_many");
   if (/WORK_PHOTOS/.test(m)) return t("e_work", { n: num(3) });
   if (/MEDIA_REQUIRED/.test(m)) return t("e_media");
   if (/SCOPE_LINES/.test(m)) return t("e_scope_lines");
