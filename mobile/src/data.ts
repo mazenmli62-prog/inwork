@@ -1,5 +1,5 @@
 import { sb } from "./supabase";
-import { t, money, num, cnt } from "./i18n";
+import { t, money, num, cnt, fmtDate } from "./i18n";
 
 // Same catalogue and pricing rules as the web app (app.js) and the price_request trigger in the database.
 export type Factor = { k: string; q_ar: string; q_en?: string; o: { ar: string; en?: string; m: number }[] };
@@ -197,7 +197,21 @@ export const LIVE = ["assigned", "on_the_way", "arrived"];
 export const FREE = () => !!store.settings.free_launch;
 export const searchDeadline = (r: any) => new Date(r.search_started_at || r.created_at).getTime() + SEARCH_SEC * 1000;
 export const offerDeadline = (o: any) => new Date(o.updated_at || o.created_at).getTime() + OFFER_SEC * 1000;
-export const whenText = (r: any) => t("when_" + r.when_text) + (r.time_slot && r.time_slot !== "any" && r.when_text !== "now" ? " • " + t("slot_" + r.time_slot) : "");
+// "today" and "tomorrow" were chosen on the day of the request, so later they turn into the real date
+const whenDay = (r: any) => {
+  const key = "when_" + r.when_text, made = new Date(r.created_at || NaN);
+  if (isNaN(+made)) return t(key);
+  if (r.when_text === "now" && Date.now() - +made < 12 * 3600e3 && !r.done_at) return t(key);
+  const day = (d: Date, add = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + add);
+  let visit = day(made, r.when_text === "tomorrow" ? 1 : 0);
+  const again = new Date(r.search_started_at || NaN);
+  if (!isNaN(+again) && +day(again) > +visit) visit = day(again);      // searched again on a later day
+  const now = new Date();
+  if (+visit === +day(now)) return t("when_today");
+  if (+visit === +day(now, 1)) return t("when_tomorrow");
+  return fmtDate(visit);
+};
+export const whenText = (r: any) => whenDay(r) + (r.time_slot && r.time_slot !== "any" && r.when_text !== "now" ? " • " + t("slot_" + r.time_slot) : "");
 export function distanceKm(a1?: number | null, o1?: number | null, a2?: number | null, o2?: number | null) {
   if ([a1, o1, a2, o2].some((v) => v == null)) return null;
   const R = 6371, toR = (x: number) => (x * Math.PI) / 180;

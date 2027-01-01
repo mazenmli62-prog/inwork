@@ -136,7 +136,21 @@
   const SLOT_END = { any: 21, morning: 12, noon: 16, evening: 21 };   // hour each slot ends
   const slotOpen = (k, w) => w !== "today" || new Date().getHours() < SLOT_END[k] - 1;
   const todayOver = () => new Date().getHours() >= 20;
-  const whenText = (r) => t("when_" + r.when_text) + (r.time_slot && r.time_slot !== "any" && r.when_text !== "now" ? " • " + t("slot_" + r.time_slot) : "");
+  // "today" and "tomorrow" were chosen on the day of the request, so later they turn into the real date
+  const whenDay = (r) => {
+    const key = "when_" + r.when_text, made = new Date(r.created_at || NaN);
+    if (isNaN(+made)) return t(key);
+    if (r.when_text === "now" && Date.now() - +made < 12 * 3600e3 && !r.done_at) return t(key);
+    const day = (d, add = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + add);
+    let visit = day(made, r.when_text === "tomorrow" ? 1 : 0);
+    const again = new Date(r.search_started_at || NaN);
+    if (!isNaN(+again) && +day(again) > +visit) visit = day(again);      // searched again on a later day
+    const now = new Date();
+    if (+visit === +day(now)) return t("when_today");
+    if (+visit === +day(now, 1)) return t("when_tomorrow");
+    return fmtDate(visit);
+  };
+  const whenText = (r) => whenDay(r) + (r.time_slot && r.time_slot !== "any" && r.when_text !== "now" ? " • " + t("slot_" + r.time_slot) : "");
   // the most a technician may ask: the real price + a percentage, kept between a minimum and a maximum amount
   const offerCap = (base) => Math.round((base + Math.min(Math.max(base * Number(S.settings.max_offer_up_pct ?? 50) / 100, Number(S.settings.max_offer_min ?? 150)), Number(S.settings.max_offer_add ?? 1000))) / 10) * 10;
   const sameArea = (r, p) => (r.city && p.city ? r.city === p.city : (() => { const k = distanceKm(p.lat, p.lng, r.lat, r.lng); return k == null || k <= 25; })());
