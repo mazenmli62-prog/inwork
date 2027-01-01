@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import MapView, { Marker } from "react-native-maps";
 import { Icon } from "./svc";
@@ -11,16 +11,29 @@ export type MapPickHandle = { goTo: (p: LatLng) => void };
 const MapPick = forwardRef<MapPickHandle, { start: LatLng; onMove: (p: LatLng) => void; onUserMove?: () => void; height: number; pins?: LatLng[] }>(
   ({ start, onMove, onUserMove, height, pins }, ref) => {
     const map = useRef<MapView>(null);
-    useImperativeHandle(ref, () => ({
-      goTo: (p) => map.current?.animateToRegion({ latitude: p.lat, longitude: p.lng, latitudeDelta: 0.004, longitudeDelta: 0.004 }, 500),
-    }));
+    // a move asked for before the map is ready would be lost, so it is kept and done once the map is ready
+    const ready = useRef(false);
+    const waiting = useRef<LatLng | null>(null);
+    const move = (p: LatLng) => map.current?.animateToRegion({ latitude: p.lat, longitude: p.lng, latitudeDelta: 0.004, longitudeDelta: 0.004 }, 500);
+    const nowReady = () => {
+      if (ready.current) return;
+      ready.current = true;
+      const p = waiting.current; waiting.current = null;
+      if (p) move(p);
+    };
+    useEffect(() => { const tm = setTimeout(nowReady, 2500); return () => clearTimeout(tm); }, []);
+    useImperativeHandle(ref, () => ({ goTo: (p) => { if (ready.current) move(p); else waiting.current = p; } }));
     return (
       <View style={{ height }}>
         <MapView
           ref={map}
           style={StyleSheet.absoluteFill}
           initialRegion={{ latitude: start.lat, longitude: start.lng, latitudeDelta: 0.08, longitudeDelta: 0.08 }}
-          onRegionChangeComplete={(r, d) => { onMove({ lat: r.latitude, lng: r.longitude }); if (d?.isGesture) onUserMove?.(); }}
+          onMapReady={nowReady}
+          onRegionChangeComplete={(r, d) => {
+            if (waiting.current) { nowReady(); return; }   // still on the start point: the real place comes next
+            onMove({ lat: r.latitude, lng: r.longitude }); if (d?.isGesture) onUserMove?.();
+          }}
           showsUserLocation
           showsMyLocationButton={false}
           toolbarEnabled={false}

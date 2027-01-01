@@ -15,7 +15,6 @@ const EXTRA: Record<string, string> = {
   offers_soon: "شاشة العروض المباشرة قيد البناء، وستظهر هنا في التحديث القادم.",
   back_home: "العودة إلى الرئيسية",
   home_short: "الرئيسية",
-  loc_denied: "اسمح للتطبيق بالوصول إلى موقعك، أو حرّك الخريطة يدويًا",
   my_location: "موقعي",
   choose_job_first: "اختر نوع الخدمة لعرض السعر",
   photos_max: "حتى 3 صور",

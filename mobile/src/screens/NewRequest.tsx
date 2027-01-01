@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IncExc, QuoteCard } from "../ui/agree";
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { ActivityIndicator, AppState, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Location from "expo-location";
@@ -107,14 +107,50 @@ export default function NewRequest() {
   useEffect(() => { const pre = (job ? jobs.find((j) => j.id === Number(job)) : undefined) || (quoteJob && jobs.length === 1 ? quoteJob : undefined); if (pre) pick(pre); }, []);
 
   // location: ask once, then the customer fine-tunes by moving the map
+  // when it cannot be found, the map says why instead of staying on central Cairo without a word
+  const [locState, setLocState] = useState<"busy" | "ok" | "denied" | "off" | "fail">("busy");
+  const chosen = useRef(false);   // the customer moved the map or picked a saved address: do not move it by itself
+  const locN = useRef(0);
   const locate = async (silent: boolean) => {
+    const n = ++locN.current;
+    if (!silent) chosen.current = false;
+    const go = (p: Location.LocationObject) => {
+      if (n !== locN.current || chosen.current) return;
+      const ll = { lat: p.coords.latitude, lng: p.coords.longitude };
+      setCenter(ll); setLocated(true); setFromSaved(null); setLocState("ok"); mapRef.current?.goTo(ll);
+    };
+    setLocState("busy");
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== "granted") { if (!silent) setErr(t("loc_denied")); return; }
-      const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const ll = { lat: p.coords.latitude, lng: p.coords.longitude };
-      setLocated(true); setFromSaved(null); mapRef.current?.goTo(ll);
-    } catch (e) { if (!silent) setErr(friendlyError(e)); }
+      if (n !== locN.current) return;
+      if (status !== "granted") { setLocState("denied"); return; }
+      if (Platform.OS !== "web" && !(await Location.hasServicesEnabledAsync())) { if (n === locN.current) setLocState("off"); return; }
+      // the phone's last known place first (fast), then the exact one
+      const last = Platform.OS === "web" ? null : await Location.getLastKnownPositionAsync({ maxAge: 5 * 60e3, requiredAccuracy: 300 }).catch(() => null);
+      if (last) go(last);
+      const p = await Promise.race([
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null),
+        new Promise<null>((done) => setTimeout(() => done(null), 15000)),
+      ]);
+      if (p) go(p);
+      else if (!last && n === locN.current) setLocState("fail");
+    } catch { if (n === locN.current) setLocState("fail"); }
+  };
+  // back from the phone's settings: try again
+  const locRef = useRef(locState); locRef.current = locState;
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s !== "active" || chosen.current || (locRef.current !== "denied" && locRef.current !== "off")) return;
+      Location.getForegroundPermissionsAsync().then((x) => { if (x.status === "granted") locate(true); }).catch(() => {});
+    });
+    return () => sub.remove();
+  }, []);
+  const locFix = async () => {
+    if (locState === "denied" && Platform.OS !== "web") {
+      const { canAskAgain } = await Location.getForegroundPermissionsAsync().catch(() => ({ canAskAgain: false }));
+      if (!canAskAgain) { Linking.openSettings().catch(() => {}); return; }
+    }
+    locate(false);
   };
   useEffect(() => {
     locate(true);
@@ -124,7 +160,7 @@ export default function NewRequest() {
 
   // street name from the pin; the customer adds building, floor and flat
   useEffect(() => {
-    if (streetEdited || fromSaved || Platform.OS === "web") return;
+    if (!located || streetEdited || fromSaved || Platform.OS === "web") return;
     const n = ++geoN.current;
     const tm = setTimeout(async () => {
       setGeoBusy(true);
@@ -137,7 +173,7 @@ export default function NewRequest() {
       if (n === geoN.current) setGeoBusy(false);
     }, 700);
     return () => clearTimeout(tm);
-  }, [center.lat, center.lng]);
+  }, [center.lat, center.lng, located]);
 
   const curLine: Line | null = jt && !units ? { j: jt.id, a: answers, q: unitOf(jt) === "job" ? 1 : qty } : null;
   const allLines: Line[] = basket.length ? [...basket, ...(curLine ? [curLine] : [])] : [];
@@ -256,7 +292,7 @@ export default function NewRequest() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View>
-        <MapPick ref={mapRef} start={CAIRO} height={260 + insets.top} pins={near || []} onMove={(p) => setCenter(p)} onUserMove={() => { setLocated(true); setFromSaved(null); setStreetEdited(false); }} />
+        <MapPick ref={mapRef} start={CAIRO} height={260 + insets.top} pins={near || []} onMove={(p) => setCenter(p)} onUserMove={() => { chosen.current = true; setLocated(true); setFromSaved(null); setStreetEdited(false); }} />
         <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} style={[st.backPill, { top: insets.top + 10, right: 14 }]} hitSlop={6} accessibilityRole="button" accessibilityLabel={t("back_home")}>
           <Icon name="arrow-right" size={20} color={C.ink} />
           <Text style={st.backText}>{t("home_short")}</Text>
@@ -264,6 +300,12 @@ export default function NewRequest() {
         <Pressable onPress={() => locate(false)} style={[st.round, { bottom: 34, left: 14 }]} hitSlop={6} accessibilityLabel={t("my_location")}>
           <Icon name="crosshairs-gps" size={22} color={C.ink} />
         </Pressable>
+        {!located && (
+          <Pressable onPress={locState === "busy" ? undefined : locFix} style={[st.nearPill, { bottom: 36, right: 14, left: 66 }]} accessibilityRole="button">
+            {locState === "busy" ? <ActivityIndicator size="small" color={C.brand} /> : <Icon name="map-marker-alert-outline" size={18} color={C.danger} />}
+            <Text style={st.nearPillText}>{t(locState === "busy" || locState === "ok" ? "loc_busy" : "loc_" + locState)}</Text>
+          </Pressable>
+        )}
         {located && (
           <View pointerEvents="none" style={[st.nearPill, { bottom: 36, right: 14, left: 66 }]}>
             <Icon name="account-hard-hat" size={16} color={near && near.length ? C.brandDark : C.muted} />
@@ -299,7 +341,7 @@ export default function NewRequest() {
             {addrs.map((a) => (
               <View key={a.id} style={{ transform: [{ scaleX: -1 }] }}>
                 <Chip label={`⌂ ${a.label || a.address.slice(0, 18)}`} on={fromSaved === a.id}
-                  onPress={() => { setFromSaved(a.id); setStreet(a.address); setDetails(""); setLocated(true); mapRef.current?.goTo({ lat: a.lat, lng: a.lng }); }} />
+                  onPress={() => { chosen.current = true; setFromSaved(a.id); setStreet(a.address); setDetails(""); setLocated(true); mapRef.current?.goTo({ lat: a.lat, lng: a.lng }); }} />
               </View>
             ))}
           </ScrollView>
