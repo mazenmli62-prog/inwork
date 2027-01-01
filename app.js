@@ -749,8 +749,7 @@
     presencePing();
   }
   async function signOutHere() {
-    try { const { error } = await sb.auth.signOut(); if (error) throw error; }
-    catch (e) { await sb.auth.signOut({ scope: "local" }).catch(() => {}); }
+    await sb.auth.signOut({ scope: "local" }).catch(() => {});   // this device only: the others stay signed in
     try { Object.keys(localStorage).filter((k) => k.startsWith("inwork-auth") || k.startsWith("sb-")).forEach((k) => localStorage.removeItem(k)); } catch (e) { /* ignore */ }
     S.session = null; S.profile = null; stopBroadcast(); stopSharing();
     location.hash = "#/"; router();
@@ -3950,8 +3949,18 @@
     if (ref) localStorage.setItem("ref", ref.toUpperCase());
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
     const t0 = Date.now();
-    const { data } = await sb.auth.getSession();
-    S.session = data.session;
+    // whoever signed in once stays signed in: without internet, wait for it instead of asking to sign in again
+    const saved = () => { try { return !!JSON.parse(localStorage.getItem("inwork-auth") || "null")?.refresh_token; } catch (e) { return false; } };
+    const netWait = () => { const el = $("#sptag"); if (el) el.textContent = t("net_wait"); };
+    const slow = setTimeout(() => { if (saved()) netWait(); }, 6000);
+    for (;;) {
+      const { data } = await sb.auth.getSession().catch(() => ({ data: { session: null } }));
+      S.session = data.session;
+      if (S.session || !saved()) break;
+      netWait();
+      await new Promise((done) => setTimeout(done, 4000));
+    }
+    clearTimeout(slow);
     if (S.session) await Promise.all([loadSettings().catch(console.error), loadSuppliers().catch(console.error)]);
     sb.auth.onAuthStateChange((ev, session) => {
       const was = !!S.session;

@@ -54,7 +54,7 @@ export async function registerPush(): Promise<"ok" | "denied" | "unsupported"> {
 export async function signOut() {
   try { if (myToken) await sb.rpc("drop_push_token", { p_token: myToken }); } catch {}
   myToken = null;
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: "local" });   // this phone only: the other devices stay signed in
 }
 
 // the server sends web-style links (#/req/…); map them to app screens

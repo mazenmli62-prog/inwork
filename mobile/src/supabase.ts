@@ -21,6 +21,12 @@ if (Platform.OS !== "web") {
   });
 }
 
+// true while this phone still keeps a sign-in, even if it could not be renewed yet (weak or no internet)
+export async function hasSavedSignIn(): Promise<boolean> {
+  try { return !!JSON.parse((await AsyncStorage.getItem((sb.auth as any).storageKey)) || "null")?.refresh_token; }
+  catch { return false; }
+}
+
 // accounts are keyed by phone; same convention as the web app
 export const phoneToEmail = (p: string) => `${p}@sanay3y.app`;
 export const normPhone = (p: string) => {
